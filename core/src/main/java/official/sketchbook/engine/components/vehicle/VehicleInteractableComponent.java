@@ -1,0 +1,107 @@
+package official.sketchbook.engine.components.vehicle;
+
+import com.badlogic.gdx.math.Vector2;
+import com.badlogic.gdx.physics.box2d.Fixture;
+import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.interaction.InteractableObjectII;
+import official.sketchbook.engine.util.enumerators.ObjectType;
+import official.sketchbook.engine.util.enumerators.VehicleComponentType;
+import official.sketchbook.engine.util.helper.body.BodyCreatorHelper;
+import official.sketchbook.engine.util.helper.body.FixtureData;
+import official.sketchbook.engine.util.helper.object.GameObjectTag;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static official.sketchbook.PhysicsConfiguration.toMeters;
+
+
+public abstract class VehicleInteractableComponent extends VehicleBaseComponent implements InteractableObjectII {
+    /// Dados da fixture
+    public FixtureData
+        triggerFixData,
+        fixData;
+
+    /// Lista de fixtures do objeto
+    public List<Fixture> fixList = new ArrayList<>();
+
+    /// Buffer de dados relacionados à Transform
+    private Vector2
+        buffedDimensionsInMeters = new Vector2(),
+        buffedPosInMeters = new Vector2();
+
+    public VehicleInteractableComponent(
+        String id,
+        VehicleComponentType type,
+        FixtureData fixData,
+        FixtureData triggerFixData
+    ) {
+        super(id,type);
+
+        this.triggerFixData = triggerFixData;
+        this.fixData = fixData;
+
+    }
+
+    public VehicleInteractableComponent() {
+    }
+
+    @Override
+    public void initObject() {
+        super.initObject();
+        if (fixData != null) {
+            initPhysicalFixtures();
+            this.buffedDimensionsInMeters.set(toMeters(fixData.width), toMeters(fixData.height));
+        }
+        initTriggerFixtures();
+    }
+
+    private void initPhysicalFixtures() {
+        fixList.addAll(BodyCreatorHelper.createFixturesFromData(fixData, ownerSection.getInternalBody()));
+        for (Fixture fix : fixList) {
+            fix.setUserData(new GameObjectTag(ObjectType.VEHICLE, this));
+        }
+    }
+
+    private void initTriggerFixtures() {
+        List<Fixture> triggerFixList = BodyCreatorHelper.createFixturesFromData(
+            triggerFixData,
+            ownerSection.getTriggerBody()
+        );
+        for (Fixture fix : triggerFixList) {
+            fix.setUserData(new GameObjectTag(ObjectType.INTERACTABLE, this));
+        }
+    }
+
+    public Vector2 getCoordinatesInMeters() {
+        buffedPosInMeters.set(ownerSection.getBody().getPosition());
+
+        buffedPosInMeters.x += toMeters(triggerFixData.globalOffsetX + triggerFixData.offsetX);
+        buffedPosInMeters.y += toMeters(triggerFixData.globalOffsetY + triggerFixData.offsetY);
+
+        return buffedPosInMeters;
+    }
+
+    @Override
+    public FixtureData getTriggerFixData() {
+        return triggerFixData;
+    }
+
+    @Override
+    public void executeDispose() {
+        super.executeDispose();
+
+        fixList.clear();
+    }
+
+    @Override
+    public void nullifyReferences() {
+        super.nullifyReferences();
+        triggerFixData = null;
+
+        fixData = null;
+        fixList = null;
+
+        buffedPosInMeters = null;
+        buffedDimensionsInMeters = null;
+    }
+}
