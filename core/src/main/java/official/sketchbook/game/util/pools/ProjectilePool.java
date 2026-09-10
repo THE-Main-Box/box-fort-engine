@@ -1,0 +1,152 @@
+package official.sketchbook.game.util.pools;
+
+import com.badlogic.gdx.utils.Array;
+import official.sketchbook.engine.data_management.RenderableObjectManager;
+import official.sketchbook.engine.obj_tree.projectile_related.models.BaseProjectile;
+import official.sketchbook.engine.util.pools.CustomPool;
+import official.sketchbook.game.projectile_related.factories.ProjectileFactory;
+
+import static official.sketchbook.engine.data_management.RenderableObjectManager.tryAddToRender;
+import static official.sketchbook.engine.data_management.RenderableObjectManager.tryRemoveFromRender;
+import static official.sketchbook.game.util.constants.WorldConstants.ProjectilePoolConstants.MAX_PROJECTILE_DESTRUCTION_PER_POOL;
+import static official.sketchbook.game.util.constants.WorldConstants.ProjectilePoolConstants.MAX_PROJECTILE_PER_POOL;
+
+
+public class ProjectilePool<T extends BaseProjectile> extends CustomPool<T> implements com.badlogic.gdx.utils.Disposable {
+
+    protected RenderableObjectManager renderTree;
+    protected Array<T> activeProjectiles;
+    protected Class<T> projectileType;
+
+    private boolean disposed;
+
+    public ProjectilePool(
+        RenderableObjectManager renderTree,
+        Class<T> projectileType
+    ) {
+        super(16, MAX_PROJECTILE_PER_POOL);
+        this.projectileType = projectileType;
+        this.activeProjectiles = new Array<>(false, 64);
+        this.renderTree = renderTree;
+    }
+
+    @Override
+    protected T newObject() {
+        return ProjectileFactory.createByType(projectileType, this);
+    }
+
+    /// faz com que todos os projéteis ativos sejam desativados
+    public void releaseAllProjectiles() {
+        //Percorre a lista de projéteis ativos de cima pra baixo
+        for (int i = activeProjectiles.size - 1; i >= 0; i--) {
+            free(activeProjectiles.get(i));
+        }
+    }
+
+    /// Desativa e destroi todos os projéteis
+    public void destroyAllProjectiles() {
+        releaseAllProjectiles();
+        destroyAllInactiveProjectiles();
+    }
+
+    /// Destróis todos os projéteis inativos em batchs de acordo com o limite
+    public void destroyInactiveProjectilesInBatch() {
+        int count = 0;
+        //Percorre a lista de projéteis livres de cima pra baixo
+        for (int i = getFreeCount() - 1; i >= 0 && count < MAX_PROJECTILE_DESTRUCTION_PER_POOL; i--) {
+            //descarta o projétil, pois estamos destruindo
+            discard(freeObjects.get(i));
+            //Aumenta o contador para garantir que estejamos dentro dos limites
+            count++;
+        }
+    }
+
+    /// Destrói todos os projéteis inativos
+    public void destroyAllInactiveProjectiles() {
+        super.clear();
+    }
+
+    /// Removemos da lista de projéteis ativos e realocamos para dentro da lista de inativos
+    @SuppressWarnings("unchecked")
+    public void free(BaseProjectile projectile) {
+        super.free((T) projectile);
+        activeProjectiles.removeValue((T) projectile, true);
+        //Caso possamos renderizar o projétil removemos ele
+        tryRemoveFromRender(
+            renderTree,
+            projectile
+        );
+
+    }
+
+    @Override
+    protected void discard(T object) {
+        super.discard(object);
+    }
+
+    public void updateActiveProjectiles(float delta) {
+        for(int i = 0; i < activeProjectiles.size; i++){
+            activeProjectiles.get(i).update(delta);
+        }
+    }
+
+    public void postUpdateActiveProjectiles() {
+        for(int i = 0; i < activeProjectiles.size; i++){
+            activeProjectiles.get(i).postUpdate();
+        }
+    }
+
+    @Override
+    public void dispose() {
+        if (disposed) return;
+        disposeGeneralData();
+        disposeProjectiles();
+        clearLists();
+        disposeCriticalData();
+        nullifyReferences();
+        disposed = true;
+    }
+
+    protected void disposeGeneralData() {
+
+    }
+
+    protected void disposeCriticalData() {
+    }
+
+    protected void nullifyReferences() {
+        renderTree = null;
+    }
+
+    protected void disposeProjectiles() {
+        destroyAllProjectiles();
+    }
+
+    protected void clearLists() {
+        freeObjects.clear();
+        activeProjectiles.clear();
+    }
+
+    @SuppressWarnings("unchecked")
+    public void addToActive(BaseProjectile proj) {
+        if(proj.isReset()) return;
+        this.activeProjectiles.add((T) proj);
+        this.freeObjects.removeValue((T) proj, true);
+        tryAddToRender(
+            renderTree,
+            proj
+        );
+    }
+
+    public boolean canSpawnNewProjectile() {
+        return activeProjectiles.size < max;
+    }
+
+    public Array<T> getActiveProjectiles() {
+        return activeProjectiles;
+    }
+
+    public Class<T> getProjectileType() {
+        return projectileType;
+    }
+}

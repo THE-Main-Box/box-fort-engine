@@ -1,0 +1,135 @@
+package official.sketchbook.engine.obj_tree.vehicle_related;
+
+
+import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.liquid.MultiLiquidInteractableObjectII;
+import official.sketchbook.engine.components.interfaces.render.CompositeRenderableObjectII;
+import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
+import official.sketchbook.engine.obj_tree.BaseRoomGameObject;
+import official.sketchbook.engine.util.enumerators.RoomObjectScope;
+import official.sketchbook.engine.world_gen.model.PlayableRoom;
+
+import java.util.List;
+
+public class Submarine extends BaseRoomGameObject implements
+    MultiLiquidInteractableObjectII,
+    Vehicle,
+    CompositeRenderableObjectII {
+
+    private final List<SubmarineNode> submarineNodeList;
+
+    private final String name;
+
+    public int renderIndex;
+
+    public boolean disposed = false;
+
+    /// Importante ter em mente que a posição passada deverá ser o centro do sub, passado em pixels
+    public Submarine(
+        String name,
+        PhysicalGameObjectDataManager worldDataManager,
+        PlayableRoom ownerRoom,
+        List<SubmarineNode> submarineNodeList
+    ) {
+        super(
+            worldDataManager,
+            ownerRoom,
+            RoomObjectScope.GLOBAL
+        );
+
+        this.name = name;
+
+        this.submarineNodeList = submarineNodeList;
+
+        initObject();
+    }
+
+    public Submarine(
+        PhysicalGameObjectDataManager worldDataManager,
+        PlayableRoom ownerRoom,
+        List<SubmarineNode> submarineNodeList
+    ) {
+        this(
+            "",
+            worldDataManager,
+            ownerRoom,
+            submarineNodeList
+        );
+    }
+
+    @Override
+    public void initObject() {
+        for (int i = 0; i < submarineNodeList.size(); i++) {
+            SubmarineNode node = submarineNodeList.get(i);
+            node.initObject();
+            node.setVehicle(this);
+        }
+    }
+
+    @Override
+    protected void executeUpdate(float delta) {
+        for (int i = 0; i < submarineNodeList.size(); i++) {
+            submarineNodeList.get(i).update(delta);
+        }
+    }
+
+    @Override
+    protected void executePostUpdate() {
+        for (int i = 0; i < submarineNodeList.size(); i++) {
+            submarineNodeList.get(i).postUpdate();
+        }
+    }
+
+    @Override
+    protected void onObjectDestruction() {
+
+    }
+
+    @Override
+    public void executeDispose() {
+        super.executeDispose();
+        for (int i = 0; i < submarineNodeList.size(); i++) {
+            submarineNodeList.get(i).dispose();
+        }
+    }
+
+    @Override
+    public List<SubmarineNode> getSections() {
+        return submarineNodeList;
+    }
+
+    @Override
+    public int getRenderIndex() {
+        return renderIndex;
+    }
+
+    @Override
+    public List<SubmarineNode> getRenderableObjList() {
+        return submarineNodeList;
+    }
+
+
+    @Override
+    public void onLiquidExit() {
+
+    }
+
+    @Override
+    public void onLiquidEnter() {
+
+    }
+
+    @Override
+    public void inLiquidUpdate() {
+
+    }
+
+    @Override
+    public String getName() {
+        return name;
+    }
+
+    @Override
+    public List<SubmarineNode> getLiquidIObj() {
+        return submarineNodeList;
+    }
+}
