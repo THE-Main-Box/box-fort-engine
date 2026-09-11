@@ -1,9 +1,8 @@
 package official.sketchbook.game.components_related.player;
 
-import official.sketchbook.GameConfiguration;
 import official.sketchbook.engine.animation_rendering_related.TwoDObjectAnimationPlayer;
 import official.sketchbook.engine.components.interfaces.util.Component;
-import official.sketchbook.engine.components.sys_utils.to_organize.UpdateRateLimiter;
+import official.sketchbook.engine.components.sys_utils.system_utilitary.UpdateRateLimiter;
 import official.sketchbook.game.gameObject_related.player.Player;
 
 import static official.sketchbook.GameConfiguration.animationDefaultUpdateRate;

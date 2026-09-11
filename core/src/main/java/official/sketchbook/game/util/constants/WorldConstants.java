@@ -1,7 +1,7 @@
 package official.sketchbook.game.util.constants;
 
 
-import static official.sketchbook.engine.util.enumerators.CollisionLayers.*;
+import static official.sketchbook.game.util.enumerators.CollisionLayers.*;
 
 public class WorldConstants {
     /// Tamanho das tiles em pixels

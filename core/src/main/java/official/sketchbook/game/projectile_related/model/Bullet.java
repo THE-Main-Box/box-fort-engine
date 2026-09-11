@@ -7,17 +7,16 @@ import official.sketchbook.engine.components.coordinates.Transform;
 import official.sketchbook.engine.components.movement.MovementComponent;
 import official.sketchbook.engine.components.physics.MovableObjectPhysicsComponent;
 import official.sketchbook.engine.components.projectile.ProjectileControllerComponent;
-import official.sketchbook.engine.components.sys_utils.management.ComponentManager;
 import official.sketchbook.engine.obj_tree.projectile_related.models.PhysicalProjectile;
-import official.sketchbook.engine.util.enumerators.ObjectType;
+import official.sketchbook.game.util.enumerators.ObjectType;
 import official.sketchbook.engine.util.helper.body.BodyCreatorHelper;
 import official.sketchbook.engine.util.helper.object.GameObjectTag;
 import official.sketchbook.game.util.constants.WorldConstants;
 import official.sketchbook.game.util.pools.ProjectilePool;
 
 import static official.sketchbook.PhysicsConfiguration.PPM;
-import static official.sketchbook.engine.util.enumerators.CollisionLayers.ENVIRONMENT;
-import static official.sketchbook.engine.util.enumerators.CollisionLayers.PROJECTILES;
+import static official.sketchbook.game.util.enumerators.CollisionLayers.ENVIRONMENT;
+import static official.sketchbook.game.util.enumerators.CollisionLayers.PROJECTILES;
 
 public class Bullet extends PhysicalProjectile {
 

@@ -1,7 +1,7 @@
 package official.sketchbook.engine.components.objects;
 
 import com.badlogic.gdx.physics.box2d.Fixture;
-import official.sketchbook.engine.util.enumerators.CollisionLayers;
+import official.sketchbook.game.util.enumerators.CollisionLayers;
 
 import java.util.List;
 

@@ -3,12 +3,12 @@ package official.sketchbook.game.components_related.vehicle;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
 import official.sketchbook.engine.components.coordinates.Transform;
-import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.interaction.ControllableObjectII;
-import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.interaction.SerializableWirableConfigurable;
-import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.interaction.WirableObjectII;
-import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.interaction.WiringConfig;
-import official.sketchbook.engine.components.vehicle.VehicleBaseComponent;
-import official.sketchbook.engine.util.enumerators.VehicleComponentType;
+import official.sketchbook.game.components_related.interfaces.interaction.WiringControllableObjectII;
+import official.sketchbook.game.components_related.interfaces.interaction.SerializableWirableConfigurable;
+import official.sketchbook.game.components_related.interfaces.interaction.WirableObjectII;
+import official.sketchbook.game.components_related.interfaces.interaction.WiringConfig;
+import official.sketchbook.game.components_related.vehicle.base.VehicleBaseComponent;
+import official.sketchbook.game.util.enumerators.VehicleComponentType;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 
 import static official.sketchbook.PhysicsConfiguration.PPM;
@@ -16,7 +16,7 @@ import static official.sketchbook.PhysicsConfiguration.toMeters;
 
 public class VehicleEngineComponent extends VehicleBaseComponent implements
     WirableObjectII,
-    ControllableObjectII,
+    WiringControllableObjectII,
     SerializableWirableConfigurable {
 
     public static final String TYPE_KEY = "vehicle_engine";

@@ -1,7 +1,7 @@
 package official.sketchbook.engine.util.helper.object;
 
 
-import official.sketchbook.engine.util.enumerators.ObjectType;
+import official.sketchbook.game.util.enumerators.ObjectType;
 
 public class GameObjectTag {
     public final ObjectType type;

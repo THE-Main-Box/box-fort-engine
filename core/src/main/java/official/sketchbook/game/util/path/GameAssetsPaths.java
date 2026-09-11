@@ -1,7 +1,7 @@
 package official.sketchbook.game.util.path;
 
-import static official.sketchbook.engine.util.path.AssetsPaths.SpriteSheetPath.ENTITY_SS_PATH;
-import static official.sketchbook.engine.util.path.AssetsPaths.SpriteSheetPath.TILE_SS_PATH;
+import static official.sketchbook.game.util.path.AssetsPaths.SpriteSheetPath.ENTITY_SS_PATH;
+import static official.sketchbook.game.util.path.AssetsPaths.SpriteSheetPath.TILE_SS_PATH;
 
 public class GameAssetsPaths {
 

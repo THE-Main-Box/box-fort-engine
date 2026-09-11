@@ -1,11 +1,11 @@
 package official.sketchbook.game.components_related.vehicle;
 
 
-import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.interaction.InteractionTriggerer;
-import official.sketchbook.engine.components.sys_utils.to_organize.ControllerGroup;
-import official.sketchbook.engine.components.vehicle.VehicleBaseComponent;
-import official.sketchbook.engine.components.vehicle.VehicleInteractableComponent;
-import official.sketchbook.engine.util.enumerators.VehicleComponentType;
+import official.sketchbook.game.components_related.interfaces.interaction.InteractionTriggerer;
+import official.sketchbook.engine.components.sys_utils.system_utilitary.ControllerGroup;
+import official.sketchbook.game.components_related.vehicle.base.VehicleBaseComponent;
+import official.sketchbook.game.components_related.vehicle.base.VehicleInteractableComponent;
+import official.sketchbook.game.util.enumerators.VehicleComponentType;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBlueprint;

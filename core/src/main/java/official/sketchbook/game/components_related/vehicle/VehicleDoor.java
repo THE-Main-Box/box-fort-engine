@@ -1,17 +1,16 @@
 package official.sketchbook.game.components_related.vehicle;
 
 
-import official.sketchbook.engine.components.interact.InteractTriggerComponent;
-import official.sketchbook.engine.components.interact.WiringTriggererManagementComponent;
-import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.interaction.InteractionTriggerer;
-import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.interaction.ProximityInteractableObjectII;
-import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.interaction.WirableObjectII;
-import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.interaction.WiringTriggerer;
+import official.sketchbook.game.components_related.interact.WiringTriggererManagementComponent;
+import official.sketchbook.game.components_related.interfaces.interaction.InteractionTriggerer;
+import official.sketchbook.game.components_related.interfaces.interaction.ProximityInteractableObjectII;
+import official.sketchbook.game.components_related.interfaces.interaction.WirableObjectII;
+import official.sketchbook.game.components_related.interfaces.interaction.WiringTriggerer;
 import official.sketchbook.engine.components.objects.TangibleSwitchComponent;
 import official.sketchbook.engine.components.objects.TimerComponent;
-import official.sketchbook.engine.components.vehicle.VehicleInteractableComponent;
-import official.sketchbook.engine.obj_tree.vehicle_related.SubmarineNode;
-import official.sketchbook.engine.util.enumerators.VehicleComponentType;
+import official.sketchbook.game.components_related.vehicle.base.VehicleInteractableComponent;
+import official.sketchbook.game.gameObject_related.vehicle.SubmarineNode;
+import official.sketchbook.game.util.enumerators.VehicleComponentType;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBlueprint;
@@ -19,7 +18,7 @@ import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBluepr
 import java.util.ArrayList;
 import java.util.List;
 
-import static official.sketchbook.engine.util.enumerators.VehicleComponentType.PHYSICAL_INTERNAL;
+import static official.sketchbook.game.util.enumerators.VehicleComponentType.PHYSICAL_INTERNAL;
 
 public class VehicleDoor extends VehicleInteractableComponent
     implements
