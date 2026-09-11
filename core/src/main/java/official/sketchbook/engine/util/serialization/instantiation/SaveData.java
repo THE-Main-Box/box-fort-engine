@@ -179,7 +179,7 @@ public class SaveData {
         }
 
         try {
-            T instance = type.newInstance();
+            T instance = type.getDeclaredConstructor().newInstance();
             instance.load(data);
             return instance;
         } catch (Exception e) {
@@ -198,7 +198,7 @@ public class SaveData {
 
         for (SaveData data : getList(key)) {
             try {
-                T instance = type.newInstance();
+                T instance = type.getDeclaredConstructor().newInstance();
                 instance.load(data);
                 result.add(instance);
             } catch (Exception e) {

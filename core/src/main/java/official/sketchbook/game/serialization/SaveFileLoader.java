@@ -1,23 +1,23 @@
 package official.sketchbook.game.serialization;
 
-import official.sketchbook.engine.components.sys_utils.to_organize.ControllerGroup;
-import official.sketchbook.engine.liquid_related.model.LiquidData;
-import official.sketchbook.engine.obj_tree.vehicle_related.Submarine;
-import official.sketchbook.engine.obj_tree.vehicle_related.SubmarineNode;
-import official.sketchbook.engine.obj_tree.vehicle_related.SubmarinePart;
-import official.sketchbook.engine.util.enumerators.ObjectType;
+import official.sketchbook.engine.components.sys_utils.system_utilitary.ControllerGroup;
+import official.sketchbook.game.gameObject_related.liquid.model.LiquidData;
+import official.sketchbook.game.gameObject_related.vehicle.Submarine;
+import official.sketchbook.game.gameObject_related.vehicle.SubmarineNode;
+import official.sketchbook.game.gameObject_related.vehicle.SubmarinePart;
+import official.sketchbook.game.util.enumerators.ObjectType;
 import official.sketchbook.engine.util.helper.body.FixtureData;
-import official.sketchbook.engine.util.path.SerializationPaths;
+import official.sketchbook.game.util.path.SerializationPaths;
 import official.sketchbook.engine.util.serialization.instantiation.SaveDataInstanceRegistry;
 import official.sketchbook.engine.util.serialization.persistance.SaveManager;
 import official.sketchbook.engine.world_gen.blueprint.room.RoomBlueprint;
-import official.sketchbook.engine.world_gen.blueprint.vehicle.submarine.SubmarinePersistence;
+import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarinePersistence;
 import official.sketchbook.engine.world_gen.model.PhysicalPlayableRoom;
 import official.sketchbook.engine.world_gen.model.PlayableRoom;
 import official.sketchbook.engine.world_gen.model.TilePhysicsConfig;
 import official.sketchbook.engine.world_gen.util.LayerGenerationRegistry;
 import official.sketchbook.engine.world_gen.util.RoomGenerator;
-import official.sketchbook.engine.world_gen.util.SubmarineComponentUtils;
+import official.sketchbook.game.world_gen.serialization.vehicle.submarine.utils.SubmarineComponentUtils;
 import official.sketchbook.game.components_related.vehicle.VehicleControllerComponent;
 import official.sketchbook.game.components_related.vehicle.VehicleDoor;
 import official.sketchbook.game.components_related.vehicle.VehicleEngineComponent;
@@ -31,7 +31,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import static official.sketchbook.engine.util.enumerators.CollisionLayers.*;
+import static official.sketchbook.game.util.enumerators.CollisionLayers.*;
 import static official.sketchbook.game.util.constants.WorldConstants.TILE_SIZE_PX;
 
 /**

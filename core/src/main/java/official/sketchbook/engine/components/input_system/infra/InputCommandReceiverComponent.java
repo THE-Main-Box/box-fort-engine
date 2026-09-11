@@ -2,7 +2,7 @@ package official.sketchbook.engine.components.input_system.infra;
 
 
 import official.sketchbook.engine.components.interfaces.util.Component;
-import official.sketchbook.engine.util.enumerators.InputRole;
+import official.sketchbook.game.util.enumerators.InputRole;
 
 import java.util.EnumMap;
 import java.util.Map;

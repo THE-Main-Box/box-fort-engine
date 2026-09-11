@@ -1,6 +1,6 @@
 package official.sketchbook.engine.world_gen.model;
 
-import official.sketchbook.engine.util.enumerators.ObjectType;
+import official.sketchbook.game.util.enumerators.ObjectType;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 
 public final class TilePhysicsConfig {

@@ -1,7 +1,6 @@
 package official.sketchbook.engine.obj_tree.animated_renderable_game_object;
 
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
-import com.sun.org.apache.xml.internal.dtm.Axis;
 import official.sketchbook.engine.components.coordinates.AxisData;
 import official.sketchbook.engine.components.coordinates.Transform;
 import official.sketchbook.engine.components.interfaces.render.OptmizedRenderableObjectII;

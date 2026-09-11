@@ -2,7 +2,7 @@ package official.sketchbook.engine.util.serialization.persistance;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.files.FileHandle;
-import official.sketchbook.engine.util.path.SerializationPaths;
+import official.sketchbook.game.util.path.SerializationPaths;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 
 /**

@@ -2,9 +2,9 @@ package official.sketchbook.game.world_gen.generation_strategies;
 
 import com.badlogic.gdx.utils.Array;
 import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
-import official.sketchbook.engine.liquid_related.model.LiquidData;
-import official.sketchbook.engine.liquid_related.model.RoomLiquid;
-import official.sketchbook.engine.liquid_related.util.LiquidRegion;
+import official.sketchbook.game.gameObject_related.liquid.model.LiquidData;
+import official.sketchbook.game.gameObject_related.liquid.model.RoomLiquid;
+import official.sketchbook.game.gameObject_related.liquid.util.LiquidRegion;
 import official.sketchbook.engine.world_gen.model.PhysicalPlayableRoom;
 import official.sketchbook.engine.world_gen.util.LayerGenerationResolver;
 import official.sketchbook.engine.world_gen.util.TileClusterUtil;

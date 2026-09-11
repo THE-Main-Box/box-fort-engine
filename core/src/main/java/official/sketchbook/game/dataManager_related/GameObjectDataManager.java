@@ -2,7 +2,7 @@ package official.sketchbook.game.dataManager_related;
 
 import com.badlogic.gdx.physics.box2d.World;
 import official.sketchbook.engine.camera_related.OrthographicCameraManager;
-import official.sketchbook.engine.components.vehicle.VehicleComponentTypeRegistry;
+import official.sketchbook.game.components_related.vehicle.base.VehicleComponentTypeRegistry;
 import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
 import official.sketchbook.engine.util.contact_listener.ContactUtils;
 import official.sketchbook.engine.util.contact_listener.listeners.*;
@@ -10,9 +10,9 @@ import official.sketchbook.engine.util.pools.GlobalProjectilePool;
 import official.sketchbook.engine.util.pools.RayCastPool;
 import official.sketchbook.engine.util.serialization.instantiation.SaveDataInstanceRegistry;
 import official.sketchbook.engine.world_gen.blueprint.room.RoomBlueprintSaveData;
-import official.sketchbook.engine.world_gen.blueprint.vehicle.submarine.save_data.SubmarineBlueprintSaveData;
-import official.sketchbook.engine.world_gen.blueprint.vehicle.submarine.save_data.SubmarinePartBlueprintSaveData;
-import official.sketchbook.engine.world_gen.blueprint.vehicle.submarine.save_data.SubmarineStateSaveData;
+import official.sketchbook.game.world_gen.serialization.vehicle.submarine.save_data.SubmarineBlueprintSaveData;
+import official.sketchbook.game.world_gen.serialization.vehicle.submarine.save_data.SubmarinePartBlueprintSaveData;
+import official.sketchbook.game.world_gen.serialization.vehicle.submarine.save_data.SubmarineStateSaveData;
 import official.sketchbook.engine.world_gen.model.PlayableRoom;
 import official.sketchbook.engine.world_gen.util.PlayableRoomManager;
 import official.sketchbook.engine.world_gen.util.RoomRetentionPool;
@@ -22,6 +22,10 @@ import official.sketchbook.game.components_related.vehicle.VehicleEngineComponen
 import official.sketchbook.game.gameObject_related.player.Player;
 import official.sketchbook.game.gameObject_related.player.PlayerSaveData;
 import official.sketchbook.game.serialization.SaveFileLoader;
+import official.sketchbook.game.util.contact_listeners.LiquidContactListener;
+import official.sketchbook.game.util.contact_listeners.MovableObjectContactListener;
+import official.sketchbook.game.util.contact_listeners.ProjectileContactListener;
+import official.sketchbook.game.util.contact_listeners.VehicleContactListener;
 
 import static official.sketchbook.game.projectile_related.factories.ProjectilePoolFactory.applyFactories;
 import static official.sketchbook.game.projectile_related.factories.ProjectilePoolFactory.initPoolFactories;
