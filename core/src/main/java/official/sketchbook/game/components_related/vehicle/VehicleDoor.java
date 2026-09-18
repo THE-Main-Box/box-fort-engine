@@ -34,11 +34,12 @@ public class VehicleDoor extends VehicleInteractableComponent
         locked;
 
     private TangibleSwitchComponent tangibleComponent;
-    private boolean
-        pendingStateUpdate = false;
-    private List<InteractionTriggerer> nearList;
 
-    private TimerComponent closeTimer = new TimerComponent();
+    private boolean pendingStateUpdate = false;
+
+    private final List<InteractionTriggerer> nearList = new ArrayList<>();
+
+    private final TimerComponent closeTimer = new TimerComponent();
 
     /// Construtor "vivo" ? usado quando o jogo cria a porta diretamente
     /// (editor, spawn manual, testSubmarinePersistence etc).
@@ -87,7 +88,6 @@ public class VehicleDoor extends VehicleInteractableComponent
             open,
             fixList
         );
-        this.nearList = new ArrayList<>();
     }
 
     @Override

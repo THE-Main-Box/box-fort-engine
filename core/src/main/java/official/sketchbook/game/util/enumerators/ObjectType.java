@@ -10,5 +10,6 @@ public enum ObjectType {
     INTERACTABLE_TRIGGER,
     NONE,
     HURTBOX,
-    LIQUID
+    LIQUID,
+    DOCK
 }

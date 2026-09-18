@@ -47,31 +47,19 @@ public enum Direction {
     }
 
     public Direction getOpposite() {
-        switch (this) {
-            case UP:
-                return DOWN;
-            case DOWN:
-                return UP;
-            case LEFT:
-                return RIGHT;
-            case RIGHT:
-                return LEFT;
-            case UP_LEFT:
-                return DOWN_RIGHT;
-            case UP_RIGHT:
-                return DOWN_LEFT;
-            case DOWN_LEFT:
-                return UP_RIGHT;
-            case DOWN_RIGHT:
-                return UP_LEFT;
-            case UP_DOWN:
-                return LEFT_RIGHT;
-            case LEFT_RIGHT:
-                return UP_DOWN;
-            case STILL:
-            default:
-                return STILL;
-        }
+        return switch (this) {
+            case UP -> DOWN;
+            case DOWN -> UP;
+            case LEFT -> RIGHT;
+            case RIGHT -> LEFT;
+            case UP_LEFT -> DOWN_RIGHT;
+            case UP_RIGHT -> DOWN_LEFT;
+            case DOWN_LEFT -> UP_RIGHT;
+            case DOWN_RIGHT -> UP_LEFT;
+            case UP_DOWN -> LEFT_RIGHT;
+            case LEFT_RIGHT -> UP_DOWN;
+            default -> STILL;
+        };
     }
 
 }
