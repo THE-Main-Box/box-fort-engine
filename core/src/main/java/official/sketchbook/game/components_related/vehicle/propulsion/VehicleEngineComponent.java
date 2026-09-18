@@ -1,4 +1,4 @@
-package official.sketchbook.game.components_related.vehicle;
+package official.sketchbook.game.components_related.vehicle.propulsion;
 
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
@@ -10,6 +10,8 @@ import official.sketchbook.game.components_related.interfaces.interaction.Wiring
 import official.sketchbook.game.components_related.vehicle.base.VehicleBaseComponent;
 import official.sketchbook.game.util.enumerators.VehicleComponentType;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
+
+import java.util.Objects;
 
 import static official.sketchbook.PhysicsConfiguration.PPM;
 import static official.sketchbook.PhysicsConfiguration.toMeters;
@@ -60,9 +62,6 @@ public class VehicleEngineComponent extends VehicleBaseComponent implements
 
     /// Config atual do motor ? usada pelo grupo de controle
     private VehicleEngineConfig currentConfig;
-
-    /// Flag de visibilidade para o sistema de culling
-    private boolean inScreen;
 
     /// Construtor "vivo" ? usado quando o jogo cria o motor diretamente
     public VehicleEngineComponent(
@@ -158,11 +157,7 @@ public class VehicleEngineComponent extends VehicleBaseComponent implements
 
     @Override
     public void executeWiringInteraction() {
-        if (currentConfig.active == null) {
-            this.active = !active;
-        } else {
-            this.active = currentConfig.active;
-        }
+        this.active = Objects.requireNonNullElseGet(currentConfig.active(), () -> !active);
 
         if (!active) {
             power = 0f;
@@ -172,12 +167,11 @@ public class VehicleEngineComponent extends VehicleBaseComponent implements
 
     @Override
     public SaveData saveWiringConfig(WiringConfig config) {
-        if (!(config instanceof VehicleEngineConfig)) return null;
-        VehicleEngineConfig cfg = (VehicleEngineConfig) config;
+        if (!(config instanceof VehicleEngineConfig cfg)) return null;
 
-        SaveData data = new SaveData().put("power", cfg.power);
-        if (cfg.active != null) {
-            data.put("active", cfg.active);
+        SaveData data = new SaveData().put("power", cfg.power());
+        if (cfg.active() != null) {
+            data.put("active", cfg.active());
         }
         return data;
     }
@@ -199,7 +193,7 @@ public class VehicleEngineComponent extends VehicleBaseComponent implements
     public void setCurrentConfiguration(WiringConfig config) {
         if (!(config instanceof VehicleEngineConfig)) return;
         this.currentConfig = (VehicleEngineConfig) config;
-        this.targetPower = MathUtils.clamp(currentConfig.power, minPower, maxPower);
+        this.targetPower = MathUtils.clamp(currentConfig.power(), minPower, maxPower);
     }
 
     @Override
@@ -282,18 +276,4 @@ public class VehicleEngineComponent extends VehicleBaseComponent implements
         this.currentConfig = new VehicleEngineConfig(power, active);
     }
 
-    public static class VehicleEngineConfig implements WiringConfig {
-        public final float power;
-        public final Boolean active;
-
-        public VehicleEngineConfig(float power) {
-            this.power = power;
-            this.active = null;
-        }
-
-        public VehicleEngineConfig(float power, Boolean active) {
-            this.power = power;
-            this.active = active;
-        }
-    }
 }

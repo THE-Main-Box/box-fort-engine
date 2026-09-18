@@ -8,6 +8,7 @@ import com.badlogic.gdx.physics.box2d.World;
 import com.badlogic.gdx.utils.Disposable;
 import official.sketchbook.engine.components.coordinates.AxisData;
 import official.sketchbook.engine.components.coordinates.Transform;
+import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.physics.SelfListenedPhysicalObjectII;
 import official.sketchbook.game.components_related.interact.InteractableObjectManagerComponent;
 import official.sketchbook.game.components_related.interact.WiringTriggererManagementComponent;
 import official.sketchbook.game.components_related.interfaces.interaction.InteractableObjectII;

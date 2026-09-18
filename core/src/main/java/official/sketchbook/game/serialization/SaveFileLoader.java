@@ -1,6 +1,7 @@
 package official.sketchbook.game.serialization;
 
 import official.sketchbook.engine.components.sys_utils.system_utilitary.ControllerGroup;
+import official.sketchbook.game.components_related.vehicle.propulsion.VehicleEngineConfig;
 import official.sketchbook.game.gameObject_related.liquid.model.LiquidData;
 import official.sketchbook.game.gameObject_related.vehicle.Submarine;
 import official.sketchbook.game.gameObject_related.vehicle.SubmarineNode;
@@ -20,7 +21,7 @@ import official.sketchbook.engine.world_gen.util.RoomGenerator;
 import official.sketchbook.game.world_gen.serialization.vehicle.submarine.utils.SubmarineComponentUtils;
 import official.sketchbook.game.components_related.vehicle.VehicleControllerComponent;
 import official.sketchbook.game.components_related.vehicle.VehicleDoor;
-import official.sketchbook.game.components_related.vehicle.VehicleEngineComponent;
+import official.sketchbook.game.components_related.vehicle.propulsion.VehicleEngineComponent;
 import official.sketchbook.game.dataManager_related.GameObjectDataManager;
 import official.sketchbook.game.gameObject_related.player.Player;
 import official.sketchbook.game.gameObject_related.player.PlayerSaveData;
@@ -72,8 +73,9 @@ public class SaveFileLoader {
 
         loadPlayer(room);
 
-        testSubmarinePersistence(room);
-        loadVehicles(room);
+        Submarine sm =testSubmarinePersistence(room);
+//        sm.markToDestroy();
+//        loadVehicles(room);
 
     }
 
@@ -232,17 +234,27 @@ public class SaveFileLoader {
         );
     }
 
-    private void testSubmarinePersistence(PlayableRoom currentRoom) {
+    private Submarine testSubmarinePersistence(PlayableRoom currentRoom) {
         List<SubmarinePart> subParts = getBaseSubmarineParts();
         List<SubmarineNode> nodeList = new ArrayList<>();
 
-        nodeList.add(
-            new SubmarineNode(
-                objectManager.getPhysicsWorld(),
-                subParts,
-                400, 190, 0, 0, false, false
-            )
+        SubmarineNode mainNode = new SubmarineNode(
+            objectManager.getPhysicsWorld(),
+            subParts,
+            400, 190, 0, 0, false, false
         );
+        nodeList.add(mainNode);
+
+        // --- Segundo node, posicionado ? direita do principal, pra os
+        // sensores de dock se tocarem assim que a f?sica rodar ---
+        List<SubmarinePart> secondSubParts = getBaseSubmarineParts();
+
+        SubmarineNode secondNode = new SubmarineNode(
+            objectManager.getPhysicsWorld(),
+            secondSubParts,
+            560, 190, 0, 0, false, false // 160px ? direita do node principal
+        );
+        nodeList.add(secondNode);
 
         Submarine baseSubmarine = new Submarine(
             "walrus",
@@ -251,11 +263,9 @@ public class SaveFileLoader {
             nodeList
         );
 
-        SubmarineNode node = nodeList.get(0);
-
         // --- Portas ---
         // closeTime = 5s em ambas, pra dar tempo de observar o
-        // comportamento de fechamento automático durante o teste visual.
+        // comportamento de fechamento autom?tico durante o teste visual.
         final float DOOR_CLOSE_TIME = 5f;
 
         List<VehicleDoor> doorList = new ArrayList<>();
@@ -279,15 +289,15 @@ public class SaveFileLoader {
         doorList.add(doorB);
 
         for (VehicleDoor door : doorList) {
-            door.attachToSection(node);
+            door.attachToSection(mainNode);
             door.initObject();
-            node.addVehicleComponent(door);
+            mainNode.addVehicleComponent(door);
         }
 
         // --- Wiring de teste ---
-        // doorA, ao abrir/fechar, dispara doorB via wiring (jogador só
+        // doorA, ao abrir/fechar, dispara doorB via wiring (jogador s?
         // interage com doorA; doorB reage ao estado dela, sem estar perto).
-        node.getWiringTriggerManagerC().addWiring(doorA, doorB);
+        mainNode.getWiringTriggerManagerC().addWiring(doorA, doorB);
 
         // --- Motor ---
         List<VehicleEngineComponent> engineList = new ArrayList<>();
@@ -306,9 +316,9 @@ public class SaveFileLoader {
 
         engineList.add(engine);
 
-        engine.attachToSection(node);
+        engine.attachToSection(mainNode);
         engine.initObject();
-        node.addVehicleComponent(engine);
+        mainNode.addVehicleComponent(engine);
 
         // --- Controller ---
         List<VehicleControllerComponent> controllerList = new ArrayList<>();
@@ -333,9 +343,9 @@ public class SaveFileLoader {
 
         controllerList.add(controller);
 
-        controller.attachToSection(node);
+        controller.attachToSection(mainNode);
         controller.initObject();
-        node.addVehicleComponent(controller);
+        mainNode.addVehicleComponent(controller);
 
         ControllerGroup engineForwardGroup = controller.addGroup("engine_drive");
         ControllerGroup engineReverseGroup = controller.addGroup("engine_reverse");
@@ -345,14 +355,14 @@ public class SaveFileLoader {
         engineReverseGroup.add(engine);
         turnOff.add(engine);
 
-        engineForwardGroup.setConfig(engine, new VehicleEngineComponent.VehicleEngineConfig(1f, true));
-        engineReverseGroup.setConfig(engine, new VehicleEngineComponent.VehicleEngineConfig(-1f, true));
-        turnOff.setConfig(engine, new VehicleEngineComponent.VehicleEngineConfig(0f, false));
+        engineForwardGroup.setConfig(engine, new VehicleEngineConfig(1f, true));
+        engineReverseGroup.setConfig(engine, new VehicleEngineConfig(-1f, true));
+        turnOff.setConfig(engine, new VehicleEngineConfig(0f, false));
 
         submarinePersistence.saveAsBlueprint(baseSubmarine);
         submarinePersistence.saveSubmarineState(baseSubmarine);
 
-        baseSubmarine.markToDestroy();
+        return baseSubmarine;
     }
 
     private static List<SubmarinePart> getBaseSubmarineParts() {
