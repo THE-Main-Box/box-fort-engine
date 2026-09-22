@@ -11,6 +11,7 @@ import official.sketchbook.game.gameObject_related.vehicle.SubmarineNode;
 import official.sketchbook.game.gameObject_related.vehicle.SubmarinePart;
 import official.sketchbook.game.util.enumerators.ObjectType;
 import official.sketchbook.engine.util.helper.body.FixtureData;
+import official.sketchbook.game.util.helper.body.DockWeldPointHelper;
 import official.sketchbook.game.util.path.SerializationPaths;
 import official.sketchbook.engine.util.serialization.instantiation.SaveDataInstanceRegistry;
 import official.sketchbook.engine.util.serialization.persistance.SaveManager;
@@ -77,8 +78,8 @@ public class SaveFileLoader {
         loadPlayer(room);
 
         Submarine sm =testSubmarinePersistence(room);
-//        sm.markToDestroy();
-//        loadVehicles(room);
+        sm.markToDestroy();
+        loadVehicles(room);
 
     }
 
@@ -313,23 +314,38 @@ public class SaveFileLoader {
 
         //--- Dock ---
 
-        List<Vector2> mainWeldPoints = new ArrayList<>();
+        //--- Dock ---
+
+        // Folga além da extremidade da fixture sólida, em pixels. Começar em 0
+        // (testar primeiro) e só subir se as duas fixtures soldadas colidirem
+        // entre si de forma indesejada (elas já não deveriam, já que o weld
+        // usa collideConnected = false, mas a aproximação PRÉ-dock passa por
+        // aqui também).
+        final float DOCK_EDGE_MARGIN_PX = 0f;
+
+        FixtureData mainDockFixData = new FixtureData(
+            0,
+            0,
+            70,
+            0,
+            0,
+            5,
+            30,
+            VEHICLE.bit(),
+            VEHICLE.bit() | VEHICLE_PASSENGER.bit(),
+            false,
+            false
+        );
+
+        Vector2 mainDockOrientation = new Vector2(1, 0);
+
+        List<Vector2> mainWeldPoints = new ArrayList<>(List.of(
+            DockWeldPointHelper.computeWeldPoint(mainDockFixData, mainDockOrientation, DOCK_EDGE_MARGIN_PX)
+        ));
 
         VehicleDockComponent mainDock = new VehicleDockComponent(
             generateComponentId(DockingPart.TYPE_KEY),
-            new FixtureData(
-                0,
-                0,
-                70,
-                0,
-                0,
-                5,
-                30,
-                VEHICLE.bit(),
-                VEHICLE.bit() | VEHICLE_PASSENGER.bit(),
-                false,
-                false
-            ),
+            mainDockFixData,
             new FixtureData(
                 0,
                 0,
@@ -338,12 +354,12 @@ public class SaveFileLoader {
                 0,
                 20,
                 30,
-                DOCK.bit() ,
+                DOCK.bit(),
                 DOCK.bit(),
                 false,
-                false
+                true
             ),
-            new Vector2(1, 0),
+            mainDockOrientation,
             mainWeldPoints
         );
 
@@ -351,23 +367,29 @@ public class SaveFileLoader {
         mainDock.initObject();
         mainNode.addVehicleComponent(mainDock);
 
-        List<Vector2> secondWeldPoints = new ArrayList<>();
+        FixtureData secondDockFixData = new FixtureData(
+            0,
+            0,
+            -70,
+            0,
+            0,
+            5,
+            30,
+            VEHICLE.bit(),
+            VEHICLE.bit() | VEHICLE_PASSENGER.bit(),
+            false,
+            false
+        );
+
+        Vector2 secondDockOrientation = new Vector2(-1, 0);
+
+        List<Vector2> secondWeldPoints = new ArrayList<>(List.of(
+            DockWeldPointHelper.computeWeldPoint(secondDockFixData, secondDockOrientation, DOCK_EDGE_MARGIN_PX)
+        ));
 
         VehicleDockComponent secondDock = new VehicleDockComponent(
             generateComponentId(DockingPart.TYPE_KEY),
-            new FixtureData(
-                0,
-                0,
-                -70,
-                0,
-                0,
-                5,
-                30,
-                VEHICLE.bit(),
-                VEHICLE.bit() | VEHICLE_PASSENGER.bit(),
-                false,
-                false
-            ),
+            secondDockFixData,
             new FixtureData(
                 0,
                 0,
@@ -376,19 +398,18 @@ public class SaveFileLoader {
                 0,
                 20,
                 30,
-                DOCK.bit() ,
+                DOCK.bit(),
                 DOCK.bit(),
                 false,
-                false
+                true
             ),
-            new Vector2(-1, 0),
+            secondDockOrientation,
             secondWeldPoints
         );
 
         secondDock.attachToSection(secondNode);
         secondDock.initObject();
         secondNode.addVehicleComponent(secondDock);
-
         // --- Controller ---
         List<VehicleControllerComponent> controllerList = new ArrayList<>();
 
@@ -460,7 +481,7 @@ public class SaveFileLoader {
         );
 
         corridor.addInternalFixture(
-            0, 0, width / 2, 0, 0, 10, 55, categoryBit, maskBit, false, false
+            0, 0, width / 2, 0, 0, 10, 60, categoryBit, maskBit, false, false
         );
 
         subParts.add(corridor);
@@ -493,7 +514,7 @@ public class SaveFileLoader {
         );
 
         corridor.addInternalFixture(
-            0, 0, -width / 2, 0, 0, 10, 55, categoryBit, maskBit, false, false
+            0, 0, -width / 2, 0, 0, 10, 60, categoryBit, maskBit, false, false
         );
 
         subParts.add(corridor);

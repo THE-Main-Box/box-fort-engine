@@ -1,21 +1,21 @@
 package official.sketchbook.game.components_related.vehicle;
 
 import com.badlogic.gdx.math.Vector2;
+import com.badlogic.gdx.physics.box2d.Fixture;
 import official.sketchbook.engine.util.exceptions.IncorrectIntegrationInterfaceImplementation;
 import official.sketchbook.engine.util.helper.body.FixtureData;
+import official.sketchbook.engine.util.helper.object.GameObjectTag;
+import official.sketchbook.engine.util.pools.RayCastPool;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBlueprint;
 import official.sketchbook.game.components_related.interact.WiringTriggererManagementComponent;
 import official.sketchbook.game.components_related.interfaces.dock.Dockable;
 import official.sketchbook.game.components_related.interfaces.dock.DockingPart;
-import official.sketchbook.game.components_related.interfaces.interaction.InteractionTriggerer;
-import official.sketchbook.game.components_related.interfaces.interaction.ProximityInteractableObjectII;
-import official.sketchbook.game.components_related.interfaces.interaction.WirableObjectII;
-import official.sketchbook.game.components_related.interfaces.interaction.WiringTriggerer;
+import official.sketchbook.game.components_related.interfaces.interaction.*;
+import official.sketchbook.game.components_related.physics.RayCastDockDetectionComponent;
 import official.sketchbook.game.components_related.vehicle.base.VehicleInteractableComponent;
 import official.sketchbook.game.components_related.vehicle.docking.ActiveDock;
 import official.sketchbook.game.components_related.vehicle.docking.DockManagerComponent;
-import official.sketchbook.game.gameObject_related.vehicle.SubmarineNode;
 import official.sketchbook.game.gameObject_related.vehicle.VehicleSection;
 import official.sketchbook.game.util.enumerators.VehicleComponentType;
 
@@ -28,7 +28,7 @@ import static official.sketchbook.PhysicsConfiguration.toMeters;
  * Ponto de dock. Três formas de acionar:
  * - jogador (executeInteraction)
  * - fio (executeWiringInteraction)
- * - contato do sensor com o sensor de outro dock compatível (dockOnContact)
+ * - raycast por weld point, contra outro DockingPart compatível (dockOnContact)
  * <p>
  * As três só ENFILEIRAM pedido no DockManagerComponent — quem cria/destrói
  * joints é o manager, no postUpdate, fora do step.
@@ -36,21 +36,19 @@ import static official.sketchbook.PhysicsConfiguration.toMeters;
 public class VehicleDockComponent extends VehicleInteractableComponent
     implements
     DockingPart,
+    InteractableObjectII,
     ProximityInteractableObjectII,
     WirableObjectII,
     WiringTriggerer {
+
+
+    public static final String TYPE_KEY = DockingPart.TYPE_KEY;
 
     /// Pontos de solda — locais ao body do node, em metros
     private final List<Vector2> weldPoints = new ArrayList<>();
 
     /// Interagentes (player etc.) perto da porta — usado pelo ProximityInteractableObjectII
     private final List<InteractionTriggerer> nearList = new ArrayList<>();
-
-    /// Docks cujo sensor está sobrepondo o nosso agora.
-    /// Funciona como multiset: o trigger pode ter mais de uma fixture, e cada par de
-    /// fixtures gera seu próprio begin/end. Adicionar duplicado e remover UMA ocorrência
-    /// por exit mantém a lista correta enquanto sobrar algum par sobreposto.
-    private final List<VehicleDockComponent> sensorContacts = new ArrayList<>();
 
     /// Dimensões da porta, em metros — só mudam em updateDimensions()
     private final Vector2 dimensions = new Vector2();
@@ -61,11 +59,21 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     /// Direção da porta no mundo (unitário) — buffer, atualizado a cada getRotation()
     private final Vector2 rotation = new Vector2();
 
-    /// Se true, o sensor encostar num dock compatível e livre faz o dock sozinho
+    /// Detecção de outro dock por raycast — um raio por weld point, ver RayCastDockDetectionComponent.
+    /// NÃO é registrado como componente separado no componentManager: detectDock() é chamado
+    /// explicitamente por este componente, em executePostUpdate(), pra não depender de ordem
+    /// de registro entre dois componentes distintos.
+    private RayCastDockDetectionComponent dockDetectionC;
+
+    /// Alcance do raio de detecção, em PIXELS — repassado ao dockDetectionC em initObject()
+    private float dockRadius = 20f;
+
+    /// Se true, detectar um dock compatível e livre no raio faz o dock sozinho
     private boolean dockOnContact = true;
 
-    /// Parceiro recém-liberado que ainda está com o sensor sobreposto: sem isso o
-    /// dockOnContact re-dockaria no frame seguinte ao undock. Some quando o sensor separa.
+    /// Parceiro recém-liberado: sem isso o dockOnContact re-dockaria no frame seguinte
+    /// ao undock, enquanto o raio ainda alcançar o mesmo parceiro. Some quando o raio
+    /// para de detectá-lo.
     private VehicleDockComponent releasedPartner;
 
     public VehicleDockComponent(
@@ -88,7 +96,6 @@ public class VehicleDockComponent extends VehicleInteractableComponent
         );
 
         this.weldPoints.addAll(weldPoints);
-
     }
 
     /// Construtor vazio — exigido pra reflection (registry).
@@ -111,7 +118,17 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     @Override
     public void initObject() {
         super.initObject();
+
         updateDimensions();
+
+        dockDetectionC = new RayCastDockDetectionComponent(this, getRayCastPool());
+        dockDetectionC.dockRadius = dockRadius;
+        dockDetectionC.initObject();
+
+    }
+
+    private RayCastPool getRayCastPool() {
+        return RayCastPool.getInstance();
     }
 
     // ============================================================
@@ -142,35 +159,67 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     }
 
     // ============================================================
-    // SENSOR — chamado pelo ContactListener, DENTRO do step
-    // Só bookkeeping: nada que altere o World aqui.
-    // ============================================================
-
-    public void onDockSensorEnter(VehicleDockComponent other) {
-        sensorContacts.add(other);
-    }
-
-    public void onDockSensorExit(VehicleDockComponent other) {
-        sensorContacts.remove(other); // remove UMA ocorrência
-
-        if (other == releasedPartner && !sensorContacts.contains(other)) {
-            releasedPartner = null; // separou de vez: pode voltar a dockar
-        }
-    }
-
-    // ============================================================
     // ACIONAMENTO
     // ============================================================
 
-    /// Contato: enquanto houver um candidato válido e livre, pede dock (o manager ignora duplicatas)
+    /**
+     * Roda o raycast (chamada explícita e ÚNICA — dockDetectionC não é um componente
+     * registrado à parte) e, se achou candidato compatível e livre, enfileira o pedido
+     * de dock no manager. O manager processa a fila no PRÓPRIO postUpdate() dele —
+     * então isso só funciona de fato se DockManagerComponent estiver registrado no
+     * componentManager do node com a flag de postUpdate LIGADA (terceiro argumento de
+     * componentManager.add(dockManagerC, ..., true)). Sem isso, requestDock() enfileira
+     * e o pedido nunca é consumido.
+     */
     @Override
     protected void executePostUpdate() {
-        if (!dockOnContact || sensorContacts.isEmpty() || isDocked()) return;
+        dockDetectionC.detectDock();
 
-        VehicleDockComponent candidate = findCandidate(true);
-        if (candidate != null) {
-            getOwner().getDockingManagerC().requestDock(this, candidate);
+        if (!dockOnContact) {
+            return;
         }
+
+        if (isDocked()) {
+            return;
+        }
+
+        DockingPart candidate = dockDetectionC.getDetected();
+
+        if (candidate == null) {
+            return; // raio não achou nada — já logado dentro de detectDock() se DOCK_DEBUG_LOG estiver ligado
+        }
+
+        if (candidate == releasedPartner) {
+            return;
+        }
+
+        if (!(candidate instanceof VehicleDockComponent other)) {
+            return;
+        }
+
+        if (other.isDisposed()) {
+            return;
+        }
+
+        if (other.isDocked()) {
+            return;
+        }
+
+        if (!isCompatibleWith(other)) {
+            return;
+        }
+
+        getOwner().getDockingManagerC().requestDock(this, other);
+    }
+
+    @Override
+    protected void executeUpdate(float delta) {
+
+    }
+
+    @Override
+    public boolean toUpdate() {
+        return true;
     }
 
     @Override
@@ -200,8 +249,8 @@ public class VehicleDockComponent extends VehicleInteractableComponent
         return canToggleDock();
     }
 
-    /// Docado → pede undock. Livre → pede dock com o primeiro contato válido.
-    /// Ação manual: ignora a trava do dockOnContact.
+    /// Docado → pede undock. Livre → pede dock com o candidato detectado, se compatível.
+    /// Ação manual: ignora a trava do dockOnContact/releasedPartner.
     private void toggleDock() {
         DockManagerComponent manager = getOwner().getDockingManagerC();
 
@@ -211,30 +260,26 @@ public class VehicleDockComponent extends VehicleInteractableComponent
             return;
         }
 
-        VehicleDockComponent candidate = findCandidate(false);
+        VehicleDockComponent candidate = findManualCandidate();
         if (candidate != null) {
             manager.requestDock(this, candidate);
         }
     }
 
     private boolean canToggleDock() {
-        return isDocked() || findCandidate(false) != null;
+        return isDocked() || findManualCandidate() != null;
     }
 
     public boolean isDocked() {
         return getOwner().getDockingManagerC().isDocked(this);
     }
 
-    private VehicleDockComponent findCandidate(boolean respectRelease) {
-        for (int i = 0; i < sensorContacts.size(); i++) {
-            VehicleDockComponent other = sensorContacts.get(i);
-
-            if (other.isDisposed() || other.isDocked()) continue;
-            if (respectRelease && other == releasedPartner) continue;
-
-            if (isCompatibleWith(other)) return other;
-        }
-        return null;
+    private VehicleDockComponent findManualCandidate() {
+        DockingPart candidate = dockDetectionC.getDetected();
+        if (!(candidate instanceof VehicleDockComponent other)) return null;
+        if (other.isDisposed() || other.isDocked()) return null;
+        if (!isCompatibleWith(other)) return null;
+        return other;
     }
 
     // ============================================================
@@ -267,12 +312,20 @@ public class VehicleDockComponent extends VehicleInteractableComponent
         return dockOnContact;
     }
 
+    public void setDockRadius(float dockRadius) {
+        this.dockRadius = dockRadius;
+        if (dockDetectionC != null) {
+            dockDetectionC.dockRadius = dockRadius;
+        }
+    }
+
+    public float getDockRadius() {
+        return dockRadius;
+    }
+
     @Override
     public void onUndocked(DockingPart other) {
-        // só precisa de trava se o sensor do parceiro ainda está sobreposto
-        if (other instanceof VehicleDockComponent otherDock && sensorContacts.contains(otherDock)) {
-            releasedPartner = otherDock;
-        }
+        releasedPartner = other instanceof VehicleDockComponent otherDock ? otherDock : null;
     }
 
     // ============================================================
@@ -290,24 +343,38 @@ public class VehicleDockComponent extends VehicleInteractableComponent
 
     @Override
     public WiringTriggererManagementComponent getTriggerManager() {
-        return  ( (SubmarineNode) ownerSection).getWiringTriggerManagerC();
+        return ((WiringTriggerManagerII) ownerSection).getWiringTriggerManagerC();
     }
 
     // ============================================================
-    // CICLO DE VIDA
+    // SERIALIZAÇÃO
     // ============================================================
 
+    @Override
+    public SaveData toSaveData() {
+        return new SaveData()
+            .put("id", id)
+            .putTypeKey(TYPE_KEY)
+            .put("dock_on_contact", dockOnContact)
+            .put("dock_radius", dockRadius)
+            .putEmbedded("trigger_fix_data", FixtureDataBlueprint.toBlueprint(triggerFixData))
+            .putEmbedded("fix_data", FixtureDataBlueprint.toBlueprint(fixData))
+            .put("local_orientation", localOrientation)
+            .putVector2List("weld_points", weldPoints);
+    }
 
     @Override
     public void load(SaveData data) {
         this.id = data.getStringRequired("id");
 
         this.dockOnContact = data.getBoolean("dock_on_contact", true);
+        this.dockRadius = data.getFloat("dock_radius", 20f);
 
         this.localOrientation.set(
             data.getVector2Required("local_orientation")
         );
 
+        this.weldPoints.clear();
         this.weldPoints.addAll(
             data.getVector2List("weld_points")
         );
@@ -320,24 +387,19 @@ public class VehicleDockComponent extends VehicleInteractableComponent
             "trigger_fix_data", FixtureDataBlueprint.class
         ).toFixtureData(0, 0);
 
+        this.type = VehicleComponentType.PHYSICAL_EXTERNAL;
     }
 
-    @Override
-    public SaveData toSaveData() {
-        return new SaveData()
-            .put("id", id)
-            .putTypeKey(TYPE_KEY)
-            .put("dock_on_contact", dockOnContact)
-            .putEmbedded("trigger_fix_data", FixtureDataBlueprint.toBlueprint(triggerFixData))
-            .putEmbedded("fix_data", FixtureDataBlueprint.toBlueprint(fixData))
-            .put("local_orientation", localOrientation)
-            .putVector2List("weld_points", weldPoints);
-    }
+    // ============================================================
+    // CICLO DE VIDA
+    // ============================================================
 
     @Override
     public void executeDispose() {
         super.executeDispose();
-        sensorContacts.clear();
+        if (dockDetectionC != null) {
+            dockDetectionC.executeDispose();
+        }
         nearList.clear();
         releasedPartner = null;
     }
@@ -345,6 +407,10 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     @Override
     public void nullifyReferences() {
         super.nullifyReferences();
+        if (dockDetectionC != null) {
+            dockDetectionC.nullifyReferences();
+            dockDetectionC = null;
+        }
         releasedPartner = null;
     }
 }

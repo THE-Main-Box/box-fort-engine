@@ -4,7 +4,6 @@ import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.physics.box2d.Body;
 import com.badlogic.gdx.physics.box2d.BodyDef;
-import official.sketchbook.DebugConfiguration;
 import official.sketchbook.engine.animation_rendering_related.SpriteSheetDataHandler;
 import official.sketchbook.engine.animation_rendering_related.TwoDObjectAnimationPlayer;
 import official.sketchbook.game.components_related.interact.InteractTriggerComponent;
