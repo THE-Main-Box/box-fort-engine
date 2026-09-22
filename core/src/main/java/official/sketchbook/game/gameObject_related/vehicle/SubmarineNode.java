@@ -85,9 +85,6 @@ public class SubmarineNode
 
     private final List<VehicleBaseComponent> vehicleComponentList = new ArrayList<>();
 
-    /// Componente de controle de peças de dock
-    private DockManagerComponent dockManagerC;
-
     /// Componente para controle de movimentação do sub a partir de velocidade
     private MovementComponent moveC;
 
@@ -106,6 +103,9 @@ public class SubmarineNode
     private InteractableObjectManagerComponent interactableObjectManagerC;
 
     private WiringTriggererManagementComponent wiringTriggerManagerC;
+
+    /// Componente de controle de peças de dock
+    private DockManagerComponent dockManagerC;
 
     /// Referência ao mundo físico
     private World physicsWorld;
@@ -438,7 +438,7 @@ public class SubmarineNode
         dockManagerC = new DockManagerComponent();
 
 
-        this.componentManager.add(dockManagerC, false, false);
+        this.componentManager.add(dockManagerC, true, true);
         this.componentManager.add(wiringTriggerManagerC, false, false);
         this.componentManager.add(moveC, true, false);
         this.componentManager.add(liquidInteractionC, true, false);

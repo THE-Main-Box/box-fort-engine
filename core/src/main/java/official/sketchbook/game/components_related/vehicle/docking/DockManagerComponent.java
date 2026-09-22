@@ -49,8 +49,35 @@ public class DockManagerComponent implements Component {
     // PEDIDOS — seguros de chamar de dentro do step
     // ============================================================
 
+    /**
+     * Enfileira um pedido de dock. Idempotente dentro da fila atual: se já existe um
+     * pedido de dock pendente para o MESMO par (nas duas ordens — A pedindo B ou B
+     * pedindo A representam a mesma intenção), não duplica.
+     * <p>
+     * Sem essa checagem, um VehicleDockComponent com dockOnContact=true chama isto a
+     * CADA frame enquanto o candidato continuar no alcance do raio e o dock ainda não
+     * tiver se concretizado (o dock só acontece no próximo postUpdate) — a fila cresce
+     * um pedido por frame, sem limite, enquanto os dois docks ficarem próximos e o
+     * pedido ainda não tiver sido processado. Foi exatamente esse o bug observado em
+     * teste: a fila acumulou 200+ pedidos idênticos antes do primeiro ser processado.
+     */
     public void requestDock(DockingPart local, DockingPart remote) {
+        if (hasPendingDock(local, remote)) return;
+
         pendingRequests.add(new DockRequest(local, remote, false));
+    }
+
+    private boolean hasPendingDock(DockingPart local, DockingPart remote) {
+        for (int i = 0; i < pendingRequests.size(); i++) {
+            DockRequest request = pendingRequests.get(i);
+            if (request.undock()) continue;
+
+            boolean samePairSameOrder = request.local() == local && request.remote() == remote;
+            boolean samePairSwapped = request.local() == remote && request.remote() == local;
+
+            if (samePairSameOrder || samePairSwapped) return true;
+        }
+        return false;
     }
 
     public void requestUndock(DockingPart local, DockingPart remote) {
@@ -60,6 +87,14 @@ public class DockManagerComponent implements Component {
     /// Precisa estar registrado no componentManager do node COM postUpdate ligado
     @Override
     public void postUpdate() {
+
+    }
+
+    public void update(float delta){
+        executeDockUpdateLogic();
+    }
+
+    private void executeDockUpdateLogic(){
         if (pendingRequests.isEmpty()) return;
 
         for (int i = 0; i < pendingRequests.size(); i++) {
@@ -113,6 +148,7 @@ public class DockManagerComponent implements Component {
 
     /// Valida e, se OK, executa e registra
     public DockCheck tryDock(DockingPart local, DockingPart remote) {
+
 
         DockCheck result = check(local, remote);
         if (result != DockCheck.OK) return result;
@@ -289,11 +325,6 @@ public class DockManagerComponent implements Component {
     // ============================================================
     // CICLO DE VIDA
     // ============================================================
-
-    @Override
-    public void update(float delta) {
-
-    }
 
     @Override
     public void initObject() {
