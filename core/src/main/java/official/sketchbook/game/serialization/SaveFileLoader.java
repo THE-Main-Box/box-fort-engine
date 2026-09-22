@@ -1,6 +1,9 @@
 package official.sketchbook.game.serialization;
 
+import com.badlogic.gdx.math.Vector2;
 import official.sketchbook.engine.components.sys_utils.system_utilitary.ControllerGroup;
+import official.sketchbook.game.components_related.interfaces.dock.DockingPart;
+import official.sketchbook.game.components_related.vehicle.VehicleDockComponent;
 import official.sketchbook.game.components_related.vehicle.propulsion.VehicleEngineConfig;
 import official.sketchbook.game.gameObject_related.liquid.model.LiquidData;
 import official.sketchbook.game.gameObject_related.vehicle.Submarine;
@@ -18,7 +21,6 @@ import official.sketchbook.engine.world_gen.model.PlayableRoom;
 import official.sketchbook.engine.world_gen.model.TilePhysicsConfig;
 import official.sketchbook.engine.world_gen.util.LayerGenerationRegistry;
 import official.sketchbook.engine.world_gen.util.RoomGenerator;
-import official.sketchbook.game.world_gen.serialization.vehicle.submarine.utils.SubmarineComponentUtils;
 import official.sketchbook.game.components_related.vehicle.VehicleControllerComponent;
 import official.sketchbook.game.components_related.vehicle.VehicleDoor;
 import official.sketchbook.game.components_related.vehicle.propulsion.VehicleEngineComponent;
@@ -34,6 +36,7 @@ import java.util.List;
 
 import static official.sketchbook.game.util.enumerators.CollisionLayers.*;
 import static official.sketchbook.game.util.constants.WorldConstants.TILE_SIZE_PX;
+import static official.sketchbook.game.world_gen.serialization.vehicle.submarine.utils.SubmarineComponentUtils.generateComponentId;
 
 /**
  * Orquestrador central de carregamento de um save: sala primeiro,
@@ -247,7 +250,7 @@ public class SaveFileLoader {
 
         // --- Segundo node, posicionado ? direita do principal, pra os
         // sensores de dock se tocarem assim que a f?sica rodar ---
-        List<SubmarinePart> secondSubParts = getBaseSubmarineParts();
+        List<SubmarinePart> secondSubParts = getSeccondSubmarineParts();
 
         SubmarineNode secondNode = new SubmarineNode(
             objectManager.getPhysicsWorld(),
@@ -271,7 +274,7 @@ public class SaveFileLoader {
         List<VehicleDoor> doorList = new ArrayList<>();
 
         VehicleDoor doorA = new VehicleDoor(
-            SubmarineComponentUtils.generateComponentId(VehicleDoor.TYPE_KEY, doorList),
+            generateComponentId(VehicleDoor.TYPE_KEY, doorList),
             new FixtureData(0, 0, 55, 0, 0, 9, 40, VEHICLE.bit(), VEHICLE_PASSENGER.bit(), false, false),
             new FixtureData(0, 0, 55, 0, 0, 9 * 4, 40, INTERACTABLE.bit(), INTERACTABLE_TRIGGERER.bit(), false, true),
             DOOR_CLOSE_TIME,
@@ -279,31 +282,18 @@ public class SaveFileLoader {
         );
         doorList.add(doorA);
 
-        VehicleDoor doorB = new VehicleDoor(
-            SubmarineComponentUtils.generateComponentId(VehicleDoor.TYPE_KEY, doorList),
-            new FixtureData(0, 0, -55, 0, 0, 9, 40, VEHICLE.bit(), VEHICLE_PASSENGER.bit(), false, false),
-            new FixtureData(0, 0, -55, 0, 0, 9 * 4, 40, INTERACTABLE.bit(), INTERACTABLE_TRIGGERER.bit(), false, true),
-            DOOR_CLOSE_TIME,
-            false, false, false
-        );
-        doorList.add(doorB);
-
         for (VehicleDoor door : doorList) {
             door.attachToSection(mainNode);
             door.initObject();
             mainNode.addVehicleComponent(door);
         }
 
-        // --- Wiring de teste ---
-        // doorA, ao abrir/fechar, dispara doorB via wiring (jogador s?
-        // interage com doorA; doorB reage ao estado dela, sem estar perto).
-        mainNode.getWiringTriggerManagerC().addWiring(doorA, doorB);
 
         // --- Motor ---
         List<VehicleEngineComponent> engineList = new ArrayList<>();
 
         VehicleEngineComponent engine = new VehicleEngineComponent(
-            SubmarineComponentUtils.generateComponentId(VehicleEngineComponent.TYPE_KEY, engineList),
+            generateComponentId(VehicleEngineComponent.TYPE_KEY, engineList),
             1f, 0f,      // localDirX, localDirY
             0f, 0f,      // offsetX, offsetY
             500f,        // maxForce
@@ -320,11 +310,90 @@ public class SaveFileLoader {
         engine.initObject();
         mainNode.addVehicleComponent(engine);
 
+
+        //--- Dock ---
+
+        List<Vector2> mainWeldPoints = new ArrayList<>();
+
+        VehicleDockComponent mainDock = new VehicleDockComponent(
+            generateComponentId(DockingPart.TYPE_KEY),
+            new FixtureData(
+                0,
+                0,
+                70,
+                0,
+                0,
+                5,
+                30,
+                VEHICLE.bit(),
+                VEHICLE.bit() | VEHICLE_PASSENGER.bit(),
+                false,
+                false
+            ),
+            new FixtureData(
+                0,
+                0,
+                70,
+                0,
+                0,
+                20,
+                30,
+                DOCK.bit() ,
+                DOCK.bit(),
+                false,
+                false
+            ),
+            new Vector2(1, 0),
+            mainWeldPoints
+        );
+
+        mainDock.attachToSection(mainNode);
+        mainDock.initObject();
+        mainNode.addVehicleComponent(mainDock);
+
+        List<Vector2> secondWeldPoints = new ArrayList<>();
+
+        VehicleDockComponent secondDock = new VehicleDockComponent(
+            generateComponentId(DockingPart.TYPE_KEY),
+            new FixtureData(
+                0,
+                0,
+                -70,
+                0,
+                0,
+                5,
+                30,
+                VEHICLE.bit(),
+                VEHICLE.bit() | VEHICLE_PASSENGER.bit(),
+                false,
+                false
+            ),
+            new FixtureData(
+                0,
+                0,
+                -70,
+                0,
+                0,
+                20,
+                30,
+                DOCK.bit() ,
+                DOCK.bit(),
+                false,
+                false
+            ),
+            new Vector2(-1, 0),
+            secondWeldPoints
+        );
+
+        secondDock.attachToSection(secondNode);
+        secondDock.initObject();
+        secondNode.addVehicleComponent(secondDock);
+
         // --- Controller ---
         List<VehicleControllerComponent> controllerList = new ArrayList<>();
 
         VehicleControllerComponent controller = new VehicleControllerComponent(
-            SubmarineComponentUtils.generateComponentId(VehicleControllerComponent.TYPE_KEY, controllerList),
+            generateComponentId(VehicleControllerComponent.TYPE_KEY, controllerList),
             null, // fixData nullable ? controller n?o tem corpo f?sico
             new FixtureData(
                 0,
@@ -383,11 +452,48 @@ public class SaveFileLoader {
         corridor.setMargins(2, 2, 2, 2);
 
         corridor.addInternalFixture(
-            0, 0, 0, 25, 0, width, height, categoryBit, maskBit, true, false
+            0, 0, 0, 25, 0, width, height, categoryBit, maskBit, false, false
         );
 
         corridor.addInternalFixture(
-            0, 0, 0, -25, 0, width, height, categoryBit, maskBit, true, false
+            0, 0, 0, -25, 0, width, height, categoryBit, maskBit, false, false
+        );
+
+        corridor.addInternalFixture(
+            0, 0, width / 2, 0, 0, 10, 55, categoryBit, maskBit, false, false
+        );
+
+        subParts.add(corridor);
+        return subParts;
+    }
+
+    private static List<SubmarinePart> getSeccondSubmarineParts() {
+        List<SubmarinePart> subParts = new ArrayList<>();
+
+        float
+            width = 120,
+            height = 10;
+
+        int
+            categoryBit = VEHICLE.bit(),
+            maskBit = VEHICLE_PASSENGER.bit();
+
+        SubmarinePart corridor = new SubmarinePart(1, "corridor");
+
+        corridor.updateBaseMass(1.5f);
+
+        corridor.setMargins(2, 2, 2, 2);
+
+        corridor.addInternalFixture(
+            0, 0, 0, 25, 0, width, height, categoryBit, maskBit, false, false
+        );
+
+        corridor.addInternalFixture(
+            0, 0, 0, -25, 0, width, height, categoryBit, maskBit, false, false
+        );
+
+        corridor.addInternalFixture(
+            0, 0, -width / 2, 0, 0, 10, 55, categoryBit, maskBit, false, false
         );
 
         subParts.add(corridor);

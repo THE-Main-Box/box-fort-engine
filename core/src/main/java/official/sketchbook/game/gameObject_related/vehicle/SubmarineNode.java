@@ -11,6 +11,7 @@ import official.sketchbook.engine.components.coordinates.Transform;
 import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.physics.SelfListenedPhysicalObjectII;
 import official.sketchbook.game.components_related.interact.InteractableObjectManagerComponent;
 import official.sketchbook.game.components_related.interact.WiringTriggererManagementComponent;
+import official.sketchbook.game.components_related.interfaces.dock.Dockable;
 import official.sketchbook.game.components_related.interfaces.interaction.InteractableObjectII;
 import official.sketchbook.game.components_related.interfaces.interaction.WiringTriggerManagerII;
 import official.sketchbook.game.components_related.interfaces.liquid.PhysicalLiquidInteractableObjectII;
@@ -28,6 +29,7 @@ import official.sketchbook.engine.components.physics.PhysicsComponent;
 import official.sketchbook.engine.components.sys_utils.management.RenderAndComponentManager;
 import official.sketchbook.engine.components.sys_utils.system_utilitary.UpdateRateLimiter;
 import official.sketchbook.game.components_related.vehicle.base.VehicleBaseComponent;
+import official.sketchbook.game.components_related.vehicle.docking.DockManagerComponent;
 import official.sketchbook.game.util.constants.WorldConstants;
 
 import java.util.ArrayList;
@@ -41,6 +43,7 @@ import static official.sketchbook.game.util.helper.body.SubmarinePartBodyCreateH
 
 public class SubmarineNode
     implements
+    Dockable,
     WiringTriggerManagerII,
     MovableObjectII,
     PhysicalLiquidInteractableObjectII,
@@ -81,6 +84,9 @@ public class SubmarineNode
         contributorList = new ArrayList<>();
 
     private final List<VehicleBaseComponent> vehicleComponentList = new ArrayList<>();
+
+    /// Componente de controle de peças de dock
+    private DockManagerComponent dockManagerC;
 
     /// Componente para controle de movimentação do sub a partir de velocidade
     private MovementComponent moveC;
@@ -429,7 +435,10 @@ public class SubmarineNode
 
         wiringTriggerManagerC = new WiringTriggererManagementComponent();
 
+        dockManagerC = new DockManagerComponent();
 
+
+        this.componentManager.add(dockManagerC, false, false);
         this.componentManager.add(wiringTriggerManagerC, false, false);
         this.componentManager.add(moveC, true, false);
         this.componentManager.add(liquidInteractionC, true, false);
@@ -670,7 +679,8 @@ public class SubmarineNode
     ) {
         this.vehicleComponentList.add(component);
 
-        if (component.toRender() && component instanceof RenderableObjectII) this.componentManager.addToRender(component);
+        if (component.toRender() && component instanceof RenderableObjectII)
+            this.componentManager.addToRender(component);
 
         if (component instanceof InteractableObjectII) {
             this.interactableObjectManagerC.addToList((InteractableObjectII) component);
@@ -839,5 +849,10 @@ public class SubmarineNode
 
     public List<VehicleBaseComponent> getVehicleComponentList() {
         return vehicleComponentList;
+    }
+
+    @Override
+    public DockManagerComponent getDockingManagerC() {
+        return dockManagerC;
     }
 }

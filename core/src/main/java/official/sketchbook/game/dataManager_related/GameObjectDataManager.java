@@ -3,6 +3,7 @@ package official.sketchbook.game.dataManager_related;
 import com.badlogic.gdx.physics.box2d.World;
 import official.sketchbook.engine.camera_related.OrthographicCameraManager;
 import official.sketchbook.game.components_related.interfaces.dock.DockingPart;
+import official.sketchbook.game.components_related.vehicle.VehicleDockComponent;
 import official.sketchbook.game.components_related.vehicle.base.VehicleComponentTypeRegistry;
 import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
 import official.sketchbook.engine.util.contact_listener.ContactUtils;
@@ -95,7 +96,7 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
 
     private void initVehicleComponentRegistration() {
         VehicleComponentTypeRegistry.GLOBAL.register(VehicleDoor.TYPE_KEY, VehicleDoor::new);
-//        VehicleComponentTypeRegistry.GLOBAL.register(DockingPart.TYPE_KEY, VehicleDockingPartComponent::new);
+        VehicleComponentTypeRegistry.GLOBAL.register(DockingPart.TYPE_KEY, VehicleDockComponent::new);
         VehicleComponentTypeRegistry.GLOBAL.register(VehicleEngineComponent.TYPE_KEY, VehicleEngineComponent::new);
         VehicleComponentTypeRegistry.GLOBAL.register(VehicleControllerComponent.TYPE_KEY, VehicleControllerComponent::new);
     }
