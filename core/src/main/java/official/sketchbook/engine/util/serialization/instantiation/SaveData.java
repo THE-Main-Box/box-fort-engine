@@ -294,6 +294,38 @@ public class SaveData {
         return new Vector2(vecData.getFloatRequired("x"), vecData.getFloatRequired("y"));
     }
 
+    public SaveData putVector2List(
+        String key,
+        List<Vector2> vectors
+    ) {
+        List<SaveData> list = new ArrayList<>();
+
+        for (Vector2 vector : vectors) {
+            SaveData data = new SaveData()
+                .put("x", vector.x)
+                .put("y", vector.y);
+
+            list.add(data);
+        }
+
+        return putList(key, list);
+    }
+
+    public List<Vector2> getVector2List(String key) {
+        List<Vector2> result = new ArrayList<>();
+
+        for (SaveData data : getList(key)) {
+            result.add(
+                new Vector2(
+                    data.getFloatRequired("x"),
+                    data.getFloatRequired("y")
+                )
+            );
+        }
+
+        return result;
+    }
+
     public SaveData getSaveDataRequired(String key) {
         Object v = values.get(key);
         if (!(v instanceof SaveData)) {

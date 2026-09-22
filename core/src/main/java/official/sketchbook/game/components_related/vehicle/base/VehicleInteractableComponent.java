@@ -2,12 +2,13 @@ package official.sketchbook.game.components_related.vehicle.base;
 
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.physics.box2d.Fixture;
-import official.sketchbook.game.components_related.interfaces.interaction.InteractableObjectII;
-import official.sketchbook.game.util.enumerators.ObjectType;
-import official.sketchbook.game.util.enumerators.VehicleComponentType;
+import official.sketchbook.engine.components.coordinates.Transform;
 import official.sketchbook.engine.util.helper.body.BodyCreatorHelper;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.util.helper.object.GameObjectTag;
+import official.sketchbook.game.components_related.interfaces.interaction.InteractableObjectII;
+import official.sketchbook.game.util.enumerators.ObjectType;
+import official.sketchbook.game.util.enumerators.VehicleComponentType;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,7 +26,7 @@ public abstract class VehicleInteractableComponent extends VehicleBaseComponent 
     public List<Fixture> fixList = new ArrayList<>();
 
     /// Buffer de dados relacionados à Transform
-    private Vector2
+    protected Vector2
         buffedDimensionsInMeters = new Vector2(),
         buffedPosInMeters = new Vector2();
 

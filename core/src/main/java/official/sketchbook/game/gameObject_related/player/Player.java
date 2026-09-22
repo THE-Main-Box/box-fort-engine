@@ -4,6 +4,7 @@ import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.physics.box2d.Body;
 import com.badlogic.gdx.physics.box2d.BodyDef;
+import official.sketchbook.DebugConfiguration;
 import official.sketchbook.engine.animation_rendering_related.SpriteSheetDataHandler;
 import official.sketchbook.engine.animation_rendering_related.TwoDObjectAnimationPlayer;
 import official.sketchbook.game.components_related.interact.InteractTriggerComponent;
@@ -34,6 +35,7 @@ import official.sketchbook.game.components_related.player.PlayerControllerCompon
 import official.sketchbook.game.components_related.vehicle.passenger.VehiclePassengerPhysicsComponent;
 import official.sketchbook.game.util.constants.WorldConstants;
 
+import static official.sketchbook.DebugConfiguration.jump_from_water;
 import static official.sketchbook.game.components_related.player.PlayerAnimationInitializerComponent.initAnimations;
 import static official.sketchbook.game.util.path.GameAssetsPaths.EntitiesAssetsPaths.PLAYER_SHEET_PATH;
 
@@ -270,7 +272,6 @@ public class Player extends AnimatedRenderableRoomGameObject
 
     @Override
     protected void executeUpdate(float delta) {
-
     }
 
     @Override
@@ -350,8 +351,12 @@ public class Player extends AnimatedRenderableRoomGameObject
 
     @Override
     public boolean isOnGround() {
-        if(groundDetection == null) return false;
-        return groundDetection.isOnGround();
+        //Se tivermos essa flag como true
+        return jump_from_water
+            ?//Usamos ou o estado de ground normal ou o estado de entrada de liquido
+            groundDetection.isOnGround() || liquidInteractionC.isInLiquid() && liquidInteractionC.isCanInteract()
+            ://caso contrário levamos em conta apenas o estado de ground comum
+            groundDetection.isOnGround();
     }
 
     public RayCastGroundDetectionComponent getGroundDetectionC() {
@@ -434,7 +439,6 @@ public class Player extends AnimatedRenderableRoomGameObject
             .put("volume", liquidInteractionC.getVolume())
             .put("can_interact", liquidInteractionC.isCanInteract());
     }
-
 
 
 }

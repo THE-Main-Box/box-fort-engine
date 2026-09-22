@@ -14,6 +14,12 @@ public class SubmarineComponentUtils {
         return candidate;
     }
 
+    public static String generateComponentId(String typeKey) {
+        String candidate;
+        candidate = typeKey + "_" + MathUtils.random(0, 999999);
+        return candidate;
+    }
+
     private static boolean hasComponentWithId(String id, List<? extends VehicleBaseComponent> vehicleComponentList) {
         for (int i = 0; i < vehicleComponentList.size(); i++) {
             if (vehicleComponentList.get(i).getId().equals(id)) return true;

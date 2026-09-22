@@ -1,8 +1,7 @@
 package official.sketchbook.game.components_related.interfaces.dock;
 
+import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
-import official.sketchbook.engine.components.coordinates.Transform;
-import official.sketchbook.engine.util.enumerators.Direction;
 
 import java.util.List;
 
@@ -10,31 +9,43 @@ public interface DockingPart {
 
     String TYPE_KEY = "docking_part";
 
+    float DIMENSION_EPSILON = 0.001f;
+    float ALIGNMENT_TOLERANCE_RAD = 15f * MathUtils.degreesToRadians;
+
     Dockable getOwner();
 
-    /// Pontos de solda (weld) em coordenadas locais ao body do node, em metros
     List<Vector2> getWeldPoints();
 
-    /// Orienta??o deste ponto de dock ? reflete a dire??o "de fora" que ele aceita conex?o
-    Direction getOrientation();
+    Vector2 getDimensions();
 
-    Transform getTransform();
+    Vector2 getRotation();
 
-    /**
-     * Valida??o default: compara dimens?es (iguais) e orienta??o
-     * (precisa ser oposta ? um encaixa "de frente" no outro).
-     * Depende de `this` e do `other`, por isso ? default, n?o est?tico.
-     */
+    void updateDimensions();
+
+    void updateRotation();
+
+    default void onDocked(DockingPart other) {
+    }
+
+    default void onUndocked(DockingPart other) {
+    }
+
     default boolean isCompatibleWith(DockingPart other) {
-        if (other == null) return false;
+        if (other == null || other == this)
+            return false;
+
+        Vector2 dimsA = getDimensions();
+        Vector2 dimsB = other.getDimensions();
 
         boolean sameDimensions =
-            this.getTransform().dimensions.x == other.getTransform().dimensions.x &&
-                this.getTransform().dimensions.y == other.getTransform().dimensions.y;
+            Math.abs(dimsA.x - dimsB.x) <= DIMENSION_EPSILON &&
+                Math.abs(dimsA.y - dimsB.y) <= DIMENSION_EPSILON;
 
-        boolean oppositeOrientation =
-            this.getOrientation() == other.getOrientation().getOpposite();
+        if (!sameDimensions)
+            return false;
 
-        return sameDimensions && oppositeOrientation;
+        float dot = getRotation().dot(other.getRotation());
+
+        return dot <= -MathUtils.cos(ALIGNMENT_TOLERANCE_RAD);
     }
 }

@@ -13,6 +13,7 @@ public enum CollisionLayers {
     VEHICLE_PASSENGER(1 << 9),
     INTERACTABLE(1 << 10),
     INTERACTABLE_TRIGGERER(1 << 11),
+    DOCK(1 << 12),
     NONE(0),
     ENTITIES(
         ALLY_ENTITY.bit() |

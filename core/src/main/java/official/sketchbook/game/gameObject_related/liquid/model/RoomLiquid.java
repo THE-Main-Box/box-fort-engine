@@ -116,6 +116,7 @@ public class RoomLiquid extends BaseRoomGameObject implements Liquid, CompositeR
             //Adicionamos na lista de fixtures elas
             fixtureList.addAll(fixtures);
         }
+
     }
 
     /// Calcula AABB geral do líquido
