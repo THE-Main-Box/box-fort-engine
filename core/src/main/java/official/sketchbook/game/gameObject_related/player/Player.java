@@ -243,7 +243,7 @@ public class Player extends AnimatedRenderableRoomGameObject
     }
 
     private void createBody() {
-        body = BodyCreatorHelper.createBox(
+        body = BodyCreatorHelper.createCapsuleBody(
             this.getPhysicalManager().getPhysicsWorld(),
             new Vector2(
                 this.transform.pos.x,
