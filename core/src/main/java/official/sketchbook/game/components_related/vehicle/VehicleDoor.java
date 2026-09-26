@@ -2,10 +2,7 @@ package official.sketchbook.game.components_related.vehicle;
 
 
 import official.sketchbook.game.components_related.interact.WiringTriggererManagementComponent;
-import official.sketchbook.game.components_related.interfaces.interaction.InteractionTriggerer;
-import official.sketchbook.game.components_related.interfaces.interaction.ProximityInteractableObjectII;
-import official.sketchbook.game.components_related.interfaces.interaction.WirableObjectII;
-import official.sketchbook.game.components_related.interfaces.interaction.WiringTriggerer;
+import official.sketchbook.game.components_related.interfaces.interaction.*;
 import official.sketchbook.engine.components.objects.TangibleSwitchComponent;
 import official.sketchbook.engine.components.objects.TimerComponent;
 import official.sketchbook.game.components_related.vehicle.base.VehicleInteractableComponent;
@@ -97,10 +94,10 @@ public class VehicleDoor extends VehicleInteractableComponent
         closeTimer.update(delta);
     }
 
-    private void updateClosingState(){
-        if(isNear() || !open) return;
+    private void updateClosingState() {
+        if (isNear() || !open) return;
 
-        if(closeTimer.isFinished()){
+        if (closeTimer.isFinished()) {
             this.updateDoorOpenState(false);
         } else {
             closeTimer.reset();
@@ -113,7 +110,7 @@ public class VehicleDoor extends VehicleInteractableComponent
     public void executeInteraction(InteractionTriggerer triggerer) {
         updateDoorOpenState(!this.open);
 
-        if(getTriggerManager().hasTriggerer(this))
+        if (getTriggerManager().hasTriggerer(this))
             shootInteractionBySelf();
     }
 
@@ -156,7 +153,7 @@ public class VehicleDoor extends VehicleInteractableComponent
 
     @Override
     public WiringTriggererManagementComponent getTriggerManager() {
-        return ( (SubmarineNode) ownerSection).getWiringTriggerManagerC();
+        return ((WiringTriggerManagerII) ownerSection).getWiringTriggerManagerC();
     }
 
     @Override
@@ -192,7 +189,9 @@ public class VehicleDoor extends VehicleInteractableComponent
         // componente est� no node) ? aqui usamos 0,0, e attachToSection
         // pode reaplicar o offset real antes de initObject() se precisar.
         this.fixData = fixBp.toFixtureData(0, 0);
-        this.triggerFixData = triggerBp.toFixtureData(0, 0);
+
+        if (triggerBp != null)
+            this.triggerFixData = triggerBp.toFixtureData(0, 0);
 
         this.closeTimer.setTargetTime(
             data.getFloat("close_time", 0)
@@ -202,7 +201,8 @@ public class VehicleDoor extends VehicleInteractableComponent
         this.locked = data.getBoolean("locked", false);
         this.open = data.getBoolean("open", false);
 
-        this.type = VehicleComponentType.PHYSICAL_INTERNAL;
+        this.type = PHYSICAL_INTERNAL;
+
     }
 
     @Override

@@ -1,9 +1,8 @@
 package official.sketchbook.game.serialization;
 
-import com.badlogic.gdx.math.Vector2;
 import official.sketchbook.engine.components.sys_utils.system_utilitary.ControllerGroup;
 import official.sketchbook.game.components_related.interfaces.dock.DockingPart;
-import official.sketchbook.game.components_related.vehicle.VehicleDockComponent;
+import official.sketchbook.game.components_related.vehicle.VehicleDockDoorComponent;
 import official.sketchbook.game.components_related.vehicle.propulsion.VehicleEngineConfig;
 import official.sketchbook.game.gameObject_related.liquid.model.LiquidData;
 import official.sketchbook.game.gameObject_related.vehicle.Submarine;
@@ -11,7 +10,7 @@ import official.sketchbook.game.gameObject_related.vehicle.SubmarineNode;
 import official.sketchbook.game.gameObject_related.vehicle.SubmarinePart;
 import official.sketchbook.game.util.enumerators.ObjectType;
 import official.sketchbook.engine.util.helper.body.FixtureData;
-import official.sketchbook.game.util.helper.body.DockWeldPointHelper;
+import official.sketchbook.game.util.helper.body.DockPlacement;
 import official.sketchbook.game.util.path.SerializationPaths;
 import official.sketchbook.engine.util.serialization.instantiation.SaveDataInstanceRegistry;
 import official.sketchbook.engine.util.serialization.persistance.SaveManager;
@@ -41,15 +40,15 @@ import static official.sketchbook.game.world_gen.serialization.vehicle.submarine
 
 /**
  * Orquestrador central de carregamento de um save: sala primeiro,
- * objetos depois ? nessa ordem, sempre, porque objetos de sala
- * (Player, ve�culos) precisam de uma {@link PlayableRoom} pronta.
+ * objetos depois — nessa ordem, sempre, porque objetos de sala
+ * (Player, veículos) precisam de uma {@link PlayableRoom} pronta.
  * <p>
- * Constru�do com 1 argumento (s� o {@link GameObjectDataManager}) ?
+ * Construído com 1 argumento (só o {@link GameObjectDataManager}) —
  * usa {@link SaveDataInstanceRegistry#GLOBAL} internamente pra montar
- * seu pr�prio {@link SaveManager}, em vez de exigir que quem cria este
- * loader tamb�m monte um SaveManager na m�o. Isso bate com o registro
- * autom�tico via {@code static{}} de cada classe savable (Player,
- * etc): o registry global j� est� populado antes de qualquer coisa
+ * seu próprio {@link SaveManager}, em vez de exigir que quem cria este
+ * loader também monte um SaveManager na mão. Isso bate com o registro
+ * automático via {@code static{}} de cada classe savable (Player,
+ * etc): o registry global já está populado antes de qualquer coisa
  * aqui rodar.
  */
 public class SaveFileLoader {
@@ -64,9 +63,8 @@ public class SaveFileLoader {
         this.submarinePersistence = new SubmarinePersistence(saveManager, objectManager);
     }
 
-
     /**
-     * Ponto de entrada �nico: carrega um save inteiro, na ordem
+     * Ponto de entrada único: carrega um save inteiro, na ordem
      * correta.
      */
     public void loadSaveFile() {
@@ -77,37 +75,10 @@ public class SaveFileLoader {
 
         loadPlayer(room);
 
-        Submarine sm =testSubmarinePersistence(room);
+        Submarine sm = testSubmarinePersistence(room);
         sm.markToDestroy();
         loadVehicles(room);
-
     }
-
-
-//    private void saveTestRoomPersistence() {
-//        int
-//            width = 234,
-//            height = 42;
-//
-//        RoomBlueprint bp = new RoomBlueprint(
-//            "flooded_test_room",
-//            width,
-//            height,
-//            new int[]{0, 1},
-//            initBaseTileMap(
-//                2,
-//                height,
-//                width
-//            )
-//        );
-//
-//        saveManager.save(
-//            SerializationPaths.Blueprints.BP_ROOMS,
-//            bp.name + ".json",
-//            RoomBlueprintSaveData.TYPE_KEY,
-//            bp
-//        );
-//    }
 
     private void loadRoomStructure() {
         LayerGenerationRegistry.GLOBAL.register(
@@ -187,39 +158,7 @@ public class SaveFileLoader {
         return currentRoom;
     }
 
-//    private static final int WATER_HEIGHT_TILES = 5;
-
-//    private int[][][] initBaseTileMap(int layers, int height, int width) {
-//
-//        int[][][] toReturn = new int[layers][height][width];
-//
-//        int structureLayer = 0;
-//        int liquidLayer = 1;
-//
-//        for (int y = 0; y < height; y++) {
-//            for (int x = 0; x < width; x++) {
-//                // borda: topo, base, esquerda, direita da tela inteira
-//                boolean isBorderTile =
-//                    y == 0 ||
-//                        y == height - 1 ||
-//                        x == 0 ||
-//                        x == width - 1;
-//
-//                toReturn[structureLayer][y][x] = isBorderTile ? 1 : 0;
-//
-//                // água: as WATER_HEIGHT_TILES linhas imediatamente acima do chão
-//                boolean isWaterTile =
-//                    y > 0 &&
-//                        y <= WATER_HEIGHT_TILES;
-//                toReturn[liquidLayer][y][x] = isWaterTile ? 2 : 0;
-//            }
-//        }
-//
-//        return toReturn;
-//    }
-
     private void loadPlayer(PlayableRoom room) {
-
         PlayerSaveData.setWorldDataManager(objectManager);
         PlayerSaveData.setOwnerRoom(room);
 
@@ -227,37 +166,25 @@ public class SaveFileLoader {
             SerializationPaths.SaveCategories.entities(),        //Path da pasta do save atual
             Player.class.getSimpleName().toLowerCase() + ".json"         //Nome do arquivo a buscar (nome da classe minúscula)
         );
-
     }
 
     private void loadVehicles(PlayableRoom currentRoom) {
-
         submarinePersistence.createSubmarineFromState(
             "walrus",
             currentRoom
         );
     }
 
+    // ============================================================
+    // TESTE DE PERSISTÊNCIA — construção do submarino de teste
+    // ============================================================
+
     private Submarine testSubmarinePersistence(PlayableRoom currentRoom) {
-        List<SubmarinePart> subParts = getBaseSubmarineParts();
+        SubmarineNode mainNode = createMainNode();
+        SubmarineNode secondNode = createSecondNode();
+
         List<SubmarineNode> nodeList = new ArrayList<>();
-
-        SubmarineNode mainNode = new SubmarineNode(
-            objectManager.getPhysicsWorld(),
-            subParts,
-            400, 190, 0, 0, false, false
-        );
         nodeList.add(mainNode);
-
-        // --- Segundo node, posicionado ? direita do principal, pra os
-        // sensores de dock se tocarem assim que a f?sica rodar ---
-        List<SubmarinePart> secondSubParts = getSeccondSubmarineParts();
-
-        SubmarineNode secondNode = new SubmarineNode(
-            objectManager.getPhysicsWorld(),
-            secondSubParts,
-            560, 190, 0, 0, false, false // 160px ? direita do node principal
-        );
         nodeList.add(secondNode);
 
         Submarine baseSubmarine = new Submarine(
@@ -267,34 +194,64 @@ public class SaveFileLoader {
             nodeList
         );
 
-        // --- Portas ---
-        // closeTime = 5s em ambas, pra dar tempo de observar o
-        // comportamento de fechamento autom?tico durante o teste visual.
+//        addTestDoor(mainNode);
+        VehicleEngineComponent engine = addTestEngine(mainNode);
+        addTestDocks(mainNode, secondNode);
+        addTestController(mainNode, engine);
+
+        submarinePersistence.saveAsBlueprint(baseSubmarine);
+        submarinePersistence.saveSubmarineState(baseSubmarine);
+
+        return baseSubmarine;
+    }
+
+    private SubmarineNode createMainNode() {
+        List<SubmarinePart> subParts = getBaseSubmarineParts();
+
+        // initObject() NÃO é chamado aqui de propósito: no código original, os
+        // nodes eram passados pro construtor de Submarine sem initObject() manual,
+        // o que sugere que Submarine chama isso internamente pra cada node da
+        // lista. Chamar aqui também arriscaria gerar bodies duplicadas. Confirmar
+        // olhando o construtor de Submarine antes de mudar isso.
+        return new SubmarineNode(
+            objectManager.getPhysicsWorld(),
+            subParts,
+            400, 190, 0, 0, false, false
+        );
+    }
+
+    private SubmarineNode createSecondNode() {
+        // posicionado à direita do principal, pra os sensores de dock se
+        // tocarem assim que a física rodar
+        List<SubmarinePart> secondSubParts = getSeccondSubmarineParts();
+
+        return new SubmarineNode(
+            objectManager.getPhysicsWorld(),
+            secondSubParts,
+            560, 190, 0, 0, false, false // 160px à direita do node principal
+        );
+    }
+
+    /// closeTime = 5s, pra dar tempo de observar o fechamento automático durante o teste visual
+    private void addTestDoor(SubmarineNode mainNode) {
         final float DOOR_CLOSE_TIME = 5f;
 
-        List<VehicleDoor> doorList = new ArrayList<>();
-
-        VehicleDoor doorA = new VehicleDoor(
-            generateComponentId(VehicleDoor.TYPE_KEY, doorList),
+        VehicleDoor door = new VehicleDoor(
+            generateComponentId(VehicleDoor.TYPE_KEY, new ArrayList<>()),
             new FixtureData(0, 0, 55, 0, 0, 9, 40, VEHICLE.bit(), VEHICLE_PASSENGER.bit(), false, false),
             new FixtureData(0, 0, 55, 0, 0, 9 * 4, 40, INTERACTABLE.bit(), INTERACTABLE_TRIGGERER.bit(), false, true),
             DOOR_CLOSE_TIME,
             false, false, false
         );
-        doorList.add(doorA);
 
-        for (VehicleDoor door : doorList) {
-            door.attachToSection(mainNode);
-            door.initObject();
-            mainNode.addVehicleComponent(door);
-        }
+        door.attachToSection(mainNode);
+        door.initObject();
+        mainNode.addVehicleComponent(door);
+    }
 
-
-        // --- Motor ---
-        List<VehicleEngineComponent> engineList = new ArrayList<>();
-
+    private VehicleEngineComponent addTestEngine(SubmarineNode mainNode) {
         VehicleEngineComponent engine = new VehicleEngineComponent(
-            generateComponentId(VehicleEngineComponent.TYPE_KEY, engineList),
+            generateComponentId(VehicleEngineComponent.TYPE_KEY, new ArrayList<>()),
             1f, 0f,      // localDirX, localDirY
             0f, 0f,      // offsetX, offsetY
             500f,        // maxForce
@@ -305,133 +262,225 @@ public class SaveFileLoader {
             false        // isBroken
         );
 
-        engineList.add(engine);
-
         engine.attachToSection(mainNode);
         engine.initObject();
         mainNode.addVehicleComponent(engine);
 
+        return engine;
+    }
 
-        //--- Dock ---
-
-        //--- Dock ---
-
-        // Folga além da extremidade da fixture sólida, em pixels. Começar em 0
-        // (testar primeiro) e só subir se as duas fixtures soldadas colidirem
-        // entre si de forma indesejada (elas já não deveriam, já que o weld
-        // usa collideConnected = false, mas a aproximação PRÉ-dock passa por
-        // aqui também).
+    private void addTestDocks(
+        SubmarineNode mainNode,
+        SubmarineNode secondNode
+    ) {
         final float DOCK_EDGE_MARGIN_PX = 0f;
+        final float SOLID_WIDTH = 2.5f;
+        final float SOLID_HEIGHT = 30f;
+        final float SENSOR_REACH_PX = 10f;
+        final float SENSOR_WIDTH =
+            SOLID_WIDTH + SENSOR_REACH_PX * 2f;
+        final float OFFSET = 64f;
+        final float DOOR_CLOSE_TIME = 5f;
 
-        FixtureData mainDockFixData = new FixtureData(
-            0,
-            0,
-            70,
-            0,
-            0,
-            5,
-            30,
-            VEHICLE.bit(),
-            VEHICLE.bit() | VEHICLE_PASSENGER.bit(),
-            false,
-            false
-        );
+        final float CORRIDOR_EXTENSION =
+            SOLID_WIDTH * 2f;
 
-        Vector2 mainDockOrientation = new Vector2(1, 0);
+        final int CORRIDOR_CATEGORY_BIT = VEHICLE.bit();
+        final int CORRIDOR_MASK_BIT = VEHICLE_PASSENGER.bit();
 
-        List<Vector2> mainWeldPoints = new ArrayList<>(List.of(
-            DockWeldPointHelper.computeWeldPoint(mainDockFixData, mainDockOrientation, DOCK_EDGE_MARGIN_PX)
-        ));
+        DockPlacement.WithDoor mainPlacement =
+            DockPlacement.withPassengerDoor(
+                OFFSET, 0,
+                1, 0,
+                SOLID_WIDTH,
+                SOLID_HEIGHT,
+                VEHICLE.bit(),
+                VEHICLE.bit(),
+                SENSOR_WIDTH,
+                SOLID_HEIGHT,
+                DOCK.bit(),
+                DOCK.bit(),
+                SOLID_WIDTH,
+                SOLID_HEIGHT,
+                VEHICLE.bit(),
+                VEHICLE_PASSENGER.bit(),
+                DOCK_EDGE_MARGIN_PX
+            );
 
-        VehicleDockComponent mainDock = new VehicleDockComponent(
-            generateComponentId(DockingPart.TYPE_KEY),
-            mainDockFixData,
+        FixtureData mainDoorTriggerData =
             new FixtureData(
-                0,
-                0,
-                70,
-                0,
-                0,
-                20,
-                30,
-                DOCK.bit(),
-                DOCK.bit(),
-                false,
-                true
-            ),
-            mainDockOrientation,
-            mainWeldPoints
-        );
+                0, 0,
+                OFFSET, 0, 0,
+                SOLID_WIDTH * 4f,
+                SOLID_HEIGHT,
+                INTERACTABLE.bit(),
+                INTERACTABLE_TRIGGERER.bit(),
+                false, true
+            );
+
+        FixtureData mainCorridorTopFixData =
+            createExternalCorridorFixture(
+                OFFSET,
+                1f,
+                25f,
+                SOLID_WIDTH,
+                10,
+                CORRIDOR_EXTENSION,
+                CORRIDOR_CATEGORY_BIT,
+                CORRIDOR_MASK_BIT
+            );
+
+        FixtureData mainCorridorBottomFixData =
+            createExternalCorridorFixture(
+                OFFSET,
+                1f,
+                -25f,
+                SOLID_WIDTH,
+                10,
+                CORRIDOR_EXTENSION,
+                CORRIDOR_CATEGORY_BIT,
+                CORRIDOR_MASK_BIT
+            );
+
+        VehicleDockDoorComponent mainDock =
+            new VehicleDockDoorComponent(
+                generateComponentId(DockingPart.TYPE_KEY),
+                mainPlacement.placement.fixData,
+                mainPlacement.placement.triggerFixData,
+                mainPlacement.placement.orientation,
+                new ArrayList<>(
+                    List.of(mainPlacement.placement.weldPoint)
+                ),
+                mainPlacement.passengerFixData,
+                mainDoorTriggerData,
+                DOOR_CLOSE_TIME,
+                mainCorridorTopFixData,
+                mainCorridorBottomFixData
+            );
 
         mainDock.attachToSection(mainNode);
         mainDock.initObject();
         mainNode.addVehicleComponent(mainDock);
 
-        FixtureData secondDockFixData = new FixtureData(
-            0,
-            0,
-            -70,
-            0,
-            0,
-            5,
-            30,
-            VEHICLE.bit(),
-            VEHICLE.bit() | VEHICLE_PASSENGER.bit(),
-            false,
-            false
-        );
 
-        Vector2 secondDockOrientation = new Vector2(-1, 0);
+        DockPlacement.WithDoor secondPlacement =
+            DockPlacement.withPassengerDoor(
+                -OFFSET, 0,
+                -1, 0,
+                SOLID_WIDTH,
+                SOLID_HEIGHT,
+                VEHICLE.bit(),
+                VEHICLE.bit(),
+                SENSOR_WIDTH,
+                SOLID_HEIGHT,
+                DOCK.bit(),
+                DOCK.bit(),
+                SOLID_WIDTH,
+                SOLID_HEIGHT,
+                VEHICLE.bit(),
+                VEHICLE_PASSENGER.bit(),
+                DOCK_EDGE_MARGIN_PX
+            );
 
-        List<Vector2> secondWeldPoints = new ArrayList<>(List.of(
-            DockWeldPointHelper.computeWeldPoint(secondDockFixData, secondDockOrientation, DOCK_EDGE_MARGIN_PX)
-        ));
-
-        VehicleDockComponent secondDock = new VehicleDockComponent(
-            generateComponentId(DockingPart.TYPE_KEY),
-            secondDockFixData,
+        FixtureData secondDoorTriggerData =
             new FixtureData(
-                0,
-                0,
-                -70,
-                0,
-                0,
-                20,
-                30,
-                DOCK.bit(),
-                DOCK.bit(),
-                false,
-                true
-            ),
-            secondDockOrientation,
-            secondWeldPoints
-        );
+                0, 0,
+                -OFFSET, 0, 0,
+                SOLID_WIDTH * 4f,
+                SOLID_HEIGHT,
+                INTERACTABLE.bit(),
+                INTERACTABLE_TRIGGERER.bit(),
+                false, true
+            );
+
+        FixtureData secondCorridorTopFixData =
+            createExternalCorridorFixture(
+                -OFFSET,
+                -1f,
+                25f,
+                SOLID_WIDTH,
+                10,
+                CORRIDOR_EXTENSION,
+                CORRIDOR_CATEGORY_BIT,
+                CORRIDOR_MASK_BIT
+            );
+
+        FixtureData secondCorridorBottomFixData =
+            createExternalCorridorFixture(
+                -OFFSET,
+                -1f,
+                -25f,
+                SOLID_WIDTH,
+                10,
+                CORRIDOR_EXTENSION,
+                CORRIDOR_CATEGORY_BIT,
+                CORRIDOR_MASK_BIT
+            );
+
+        VehicleDockDoorComponent secondDock =
+            new VehicleDockDoorComponent(
+                generateComponentId(DockingPart.TYPE_KEY),
+                secondPlacement.placement.fixData,
+                secondPlacement.placement.triggerFixData,
+                secondPlacement.placement.orientation,
+                new ArrayList<>(
+                    List.of(secondPlacement.placement.weldPoint)
+                ),
+                secondPlacement.passengerFixData,
+                secondDoorTriggerData,
+                DOOR_CLOSE_TIME,
+                secondCorridorTopFixData,
+                secondCorridorBottomFixData
+            );
 
         secondDock.attachToSection(secondNode);
         secondDock.initObject();
         secondNode.addVehicleComponent(secondDock);
-        // --- Controller ---
-        List<VehicleControllerComponent> controllerList = new ArrayList<>();
+    }
 
+    private FixtureData createExternalCorridorFixture(
+        float dockLocalX,
+        float dockDirectionX,
+        float lateralOffset,
+        float solidWidth,
+        float solidHeight,
+        float extension,
+        int categoryBit,
+        int maskBit
+    ) {
+        float dockFaceOffset =
+            dockLocalX +
+                dockDirectionX * (solidWidth * 0.5f);
+
+        float corridorCenterOffset =
+            dockFaceOffset +
+                dockDirectionX * (extension * 0.5f);
+
+        return new FixtureData(
+            0, 0,
+            corridorCenterOffset,
+            lateralOffset,
+            0,
+            extension,
+            solidHeight,
+            categoryBit,
+            maskBit,
+            false,
+            false
+        );
+    }
+
+    private void addTestController(SubmarineNode mainNode, VehicleEngineComponent engine) {
         VehicleControllerComponent controller = new VehicleControllerComponent(
-            generateComponentId(VehicleControllerComponent.TYPE_KEY, controllerList),
-            null, // fixData nullable ? controller n?o tem corpo f?sico
+            generateComponentId(VehicleControllerComponent.TYPE_KEY, new ArrayList<>()),
+            null, // fixData nullable — controller não tem corpo físico
             new FixtureData(
-                0,
-                0,
-                0,
-                0,
-                0,
-                12 * 4,
-                30,
-                INTERACTABLE.bit(),
-                INTERACTABLE_TRIGGERER.bit(),
-                false,
-                true
+                0, 0, 0, 0, 0,
+                12 * 4, 30,
+                INTERACTABLE.bit(), INTERACTABLE_TRIGGERER.bit(),
+                false, true
             )
         );
-
-        controllerList.add(controller);
 
         controller.attachToSection(mainNode);
         controller.initObject();
@@ -448,11 +497,6 @@ public class SaveFileLoader {
         engineForwardGroup.setConfig(engine, new VehicleEngineConfig(1f, true));
         engineReverseGroup.setConfig(engine, new VehicleEngineConfig(-1f, true));
         turnOff.setConfig(engine, new VehicleEngineConfig(0f, false));
-
-        submarinePersistence.saveAsBlueprint(baseSubmarine);
-        submarinePersistence.saveSubmarineState(baseSubmarine);
-
-        return baseSubmarine;
     }
 
     private static List<SubmarinePart> getBaseSubmarineParts() {
@@ -478,10 +522,6 @@ public class SaveFileLoader {
 
         corridor.addInternalFixture(
             0, 0, 0, -25, 0, width, height, categoryBit, maskBit, false, false
-        );
-
-        corridor.addInternalFixture(
-            0, 0, width / 2, 0, 0, 10, 60, categoryBit, maskBit, false, false
         );
 
         subParts.add(corridor);
@@ -511,10 +551,6 @@ public class SaveFileLoader {
 
         corridor.addInternalFixture(
             0, 0, 0, -25, 0, width, height, categoryBit, maskBit, false, false
-        );
-
-        corridor.addInternalFixture(
-            0, 0, -width / 2, 0, 0, 10, 60, categoryBit, maskBit, false, false
         );
 
         subParts.add(corridor);

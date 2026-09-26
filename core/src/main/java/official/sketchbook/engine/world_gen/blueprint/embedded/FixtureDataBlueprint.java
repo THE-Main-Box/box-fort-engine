@@ -75,6 +75,8 @@ public class FixtureDataBlueprint
     }
 
     public static FixtureDataBlueprint toBlueprint(FixtureData data) {
+        if (data == null) return null;
+
         FixtureDataBlueprint fb = new FixtureDataBlueprint();
         fb.density = data.density;
         fb.restitution = data.restitution;

@@ -36,7 +36,7 @@ public abstract class VehicleInteractableComponent extends VehicleBaseComponent 
         FixtureData fixData,
         FixtureData triggerFixData
     ) {
-        super(id,type);
+        super(id, type);
 
         this.triggerFixData = triggerFixData;
         this.fixData = fixData;
@@ -53,7 +53,9 @@ public abstract class VehicleInteractableComponent extends VehicleBaseComponent 
             initPhysicalFixtures();
             this.buffedDimensionsInMeters.set(toMeters(fixData.width), toMeters(fixData.height));
         }
-        initTriggerFixtures();
+
+        if (triggerFixData != null)
+            initTriggerFixtures();
     }
 
     private void initPhysicalFixtures() {

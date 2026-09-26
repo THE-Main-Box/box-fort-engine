@@ -1,10 +1,8 @@
 package official.sketchbook.game.components_related.vehicle;
 
 import com.badlogic.gdx.math.Vector2;
-import com.badlogic.gdx.physics.box2d.Fixture;
 import official.sketchbook.engine.util.exceptions.IncorrectIntegrationInterfaceImplementation;
 import official.sketchbook.engine.util.helper.body.FixtureData;
-import official.sketchbook.engine.util.helper.object.GameObjectTag;
 import official.sketchbook.engine.util.pools.RayCastPool;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBlueprint;
@@ -42,39 +40,39 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     WiringTriggerer {
 
 
-    public static final String TYPE_KEY = DockingPart.TYPE_KEY;
+    public static final String TYPE_KEY = "base_vehicle_docking_part";
 
     /// Pontos de solda — locais ao body do node, em metros
-    private final List<Vector2> weldPoints = new ArrayList<>();
+    protected final List<Vector2> weldPoints = new ArrayList<>();
 
     /// Interagentes (player etc.) perto da porta — usado pelo ProximityInteractableObjectII
-    private final List<InteractionTriggerer> nearList = new ArrayList<>();
+    protected final List<InteractionTriggerer> nearList = new ArrayList<>();
 
     /// Dimensões da porta, em metros — só mudam em updateDimensions()
-    private final Vector2 dimensions = new Vector2();
+    protected final Vector2 dimensions = new Vector2();
 
     /// Direção "de fora" da porta no espaço do body (unitário). Ex: (1, 0) = porta virada pra +x
-    private final Vector2 localOrientation = new Vector2();
+    protected final Vector2 localOrientation = new Vector2();
 
     /// Direção da porta no mundo (unitário) — buffer, atualizado a cada getRotation()
-    private final Vector2 rotation = new Vector2();
+    protected final Vector2 rotation = new Vector2();
 
     /// Detecção de outro dock por raycast — um raio por weld point, ver RayCastDockDetectionComponent.
     /// NÃO é registrado como componente separado no componentManager: detectDock() é chamado
     /// explicitamente por este componente, em executePostUpdate(), pra não depender de ordem
     /// de registro entre dois componentes distintos.
-    private RayCastDockDetectionComponent dockDetectionC;
+    protected RayCastDockDetectionComponent dockDetectionC;
 
     /// Alcance do raio de detecção, em PIXELS — repassado ao dockDetectionC em initObject()
-    private float dockRadius = 20f;
+    protected float dockRadius = 20f;
 
     /// Se true, detectar um dock compatível e livre no raio faz o dock sozinho
-    private boolean dockOnContact = true;
+    protected boolean dockOnContact = true;
 
     /// Parceiro recém-liberado: sem isso o dockOnContact re-dockaria no frame seguinte
     /// ao undock, enquanto o raio ainda alcançar o mesmo parceiro. Some quando o raio
     /// para de detectá-lo.
-    private VehicleDockComponent releasedPartner;
+    protected VehicleDockComponent releasedPartner;
 
     public VehicleDockComponent(
         String id,

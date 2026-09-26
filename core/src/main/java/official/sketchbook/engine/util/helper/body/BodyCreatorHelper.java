@@ -255,9 +255,9 @@ public class BodyCreatorHelper {
     public static Body createCapsuleBody(
         World world,
         Vector2 position,
+        float rotation,
         float width,
         float height,
-        float rotation,
         BodyDef.BodyType type,
         float density,
         float friction,
