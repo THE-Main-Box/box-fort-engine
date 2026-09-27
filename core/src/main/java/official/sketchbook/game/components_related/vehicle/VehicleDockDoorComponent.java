@@ -33,9 +33,17 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
     // Fixtures físicas geradas para o corredor.
     private final List<Fixture> corridorFixList = new ArrayList<>();
 
-    // Controla exclusivamente as duas fixtures do corredor.
+    // Controla exclusivamente as duas fixtures do corredor. Fica null quando
+    // nenhuma das duas FixtureData de corredor foi configurada — todo código
+    // que a usa precisa checar null antes (ver FIX abaixo).
     private TangibleSwitchComponent corridorTangible;
 
+    // FIX: sem isso, executeUpdate() chamava setTangible()+updateTangibleState()
+    // em TODO frame, mesmo sem o estado da porta ter mudado — trabalho
+    // desnecessário reaplicando o mesmo filtro de colisão repetidamente.
+    // Segue o mesmo padrão que VehicleDoor já usa com pendingStateUpdate.
+    private boolean lastAppliedCorridorOpenState;
+    private boolean corridorStateInitialized = false;
 
     public VehicleDockDoorComponent(
         String id,
@@ -145,6 +153,9 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
                 );
 
             corridorTangible.updateTangibleState();
+
+            lastAppliedCorridorOpenState = door.open;
+            corridorStateInitialized = true;
         }
     }
 
@@ -156,10 +167,9 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
 
         door.update(delta);
 
-        if (corridorTangible != null) {
-            corridorTangible.setTangible(door.open);
-            corridorTangible.updateTangibleState();
-        }
+        // FIX: só reaplica quando o estado realmente mudou desde a última vez,
+        // em vez de setTangible()+updateTangibleState() todo frame.
+        applyCorridorStateIfChanged();
     }
 
 
@@ -180,8 +190,10 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
 
         door.executeWiringInteraction();
 
-        corridorTangible.setTangible(true);
-        corridorTangible.updateTangibleState();
+        // FIX: era chamado sem checar null — se corridorTopFixData e
+        // corridorBottomFixData forem ambos null (dock sem corredor
+        // configurado), corridorTangible nunca é criado e isto lançava NPE.
+        applyCorridorStateIfChanged();
     }
 
 
@@ -196,9 +208,26 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
 
         door.locked = true;
 
+        // FIX: mesmo problema de null acima.
+        applyCorridorStateIfChanged();
+    }
 
-        corridorTangible.setTangible(false);
+    /**
+     * Aplica o estado do corredor (aberto/fechado, espelhando door.open) SOMENTE
+     * se corridorTangible existir E o estado tiver mudado desde a última aplicação.
+     * Centraliza a checagem de null e o dirty-check que faltavam nas três chamadas
+     * anteriores (executeUpdate, onDocked, onUndocked).
+     */
+    private void applyCorridorStateIfChanged() {
+        if (corridorTangible == null) return;
+
+        if (corridorStateInitialized && lastAppliedCorridorOpenState == door.open) return;
+
+        corridorTangible.setTangible(door.open);
         corridorTangible.updateTangibleState();
+
+        lastAppliedCorridorOpenState = door.open;
+        corridorStateInitialized = true;
     }
 
 

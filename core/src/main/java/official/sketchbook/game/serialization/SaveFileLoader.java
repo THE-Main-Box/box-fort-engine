@@ -279,10 +279,14 @@ public class SaveFileLoader {
         final float SENSOR_REACH_PX = 10f;
         final float SENSOR_WIDTH =
             SOLID_WIDTH + SENSOR_REACH_PX * 2f;
-        final float OFFSET = 64f;
+        final float X_OFFSET = 64f;
         final float DOOR_CLOSE_TIME = 5f;
 
-        final float CORRIDOR_EXTENSION =
+        final float
+            CORRIDOR_HEIGHT = 10,
+            Y_OFFSET = 25;
+
+        final float CORRIDOR_WIDTH =
             SOLID_WIDTH * 2f;
 
         final int CORRIDOR_CATEGORY_BIT = VEHICLE.bit();
@@ -290,7 +294,7 @@ public class SaveFileLoader {
 
         DockPlacement.WithDoor mainPlacement =
             DockPlacement.withPassengerDoor(
-                OFFSET, 0,
+                X_OFFSET, 0,
                 1, 0,
                 SOLID_WIDTH,
                 SOLID_HEIGHT,
@@ -309,8 +313,11 @@ public class SaveFileLoader {
 
         FixtureData mainDoorTriggerData =
             new FixtureData(
-                0, 0,
-                OFFSET, 0, 0,
+                0,
+                0,
+                X_OFFSET,
+                0,
+                0,
                 SOLID_WIDTH * 4f,
                 SOLID_HEIGHT,
                 INTERACTABLE.bit(),
@@ -320,24 +327,20 @@ public class SaveFileLoader {
 
         FixtureData mainCorridorTopFixData =
             createExternalCorridorFixture(
-                OFFSET,
-                1f,
-                25f,
-                SOLID_WIDTH,
-                10,
-                CORRIDOR_EXTENSION,
+                X_OFFSET,
+                Y_OFFSET,
+                CORRIDOR_HEIGHT,
+                CORRIDOR_WIDTH,
                 CORRIDOR_CATEGORY_BIT,
                 CORRIDOR_MASK_BIT
             );
 
         FixtureData mainCorridorBottomFixData =
             createExternalCorridorFixture(
-                OFFSET,
-                1f,
-                -25f,
-                SOLID_WIDTH,
-                10,
-                CORRIDOR_EXTENSION,
+                X_OFFSET,
+                -Y_OFFSET,
+                CORRIDOR_HEIGHT,
+                CORRIDOR_WIDTH,
                 CORRIDOR_CATEGORY_BIT,
                 CORRIDOR_MASK_BIT
             );
@@ -365,7 +368,7 @@ public class SaveFileLoader {
 
         DockPlacement.WithDoor secondPlacement =
             DockPlacement.withPassengerDoor(
-                -OFFSET, 0,
+                -X_OFFSET, 0,
                 -1, 0,
                 SOLID_WIDTH,
                 SOLID_HEIGHT,
@@ -385,7 +388,7 @@ public class SaveFileLoader {
         FixtureData secondDoorTriggerData =
             new FixtureData(
                 0, 0,
-                -OFFSET, 0, 0,
+                -X_OFFSET, 0, 0,
                 SOLID_WIDTH * 4f,
                 SOLID_HEIGHT,
                 INTERACTABLE.bit(),
@@ -395,24 +398,20 @@ public class SaveFileLoader {
 
         FixtureData secondCorridorTopFixData =
             createExternalCorridorFixture(
-                -OFFSET,
-                -1f,
-                25f,
-                SOLID_WIDTH,
-                10,
-                CORRIDOR_EXTENSION,
+                -X_OFFSET,
+                Y_OFFSET,
+                CORRIDOR_HEIGHT,
+                CORRIDOR_WIDTH,
                 CORRIDOR_CATEGORY_BIT,
                 CORRIDOR_MASK_BIT
             );
 
         FixtureData secondCorridorBottomFixData =
             createExternalCorridorFixture(
-                -OFFSET,
-                -1f,
-                -25f,
-                SOLID_WIDTH,
-                10,
-                CORRIDOR_EXTENSION,
+                -X_OFFSET,
+                -Y_OFFSET,
+                CORRIDOR_HEIGHT,
+                CORRIDOR_WIDTH,
                 CORRIDOR_CATEGORY_BIT,
                 CORRIDOR_MASK_BIT
             );
@@ -439,30 +438,22 @@ public class SaveFileLoader {
     }
 
     private FixtureData createExternalCorridorFixture(
-        float dockLocalX,
-        float dockDirectionX,
-        float lateralOffset,
-        float solidWidth,
-        float solidHeight,
-        float extension,
+        float xOffset,
+        float yOffset,
+        float corridorHeight,
+        float corridorWidth,
         int categoryBit,
         int maskBit
     ) {
-        float dockFaceOffset =
-            dockLocalX +
-                dockDirectionX * (solidWidth * 0.5f);
-
-        float corridorCenterOffset =
-            dockFaceOffset +
-                dockDirectionX * (extension * 0.5f);
 
         return new FixtureData(
-            0, 0,
-            corridorCenterOffset,
-            lateralOffset,
             0,
-            extension,
-            solidHeight,
+            0,
+            xOffset,
+            yOffset,
+            0,
+            corridorWidth,
+            corridorHeight,
             categoryBit,
             maskBit,
             false,
