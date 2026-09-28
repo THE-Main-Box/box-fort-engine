@@ -4,6 +4,7 @@ import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.physics.box2d.Fixture;
 import official.sketchbook.engine.components.objects.TangibleSwitchComponent;
 import official.sketchbook.engine.util.helper.body.BodyCreatorHelper;
+import official.sketchbook.engine.util.helper.body.BodyTagHelper;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.util.helper.object.GameObjectTag;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
@@ -30,20 +31,8 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
     private FixtureData corridorTopFixData;
     private FixtureData corridorBottomFixData;
 
-    // Fixtures físicas geradas para o corredor.
+    // Fixtures f�sicas geradas para o corredor.
     private final List<Fixture> corridorFixList = new ArrayList<>();
-
-    // Controla exclusivamente as duas fixtures do corredor. Fica null quando
-    // nenhuma das duas FixtureData de corredor foi configurada — todo código
-    // que a usa precisa checar null antes (ver FIX abaixo).
-    private TangibleSwitchComponent corridorTangible;
-
-    // FIX: sem isso, executeUpdate() chamava setTangible()+updateTangibleState()
-    // em TODO frame, mesmo sem o estado da porta ter mudado — trabalho
-    // desnecessário reaplicando o mesmo filtro de colisão repetidamente.
-    // Segue o mesmo padrão que VehicleDoor já usa com pendingStateUpdate.
-    private boolean lastAppliedCorridorOpenState;
-    private boolean corridorStateInitialized = false;
 
     public VehicleDockDoorComponent(
         String id,
@@ -71,6 +60,98 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
 
         this.corridorTopFixData = corridorTopFixData;
         this.corridorBottomFixData = corridorBottomFixData;
+    }
+
+    /**
+     * Constr�i o dock calculando o corredor automaticamente a partir do V�O
+     * INTERNO LIVRE do node (corridorHalfGap), em vez de exigir as duas
+     * FixtureData de corredor j� prontas.
+     * <p>
+     * O encaixe perfeito entre a fixture do corredor e o v�o livre interno do
+     * SubmarinePart exige que a borda interna da fixture do corredor caia
+     * exatamente sobre a borda do v�o livre. Ou seja:
+     * <pre>
+     *     yOffset = corridorHalfGap + corridorHeight / 2
+     * </pre>
+     * onde {@code corridorHalfGap} � metade da altura do v�o livre interno
+     * (por exemplo: se o SubmarinePart tem fixtures internas em y=�25 com
+     * height=10, a borda de cada uma fica em y=�20, ent�o corridorHalfGap=20).
+     * Hoje esse valor precisa ser informado manualmente por quem monta o
+     * SubmarinePart; quando o editor existir, ele poder� ser lido direto da
+     * geometria do corredor.
+     * <p>
+     * As duas fixtures (top/bottom) saem sim�tricas: uma em
+     * +corridorHalfGap+height/2 e outra em -(corridorHalfGap+height/2), ambas
+     * com o mesmo xOffset, width, categoryBit e maskBit ? cobrindo o caso
+     * comum (corredor sim�trico). N�o substitui o construtor de cima: quando
+     * o corredor precisar ser assim�trico ou tiver s� um lado, continue
+     * usando o construtor completo.
+     *
+     * @param corridorHalfGap metade do v�o livre interno do node (px)
+     * @param corridorHeight  altura de cada fixture de corredor (px)
+     * @param corridorXOffset offset X das fixtures de corredor, no espa�o do node (px)
+     * @param corridorWidth   largura de cada fixture de corredor (px)
+     */
+    public VehicleDockDoorComponent(
+        String id,
+        FixtureData fixData,
+        FixtureData triggerFixData,
+        Vector2 localOrientation,
+        List<Vector2> weldPoints,
+        FixtureData doorFixData,
+        FixtureData doorTriggerFixData,
+        float doorCloseTime,
+        float corridorHalfGap,
+        float corridorHeight,
+        float corridorXOffset,
+        float corridorWidth,
+        short corridorCategoryBit,
+        short corridorMaskBit
+    ) {
+        this(
+            id,
+            fixData,
+            triggerFixData,
+            localOrientation,
+            weldPoints,
+            doorFixData,
+            doorTriggerFixData,
+            doorCloseTime,
+            buildCorridorFixture(
+                corridorXOffset,
+                corridorHalfGap + corridorHeight / 2f,
+                corridorWidth,
+                corridorHeight,
+                corridorCategoryBit,
+                corridorMaskBit
+            ),
+            buildCorridorFixture(
+                corridorXOffset,
+                -(corridorHalfGap + corridorHeight / 2f),
+                corridorWidth,
+                corridorHeight,
+                corridorCategoryBit,
+                corridorMaskBit
+            )
+        );
+    }
+
+    private static FixtureData buildCorridorFixture(
+        float xOffset,
+        float yOffset,
+        float width,
+        float height,
+        short categoryBit,
+        short maskBit
+    ) {
+        return new FixtureData(
+            0, 0,
+            xOffset, yOffset,
+            0,
+            width, height,
+            categoryBit, maskBit,
+            false, false
+        );
     }
 
 
@@ -138,25 +219,6 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
             );
         }
 
-        if (!corridorFixList.isEmpty()) {
-
-            short originalMaskBit =
-                corridorTopFixData != null
-                    ? corridorTopFixData.maskBit
-                    : corridorBottomFixData.maskBit;
-
-            corridorTangible =
-                new TangibleSwitchComponent(
-                    originalMaskBit,
-                    door.open,
-                    corridorFixList
-                );
-
-            corridorTangible.updateTangibleState();
-
-            lastAppliedCorridorOpenState = door.open;
-            corridorStateInitialized = true;
-        }
     }
 
 
@@ -167,9 +229,6 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
 
         door.update(delta);
 
-        // FIX: só reaplica quando o estado realmente mudou desde a última vez,
-        // em vez de setTangible()+updateTangibleState() todo frame.
-        applyCorridorStateIfChanged();
     }
 
 
@@ -190,10 +249,6 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
 
         door.executeWiringInteraction();
 
-        // FIX: era chamado sem checar null — se corridorTopFixData e
-        // corridorBottomFixData forem ambos null (dock sem corredor
-        // configurado), corridorTangible nunca é criado e isto lançava NPE.
-        applyCorridorStateIfChanged();
     }
 
 
@@ -208,26 +263,6 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
 
         door.locked = true;
 
-        // FIX: mesmo problema de null acima.
-        applyCorridorStateIfChanged();
-    }
-
-    /**
-     * Aplica o estado do corredor (aberto/fechado, espelhando door.open) SOMENTE
-     * se corridorTangible existir E o estado tiver mudado desde a última aplicação.
-     * Centraliza a checagem de null e o dirty-check que faltavam nas três chamadas
-     * anteriores (executeUpdate, onDocked, onUndocked).
-     */
-    private void applyCorridorStateIfChanged() {
-        if (corridorTangible == null) return;
-
-        if (corridorStateInitialized && lastAppliedCorridorOpenState == door.open) return;
-
-        corridorTangible.setTangible(door.open);
-        corridorTangible.updateTangibleState();
-
-        lastAppliedCorridorOpenState = door.open;
-        corridorStateInitialized = true;
     }
 
 
@@ -351,7 +386,6 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
             door.executeDispose();
         }
 
-        corridorTangible = null;
         corridorFixList.clear();
     }
 
@@ -366,7 +400,6 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
             door = null;
         }
 
-        corridorTangible = null;
         corridorFixList.clear();
 
         doorFixData = null;

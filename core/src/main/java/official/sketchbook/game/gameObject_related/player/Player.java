@@ -148,7 +148,6 @@ public class Player extends AnimatedRenderableRoomGameObject
             ObjectType.ENVIRONMENT,
             ObjectType.VEHICLE
         );
-
         this.componentManager.add(groundDetection, false, true);
     }
 
