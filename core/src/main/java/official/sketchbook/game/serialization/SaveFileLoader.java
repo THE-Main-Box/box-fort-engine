@@ -40,15 +40,15 @@ import static official.sketchbook.game.world_gen.serialization.vehicle.submarine
 
 /**
  * Orquestrador central de carregamento de um save: sala primeiro,
- * objetos depois — nessa ordem, sempre, porque objetos de sala
- * (Player, veículos) precisam de uma {@link PlayableRoom} pronta.
+ * objetos depois ? nessa ordem, sempre, porque objetos de sala
+ * (Player, ve?culos) precisam de uma {@link PlayableRoom} pronta.
  * <p>
- * Construído com 1 argumento (só o {@link GameObjectDataManager}) —
+ * Constru?do com 1 argumento (s? o {@link GameObjectDataManager}) ?
  * usa {@link SaveDataInstanceRegistry#GLOBAL} internamente pra montar
- * seu próprio {@link SaveManager}, em vez de exigir que quem cria este
- * loader também monte um SaveManager na mão. Isso bate com o registro
- * automático via {@code static{}} de cada classe savable (Player,
- * etc): o registry global já está populado antes de qualquer coisa
+ * seu pr?prio {@link SaveManager}, em vez de exigir que quem cria este
+ * loader tamb?m monte um SaveManager na m?o. Isso bate com o registro
+ * autom?tico via {@code static{}} de cada classe savable (Player,
+ * etc): o registry global j? est? populado antes de qualquer coisa
  * aqui rodar.
  */
 public class SaveFileLoader {
@@ -64,7 +64,7 @@ public class SaveFileLoader {
     }
 
     /**
-     * Ponto de entrada único: carrega um save inteiro, na ordem
+     * Ponto de entrada ?nico: carrega um save inteiro, na ordem
      * correta.
      */
     public void loadSaveFile() {
@@ -82,13 +82,13 @@ public class SaveFileLoader {
 
     private void loadRoomStructure() {
         LayerGenerationRegistry.GLOBAL.register(
-            0, // estilo "estrutura padrão"
+            0, // estilo "estrutura padr?o"
             new StandardTileGenerationStrategy(
                 TILE_SIZE_PX,
                 Collections.singletonList((
                     new TilePhysicsConfig(
                         1,      // tileId da borda
-                        true,   // mergeable: agrupa bordas contíguas em retângulos maiores
+                        true,   // mergeable: agrupa bordas cont?guas em ret?ngulos maiores
                         false,  // ownBodyPerCluster: false -> vai pra body compartilhada da sala
                         ObjectType.ENVIRONMENT,
                         (clusterWidthTiles, clusterHeightTiles) -> new FixtureData(
@@ -99,7 +99,7 @@ public class SaveFileLoader {
                             0,                                        // globalOffsetX, globalOffsetY
                             0,
                             0,                                        // offsetX, offsetY (attachFixture soma o offset do cluster depois)
-                            0,                                           // radius (não é círculo)
+                            0,                                           // radius (n?o ? c?rculo)
                             clusterWidthTiles * TILE_SIZE_PX,
                             clusterHeightTiles * TILE_SIZE_PX,
                             ENVIRONMENT.bit(),
@@ -114,13 +114,13 @@ public class SaveFileLoader {
     }
 
     private void loadRoomLiquid() {
-        // registro (uma vez, no boot do jogo — ex: static{} ou setup)
+        // registro (uma vez, no boot do jogo ? ex: static{} ou setup)
         LayerGenerationRegistry.GLOBAL.register(
-            1, // estilo "líquido", por exemplo
+            1, // estilo "l?quido", por exemplo
             new LiquidGenerationStrategy(
                 objectManager,
                 new LiquidData("water", 2, 8f, 3f),
-                2,          // tileId que representa água na grid
+                2,          // tileId que representa ?gua na grid
                 TILE_SIZE_PX
             )
         );
@@ -164,7 +164,7 @@ public class SaveFileLoader {
 
         objectManager.mainPlayer = saveManager.loadAndInstantiate(
             SerializationPaths.SaveCategories.entities(),        //Path da pasta do save atual
-            Player.class.getSimpleName().toLowerCase() + ".json"         //Nome do arquivo a buscar (nome da classe minúscula)
+            Player.class.getSimpleName().toLowerCase() + ".json"         //Nome do arquivo a buscar (nome da classe min?scula)
         );
     }
 
@@ -176,7 +176,7 @@ public class SaveFileLoader {
     }
 
     // ============================================================
-    // TESTE DE PERSISTÊNCIA — construção do submarino de teste
+    // TESTE DE PERSIST?NCIA ? constru??o do submarino de teste
     // ============================================================
 
     private Submarine testSubmarinePersistence(PlayableRoom currentRoom) {
@@ -208,10 +208,10 @@ public class SaveFileLoader {
     private SubmarineNode createMainNode() {
         List<SubmarinePart> subParts = getBaseSubmarineParts();
 
-        // initObject() NÃO é chamado aqui de propósito: no código original, os
+        // initObject() N?O ? chamado aqui de prop?sito: no c?digo original, os
         // nodes eram passados pro construtor de Submarine sem initObject() manual,
         // o que sugere que Submarine chama isso internamente pra cada node da
-        // lista. Chamar aqui também arriscaria gerar bodies duplicadas. Confirmar
+        // lista. Chamar aqui tamb?m arriscaria gerar bodies duplicadas. Confirmar
         // olhando o construtor de Submarine antes de mudar isso.
         return new SubmarineNode(
             objectManager.getPhysicsWorld(),
@@ -221,18 +221,18 @@ public class SaveFileLoader {
     }
 
     private SubmarineNode createSecondNode() {
-        // posicionado à direita do principal, pra os sensores de dock se
-        // tocarem assim que a física rodar
-        List<SubmarinePart> secondSubParts = getSeccondSubmarineParts();
+        // posicionado ? direita do principal, pra os sensores de dock se
+        // tocarem assim que a f?sica rodar
+        List<SubmarinePart> secondSubParts = getSecondSubmarineParts();
 
         return new SubmarineNode(
             objectManager.getPhysicsWorld(),
             secondSubParts,
-            560, 190, 0, 0, false, false // 160px à direita do node principal
+            560, 190, 0, 0, false, false // 160px ? direita do node principal
         );
     }
 
-    /// closeTime = 5s, pra dar tempo de observar o fechamento automático durante o teste visual
+    /// closeTime = 5s, pra dar tempo de observar o fechamento autom?tico durante o teste visual
     private void addTestDoor(SubmarineNode mainNode) {
         final float DOOR_CLOSE_TIME = 5f;
 
@@ -275,22 +275,38 @@ public class SaveFileLoader {
     ) {
         final float DOCK_EDGE_MARGIN_PX = 0f;
         final float SOLID_WIDTH = 2.5f;
-        final float SOLID_HEIGHT = 30f;
         final float SENSOR_REACH_PX = 10f;
-        final float SENSOR_WIDTH =
-            SOLID_WIDTH + SENSOR_REACH_PX * 2f;
         final float X_OFFSET = 64f;
         final float DOOR_CLOSE_TIME = 5f;
 
+        // CORRIDOR_HALF_GAP = metade do v?o livre interno do SubmarinePart.
+        // Vem das fixtures internas de getBaseSubmarineParts()/getSecondSubmarineParts():
+        // offset Y = ?25, height = 10 -> borda de cada uma em Y = ?20 -> v?o
+        // livre vai de -20 a 20 -> metade do v?o = 20.
+        // Se mudar as fixtures internas do SubmarinePart, este valor precisa
+        // mudar junto (por enquanto manual; no editor, ser? lido da geometria).
         final float
-            CORRIDOR_HEIGHT = 10,
-            Y_OFFSET = 25;
+            CORRIDOR_HALF_GAP = 20,
+            CORRIDOR_HEIGHT = 10;
+
+        // A porta (passenger) e a parte s?lida do dock cobrem exatamente o
+        // v?o que sobra entre as duas fixtures de corredor (que agora s?o
+        // sempre t?ngiveis) ? a altura inteira do v?o livre,
+        // 2*CORRIDOR_HALF_GAP, centrada em y=0. Isso fecha o espa?o sem
+        // buraco e sem sobreposi??o com o corredor: porta/dock e corredor
+        // fazem o mesmo tipo de trabalho geom?trico (ocupar uma faixa
+        // vertical do v?o), ent?o passam a compartilhar a mesma refer?ncia
+        // de tamanho em vez de dois n?meros soltos que podem dessincronizar.
+        final float SOLID_HEIGHT = 2f * CORRIDOR_HALF_GAP;
+
+        final float SENSOR_WIDTH =
+            SOLID_WIDTH + SENSOR_REACH_PX * 2f;
 
         final float CORRIDOR_WIDTH =
             SOLID_WIDTH * 2f;
 
-        final int CORRIDOR_CATEGORY_BIT = VEHICLE.bit();
-        final int CORRIDOR_MASK_BIT = VEHICLE_PASSENGER.bit();
+        final short CORRIDOR_CATEGORY_BIT = (short) VEHICLE.bit();
+        final short CORRIDOR_MASK_BIT = (short) VEHICLE_PASSENGER.bit();
 
         DockPlacement.WithDoor mainPlacement =
             DockPlacement.withPassengerDoor(
@@ -325,26 +341,6 @@ public class SaveFileLoader {
                 false, true
             );
 
-        FixtureData mainCorridorTopFixData =
-            createExternalCorridorFixture(
-                X_OFFSET,
-                Y_OFFSET,
-                CORRIDOR_HEIGHT,
-                CORRIDOR_WIDTH,
-                CORRIDOR_CATEGORY_BIT,
-                CORRIDOR_MASK_BIT
-            );
-
-        FixtureData mainCorridorBottomFixData =
-            createExternalCorridorFixture(
-                X_OFFSET,
-                -Y_OFFSET,
-                CORRIDOR_HEIGHT,
-                CORRIDOR_WIDTH,
-                CORRIDOR_CATEGORY_BIT,
-                CORRIDOR_MASK_BIT
-            );
-
         VehicleDockDoorComponent mainDock =
             new VehicleDockDoorComponent(
                 generateComponentId(DockingPart.TYPE_KEY),
@@ -357,8 +353,12 @@ public class SaveFileLoader {
                 mainPlacement.passengerFixData,
                 mainDoorTriggerData,
                 DOOR_CLOSE_TIME,
-                mainCorridorTopFixData,
-                mainCorridorBottomFixData
+                CORRIDOR_HALF_GAP,
+                CORRIDOR_HEIGHT,
+                X_OFFSET,
+                CORRIDOR_WIDTH,
+                CORRIDOR_CATEGORY_BIT,
+                CORRIDOR_MASK_BIT
             );
 
         mainDock.attachToSection(mainNode);
@@ -396,26 +396,6 @@ public class SaveFileLoader {
                 false, true
             );
 
-        FixtureData secondCorridorTopFixData =
-            createExternalCorridorFixture(
-                -X_OFFSET,
-                Y_OFFSET,
-                CORRIDOR_HEIGHT,
-                CORRIDOR_WIDTH,
-                CORRIDOR_CATEGORY_BIT,
-                CORRIDOR_MASK_BIT
-            );
-
-        FixtureData secondCorridorBottomFixData =
-            createExternalCorridorFixture(
-                -X_OFFSET,
-                -Y_OFFSET,
-                CORRIDOR_HEIGHT,
-                CORRIDOR_WIDTH,
-                CORRIDOR_CATEGORY_BIT,
-                CORRIDOR_MASK_BIT
-            );
-
         VehicleDockDoorComponent secondDock =
             new VehicleDockDoorComponent(
                 generateComponentId(DockingPart.TYPE_KEY),
@@ -428,8 +408,12 @@ public class SaveFileLoader {
                 secondPlacement.passengerFixData,
                 secondDoorTriggerData,
                 DOOR_CLOSE_TIME,
-                secondCorridorTopFixData,
-                secondCorridorBottomFixData
+                CORRIDOR_HALF_GAP,
+                CORRIDOR_HEIGHT,
+                -X_OFFSET,
+                CORRIDOR_WIDTH,
+                CORRIDOR_CATEGORY_BIT,
+                CORRIDOR_MASK_BIT
             );
 
         secondDock.attachToSection(secondNode);
@@ -437,34 +421,10 @@ public class SaveFileLoader {
         secondNode.addVehicleComponent(secondDock);
     }
 
-    private FixtureData createExternalCorridorFixture(
-        float xOffset,
-        float yOffset,
-        float corridorHeight,
-        float corridorWidth,
-        int categoryBit,
-        int maskBit
-    ) {
-
-        return new FixtureData(
-            0,
-            0,
-            xOffset,
-            yOffset,
-            0,
-            corridorWidth,
-            corridorHeight,
-            categoryBit,
-            maskBit,
-            false,
-            false
-        );
-    }
-
     private void addTestController(SubmarineNode mainNode, VehicleEngineComponent engine) {
         VehicleControllerComponent controller = new VehicleControllerComponent(
             generateComponentId(VehicleControllerComponent.TYPE_KEY, new ArrayList<>()),
-            null, // fixData nullable — controller não tem corpo físico
+            null, // fixData nullable ? controller n?o tem corpo f?sico
             new FixtureData(
                 0, 0, 0, 0, 0,
                 12 * 4, 30,
@@ -515,11 +475,18 @@ public class SaveFileLoader {
             0, 0, 0, -25, 0, width, height, categoryBit, maskBit, false, false
         );
 
+        corridor.setMargins(
+            corridor.getInternalMarginLeft(),
+            -10,
+            10,
+            10
+        );
+
         subParts.add(corridor);
         return subParts;
     }
 
-    private static List<SubmarinePart> getSeccondSubmarineParts() {
+    private static List<SubmarinePart> getSecondSubmarineParts() {
         List<SubmarinePart> subParts = new ArrayList<>();
 
         float
@@ -542,6 +509,13 @@ public class SaveFileLoader {
 
         corridor.addInternalFixture(
             0, 0, 0, -25, 0, width, height, categoryBit, maskBit, false, false
+        );
+
+        corridor.setMargins(
+            -10,
+            corridor.getInternalMarginRight(),
+            10,
+            10
         );
 
         subParts.add(corridor);

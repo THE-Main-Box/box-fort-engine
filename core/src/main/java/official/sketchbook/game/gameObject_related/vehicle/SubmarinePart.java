@@ -95,6 +95,22 @@ public class SubmarinePart implements Disposable {
         this.internalMarginRight = internalMarginRight;
     }
 
+    public void setInternalMarginLeft(float internalMarginLeft) {
+        this.internalMarginLeft = internalMarginLeft;
+    }
+
+    public void setInternalMarginRight(float internalMarginRight) {
+        this.internalMarginRight = internalMarginRight;
+    }
+
+    public void setInternalMarginUp(float internalMarginUp) {
+        this.internalMarginUp = internalMarginUp;
+    }
+
+    public void setInternalMarginDown(float internalMarginDown) {
+        this.internalMarginDown = internalMarginDown;
+    }
+
     /**
      * Adiciona uma "FixtureDef" na lista para podermos criar ela futuramente
      *
