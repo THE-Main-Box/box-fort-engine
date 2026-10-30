@@ -35,7 +35,7 @@ import java.util.Collections;
 import java.util.List;
 
 import static official.sketchbook.game.util.enumerators.CollisionLayers.*;
-import static official.sketchbook.game.util.constants.WorldConstants.TILE_SIZE_PX;
+import static official.sketchbook.game.util.constants.WorldConstants.PIXEL_CLUSTER_SIZE;
 import static official.sketchbook.game.world_gen.serialization.vehicle.submarine.utils.SubmarineComponentUtils.generateComponentId;
 
 /**
@@ -84,7 +84,7 @@ public class SaveFileLoader {
         LayerGenerationRegistry.GLOBAL.register(
             0, // estilo "estrutura padr?o"
             new StandardTileGenerationStrategy(
-                TILE_SIZE_PX,
+                PIXEL_CLUSTER_SIZE,
                 Collections.singletonList((
                     new TilePhysicsConfig(
                         1,      // tileId da borda
@@ -100,8 +100,8 @@ public class SaveFileLoader {
                             0,
                             0,                                        // offsetX, offsetY (attachFixture soma o offset do cluster depois)
                             0,                                           // radius (n?o ? c?rculo)
-                            clusterWidthTiles * TILE_SIZE_PX,
-                            clusterHeightTiles * TILE_SIZE_PX,
+                            clusterWidthTiles * PIXEL_CLUSTER_SIZE,
+                            clusterHeightTiles * PIXEL_CLUSTER_SIZE,
                             ENVIRONMENT.bit(),
                             (ENTITIES.bit() | PROJECTILES.bit() | SENSOR.bit() | VEHICLE.bit()),
                             false,  // isCircle
@@ -121,7 +121,7 @@ public class SaveFileLoader {
                 objectManager,
                 new LiquidData("water", 2, 8f, 3f),
                 2,          // tileId que representa ?gua na grid
-                TILE_SIZE_PX
+                PIXEL_CLUSTER_SIZE
             )
         );
     }
@@ -141,7 +141,7 @@ public class SaveFileLoader {
 
         currentRoom.initRoomGrid(
             bp.grid,
-            TILE_SIZE_PX
+            PIXEL_CLUSTER_SIZE
         );
 
         for (int layer = 0; layer < bp.layerGenerationStyles.length; layer++) {
