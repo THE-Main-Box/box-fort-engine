@@ -5,7 +5,7 @@ import static official.sketchbook.game.util.enumerators.CollisionLayers.*;
 
 public class WorldConstants {
     /// Tamanho das tiles em pixels
-    public static final int TILE_SIZE_PX = 8;
+    public static final int PIXEL_CLUSTER_SIZE = 8;
     public static final int DEFAULT_ROOM_CLEANUP_TIME = 5;
 
     public static class ProjectilePoolConstants {

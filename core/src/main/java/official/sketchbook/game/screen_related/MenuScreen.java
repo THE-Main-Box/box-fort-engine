@@ -58,7 +58,7 @@ public class MenuScreen extends BaseScreen {
 
     @Override
     public void show() {
-        this.app.setScreen(app.getPlayScreen());
+        this.app.setCurrentScreenByGameState(Main.GameState.PLAYING);
     }
 
     @Override

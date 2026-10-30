@@ -44,8 +44,8 @@ public class PlayScreen extends BaseScreen {
         );
 
         this.gameCameraManager = new OrthographicCameraManager(
-            VIRTUAL_WIDTH_PX,
-            VIRTUAL_HEIGHT_PX
+            TOTAL_WIDTH_PX,
+            TOTAL_HEIGHT_PX
         );
 
         this.font = new BitmapFont();
