@@ -169,10 +169,10 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
             doorFixData,
             doorTriggerFixData,
             doorCloseTime,
-            false,
-            isDocked(),
             false
         );
+
+        door.canInteract = false;
 
         door.attachToSection(section);
     }
@@ -226,6 +226,9 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
     protected void executeUpdate(float delta) {
 
         super.executeUpdate(delta);
+
+        if (door.open != isDocked())
+            door.updateDoorOpenState(isDocked());
 
         door.update(delta);
 

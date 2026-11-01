@@ -241,7 +241,7 @@ public class SaveFileLoader {
             new FixtureData(0, 0, 55, 0, 0, 9, 40, VEHICLE.bit(), VEHICLE_PASSENGER.bit(), false, false),
             new FixtureData(0, 0, 55, 0, 0, 9 * 4, 40, INTERACTABLE.bit(), INTERACTABLE_TRIGGERER.bit(), false, true),
             DOOR_CLOSE_TIME,
-            false, false, false
+            false
         );
 
         door.attachToSection(mainNode);

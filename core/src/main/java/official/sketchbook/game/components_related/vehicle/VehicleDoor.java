@@ -26,9 +26,12 @@ public class VehicleDoor extends VehicleInteractableComponent
     public static final String TYPE_KEY = "vehicle_door";
 
     public boolean
-        open,
+        canInteract,
         broken,
         locked;
+
+    protected boolean
+        open;
 
     private TangibleSwitchComponent tangibleComponent;
 
@@ -45,13 +48,9 @@ public class VehicleDoor extends VehicleInteractableComponent
         FixtureData fixData,
         FixtureData triggerFixData,
         float closeTime,
-        boolean broken,
-        boolean locked,
         boolean open
     ) {
         super(id, PHYSICAL_INTERNAL, fixData, triggerFixData);
-        this.broken = broken;
-        this.locked = locked;
         this.open = open;
 
         this.closeTimer.setTargetTime(closeTime);
@@ -61,13 +60,9 @@ public class VehicleDoor extends VehicleInteractableComponent
         String id,
         FixtureData fixData,
         FixtureData triggerFixData,
-        boolean broken,
-        boolean locked,
         boolean open
     ) {
         super(id, PHYSICAL_INTERNAL, fixData, triggerFixData);
-        this.broken = broken;
-        this.locked = locked;
         this.open = open;
     }
 
@@ -143,7 +138,7 @@ public class VehicleDoor extends VehicleInteractableComponent
 //    }
 
     public boolean canInteract() {
-        return !broken && !locked;
+        return canInteract && !broken && !locked;
     }
 
     @Override
@@ -214,4 +209,9 @@ public class VehicleDoor extends VehicleInteractableComponent
     public boolean toPostUpdate() {
         return true;
     }
+
+    public boolean isOpen() {
+        return open;
+    }
+
 }
