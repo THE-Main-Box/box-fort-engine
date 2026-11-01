@@ -6,33 +6,34 @@ import com.badlogic.gdx.physics.box2d.Body;
 import com.badlogic.gdx.physics.box2d.BodyDef;
 import official.sketchbook.engine.animation_rendering_related.SpriteSheetDataHandler;
 import official.sketchbook.engine.animation_rendering_related.TwoDObjectAnimationPlayer;
-import official.sketchbook.game.components_related.interact.InteractTriggerComponent;
-import official.sketchbook.game.components_related.interfaces.interaction.InteractionTriggerer;
-import official.sketchbook.game.components_related.interfaces.liquid.PhysicalLiquidInteractableObjectII;
-import official.sketchbook.game.components_related.interfaces.physics.JumpCapableObjectII;
 import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.physics.MovableObjectII;
 import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.physics.PhysicalGameObjectII;
-import official.sketchbook.game.components_related.interfaces.physics.RoomGroundInteractableObject;
-import official.sketchbook.game.components_related.interfaces.vehicle.SubmarinePassenger;
 import official.sketchbook.engine.components.interfaces.update.StaticResourceDisposable;
-import official.sketchbook.game.components_related.movement.JumpComponent;
 import official.sketchbook.engine.components.movement.MovementComponent;
-import official.sketchbook.engine.components.physics.*;
+import official.sketchbook.engine.components.physics.MovableObjectPhysicsComponent;
+import official.sketchbook.engine.components.physics.PhysicsComponent;
 import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
 import official.sketchbook.engine.obj_tree.animated_renderable_game_object.AnimatedRenderableRoomGameObject;
-import official.sketchbook.game.util.enumerators.ObjectType;
 import official.sketchbook.engine.util.enumerators.RoomObjectScope;
 import official.sketchbook.engine.util.helper.body.BodyCreatorHelper;
 import official.sketchbook.engine.util.helper.object.GameObjectTag;
 import official.sketchbook.engine.util.pools.RayCastPool;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import official.sketchbook.engine.world_gen.model.PlayableRoom;
+import official.sketchbook.game.components_related.interact.InteractTriggerComponent;
+import official.sketchbook.game.components_related.interfaces.interaction.InteractionTriggerer;
+import official.sketchbook.game.components_related.interfaces.liquid.PhysicalLiquidInteractableObjectII;
+import official.sketchbook.game.components_related.interfaces.physics.JumpCapableObjectII;
+import official.sketchbook.game.components_related.interfaces.physics.RoomGroundInteractableObject;
+import official.sketchbook.game.components_related.interfaces.vehicle.SubmarinePassenger;
+import official.sketchbook.game.components_related.movement.JumpComponent;
 import official.sketchbook.game.components_related.physics.RayCastGroundDetectionComponent;
 import official.sketchbook.game.components_related.physics.liquid.PhysicalLiquidInteractionComponent;
 import official.sketchbook.game.components_related.player.PlayerAnimationControllerComponent;
 import official.sketchbook.game.components_related.player.PlayerControllerComponent;
 import official.sketchbook.game.components_related.vehicle.passenger.VehiclePassengerPhysicsComponent;
 import official.sketchbook.game.util.constants.WorldConstants;
+import official.sketchbook.game.util.enumerators.ObjectType;
 
 import static official.sketchbook.DebugConfiguration.jump_from_water;
 import static official.sketchbook.game.components_related.player.PlayerAnimationInitializerComponent.initAnimations;
@@ -135,7 +136,7 @@ public class Player extends AnimatedRenderableRoomGameObject
             0.2f,
             1f,
             1,
-            false
+            true
         );
 
         this.componentManager.add(jumpC, true, true);
@@ -307,9 +308,16 @@ public class Player extends AnimatedRenderableRoomGameObject
         return jumpC;
     }
 
+
     @Override
     public boolean canJump() {
-        return jumpC.isCoyoteJumpAvailable() || this.isOnGround();
+        if (jumpC.isCoyoteJumpAvailable() || isOnGround()) return true;
+
+//        return this.jumpC.isCoyoteJumpAvailable() || this.isOnGround();
+        return jump_from_water
+            && liquidInteractionC.isInLiquid()
+            && liquidInteractionC.isCanInteract();
+
     }
 
     @Override
@@ -349,12 +357,7 @@ public class Player extends AnimatedRenderableRoomGameObject
 
     @Override
     public boolean isOnGround() {
-        //Se tivermos essa flag como true
-        return jump_from_water
-            ?//Usamos ou o estado de ground normal ou o estado de entrada de liquido
-            groundDetection.isOnGround() || liquidInteractionC.isInLiquid() && liquidInteractionC.isCanInteract()
-            ://caso contrário levamos em conta apenas o estado de ground comum
-            groundDetection.isOnGround();
+        return groundDetection.isOnGround();
     }
 
     public RayCastGroundDetectionComponent getGroundDetectionC() {
