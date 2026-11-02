@@ -185,7 +185,7 @@ public class VehicleEngineComponent extends VehicleBaseComponent implements
     }
 
     @Override
-    public boolean canWireInteract() {
+    public boolean canInteractByWire() {
         return !broken;
     }
 
