@@ -243,7 +243,7 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     }
 
     @Override
-    public boolean canWireInteract() {
+    public boolean canInteractByWire() {
         return canToggleDock();
     }
 

@@ -26,20 +26,20 @@ public class VehicleDoor extends VehicleInteractableComponent
     public static final String TYPE_KEY = "vehicle_door";
 
     public boolean
-        canInteract,
-        broken,
-        locked;
+        canInteractByWire = true,
+        canInteract = true;
+
+    protected boolean pendingStateUpdate = false;
 
     protected boolean
         open;
 
-    private TangibleSwitchComponent tangibleComponent;
+    protected TangibleSwitchComponent tangibleComponent;
 
-    private boolean pendingStateUpdate = false;
 
-    private final List<InteractionTriggerer> nearList = new ArrayList<>();
+    protected final List<InteractionTriggerer> nearList = new ArrayList<>();
 
-    private final TimerComponent closeTimer = new TimerComponent();
+    protected final TimerComponent closeTimer = new TimerComponent();
 
     /// Construtor "vivo" ? usado quando o jogo cria a porta diretamente
     /// (editor, spawn manual, testSubmarinePersistence etc).
@@ -138,12 +138,12 @@ public class VehicleDoor extends VehicleInteractableComponent
 //    }
 
     public boolean canInteract() {
-        return canInteract && !broken && !locked;
+        return canInteract;
     }
 
     @Override
-    public boolean canWireInteract() {
-        return canInteract();
+    public boolean canInteractByWire() {
+        return canInteractByWire;
     }
 
     @Override
@@ -168,8 +168,8 @@ public class VehicleDoor extends VehicleInteractableComponent
             .putEmbedded("fix_data", FixtureDataBlueprint.toBlueprint(fixData))
             .putEmbedded("trigger_fix_data", FixtureDataBlueprint.toBlueprint(triggerFixData))
             .put("close_time", closeTimer.getTargetTime())
-            .put("broken", broken)
-            .put("locked", locked)
+            .put("can_interact", canInteract)
+            .put("can_interact_by_wire", canInteractByWire)
             .put("open", open);
     }
 
@@ -192,8 +192,8 @@ public class VehicleDoor extends VehicleInteractableComponent
             data.getFloat("close_time", 0)
         );
 
-        this.broken = data.getBoolean("broken", false);
-        this.locked = data.getBoolean("locked", false);
+        this.canInteractByWire = data.getBoolean("can_interact_by_wire", false);
+        this.canInteract = data.getBoolean("can_interact", false);
         this.open = data.getBoolean("open", false);
 
         this.type = PHYSICAL_INTERNAL;

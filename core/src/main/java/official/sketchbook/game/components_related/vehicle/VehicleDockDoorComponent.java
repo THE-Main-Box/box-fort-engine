@@ -173,6 +173,7 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
         );
 
         door.canInteract = false;
+        door.canInteractByWire = false;
 
         door.attachToSection(section);
     }
@@ -234,7 +235,6 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
 
     }
 
-
     @Override
     protected void executePostUpdate() {
         super.executePostUpdate();
@@ -247,8 +247,6 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
     public void onDocked(DockingPart other) {
 
         super.onDocked(other);
-
-        door.locked = false;
 
         door.executeWiringInteraction();
 
@@ -264,15 +262,7 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
             door.executeWiringInteraction();
         }
 
-        door.locked = true;
-
     }
-
-
-    public VehicleDoor getDoor() {
-        return door;
-    }
-
 
     @Override
     public SaveData toSaveData() {

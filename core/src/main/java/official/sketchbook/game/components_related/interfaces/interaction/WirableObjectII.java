@@ -3,13 +3,13 @@ package official.sketchbook.game.components_related.interfaces.interaction;
 public interface WirableObjectII {
 
     default void interactByWiring(){
-        if(canWireInteract())
+        if(canInteractByWire())
             executeWiringInteraction();
     }
 
     void executeWiringInteraction();
 
-    boolean canWireInteract();
+    boolean canInteractByWire();
 
     String getId();
 }
