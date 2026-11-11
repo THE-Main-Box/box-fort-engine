@@ -105,6 +105,18 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
             applyDirectionChange(movementDirection);
             lastAppliedDirection = movementDirection;
         }
+
+        if(upPressed) {
+            player.getLiquidInteractionC().setMass(
+                player.getLiquidInteractionC().getMass() - 0.1f
+            );
+        }else if(downPressed){
+            player.getLiquidInteractionC().setMass(
+                player.getLiquidInteractionC().getMass() + 0.1f
+            );
+        }
+
+        System.out.println(player.getLiquidInteractionC().getMass());
     }
 
     private void applyDirectionChange(Direction direction) {

@@ -271,6 +271,7 @@ public class Player extends AnimatedRenderableRoomGameObject
 
     @Override
     protected void executeUpdate(float delta) {
+
     }
 
     @Override
