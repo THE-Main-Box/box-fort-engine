@@ -39,8 +39,13 @@ public interface SubmarinePassenger extends VehiclePassenger, ObjectMassContribu
     }
 
     default float getContributionMass(){
-        return getLiquidInteractionC().getMass();
+        return getLiquidInteractionC().getMass() * getMassContributionModifier();
     }
+
+    default float getMassContributionModifier(){
+        return 0.1f;
+    }
+
 
     default Vector2 getContributionPoint(){
         return getVehiclePassengerPhysicsC().getObject().getBody().getPosition();

@@ -351,6 +351,8 @@ public class SubmarineNode
         liquidInteractionC.updateCenterOfMass(centerX, centerY);
     }
 
+    //TO-DO: Refinar sistema de dock, quando detectarmos que o dock foi quebrado, remover o anexo do dock
+
     //TO-DO:Adicionar sistema para lidar com objetos anexados de outros nodes... possívelmente
     public void calculateNodeDimensions() {
         if (physicalParts == null || physicalParts.isEmpty()) return;
