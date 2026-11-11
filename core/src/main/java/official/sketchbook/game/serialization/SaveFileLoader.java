@@ -463,7 +463,7 @@ public class SaveFileLoader {
 
         SubmarinePart corridor = new SubmarinePart(1, "corridor");
 
-        corridor.updateBaseMass(1.5f);
+        corridor.updateBaseMass(2f);
 
         corridor.setMargins(2, 2, 2, 2);
 
@@ -499,7 +499,7 @@ public class SaveFileLoader {
 
         SubmarinePart corridor = new SubmarinePart(1, "corridor");
 
-        corridor.updateBaseMass(1.5f);
+        corridor.updateBaseMass(2);
 
         corridor.setMargins(2, 2, 2, 2);
 

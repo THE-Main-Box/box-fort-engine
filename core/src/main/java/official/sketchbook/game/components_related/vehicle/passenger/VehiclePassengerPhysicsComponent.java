@@ -20,8 +20,7 @@ public class VehiclePassengerPhysicsComponent extends MovableObjectPhysicsCompon
         lastSubVelY = 0f;
 
     private boolean
-        initialized = false,
-        disposed = false;
+        initialized = false;
 
     // Constantes (evita recriação/lookup)
     private static final float CORRECTION_THRESHOLD = 0.001f;
@@ -189,4 +188,6 @@ public class VehiclePassengerPhysicsComponent extends MovableObjectPhysicsCompon
     public boolean isInsideVehicle() {
         return currentSection != null;
     }
+
+
 }
