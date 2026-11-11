@@ -107,13 +107,11 @@ public abstract class LiquidInteractionComponent implements Component {
     protected abstract void updateSimulation(float delta);
 
     protected void updateLiquidState() {
-        if (needsUpdateCurrentRegion) {
-            updateCurrentRegion();
+        if (needsUpdateCurrentRegion && updateCurrentRegion()) {
             needsUpdateCurrentRegion = false;
         }
 
-        if (needsUpdateCurrentLiquidData) {
-            updateCurrentLiquidData();
+        if (needsUpdateCurrentLiquidData && updateCurrentLiquidData()) {
             needsUpdateMovement = true;
             needsUpdateCurrentLiquidData = false;
         }
@@ -141,9 +139,9 @@ public abstract class LiquidInteractionComponent implements Component {
     protected abstract void onLiquidEnter();
     protected abstract void onLiquidExit();
 
-    protected abstract void updateCurrentRegion();
+    protected abstract boolean updateCurrentRegion();
 
-    protected abstract void updateCurrentLiquidData();
+    protected abstract boolean updateCurrentLiquidData();
 
     protected void updateStoredMovement() {
         if (!needsUpdateStoredMovement) return;

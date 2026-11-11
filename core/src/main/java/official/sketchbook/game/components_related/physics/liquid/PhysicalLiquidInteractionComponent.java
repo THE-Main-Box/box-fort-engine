@@ -25,7 +25,6 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
      * presos em resíduos de ponto flutuante (ex: 1.34E-7) que nunca são
      * corrigidos porque tecnicamente não são negativos.
      */
-    private static final float MASS_VOLUME_EPSILON = 1e-4f;
     private static final float MIN_FRACTION_TO_APPLY_FORCE = 0.001f;
 
     private static final int MAX_POLYGON_VERTICES = 8;
@@ -458,7 +457,9 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         float dragStrength = highestDragLiquidBuffer.drag;
         if (dragStrength <= 0f) return;
 
-        floatEffectValue = verticalVelocity * -dragStrength * body.getMass();
+        //Adicionamos um calculo pra determinar o drag de flutuabilidade, sendo este um calculo bem específico,
+        // porém usamos +1 na massa pra tentar amenizar o efeito chato de quando chega a 0
+        floatEffectValue = verticalVelocity * -dragStrength * body.getMass() +1;
         floatEffectValue *= dragStrength;
 
         body.applyForceToCenter(
@@ -473,14 +474,14 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     // ============================================================
 
     private void resolveDirtyPhysicsData() {
-        if (!physicsMassDataDirty && !densityDirty) return;
+        if (!inLiquid ||
+            !physicsMassDataDirty && !densityDirty
+        ) return;
 
         if (densityDirty) {
             objectDensity = (volume > 0f)
-                ?
-                (mass / volume)
-                :
-                Float.MAX_VALUE
+                ? (mass / volume)
+                : Float.MAX_VALUE
             ;
 
             densityDirty = false;
@@ -553,11 +554,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
 
     @Override
     public void setMass(float mass) {
-        float clamped = (mass < MASS_VOLUME_EPSILON) ? 0.4f : mass;
-
-        if (this.mass == clamped) return;
-
-        this.mass = clamped;
+        this.mass = mass;
 
         physicsMassDataDirty = true;
         densityDirty = true;
@@ -567,11 +564,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
 
     @Override
     public void setVolume(float volume) {
-        float clamped = (volume < MASS_VOLUME_EPSILON) ? 0f : volume;
-
-        if (this.volume == clamped) return;
-
-        this.volume = clamped;
+        this.volume = volume;
 
         // volume NÃO afeta I nem center — só densidade
         densityDirty = true;
@@ -595,7 +588,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         updateCenterOfMass(centerOfMass.x, centerOfMass.y);
     }
 
-    ///Deve ser chamado ao alterar a geometria real do corpo
+    /// Deve ser chamado ao alterar a geometria real do corpo
     public void invalidateGeometryProbe() {
         geometryProbeCached = false;
     }
@@ -604,17 +597,17 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     // ESTADO DE LÍQUIDO / REGIÃO
     // ============================================================
 
-    protected void updateCurrentRegion() {
+    protected boolean updateCurrentRegion() {
         if (liquidAndRegionMap.isEmpty()) {
             currentLiquidRegionBuffer = null;
-            return;
+            return false;
         }
 
         if (liquidAndRegionMap.size() == 1) {
             ArrayList<LiquidRegion> onlyList = liquidAndRegionMap.values().iterator().next();
             if (onlyList.size() == 1) {
                 currentLiquidRegionBuffer = onlyList.get(0);
-                return;
+                return true;
             }
         }
 
@@ -623,6 +616,8 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         float objectCenterY = toPixels(objectCenter.y);
 
         currentLiquidRegionBuffer = getLiquidRegion(objectCenterX, objectCenterY);
+
+        return true;
     }
 
     private LiquidRegion getLiquidRegion(float objectCenterX, float objectCenterY) {
@@ -654,18 +649,18 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         return closestRegion;
     }
 
-    protected void updateCurrentLiquidData() {
+    protected boolean updateCurrentLiquidData() {
         if (liquidAndRegionMap.isEmpty()) {
             highestDensityLiquidBuffer = null;
             highestDragLiquidBuffer = null;
-            return;
+            return false;
         }
 
         if (liquidAndRegionMap.size() == 1) {
             LiquidData onlyData = liquidAndRegionMap.keySet().iterator().next();
             highestDensityLiquidBuffer = onlyData;
             highestDragLiquidBuffer = onlyData;
-            return;
+            return true;
         }
 
         LiquidData highestDensity = null;
@@ -684,6 +679,8 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
 
         highestDensityLiquidBuffer = highestDensity;
         highestDragLiquidBuffer = highestDrag;
+
+        return true;
     }
 
     // ============================================================
