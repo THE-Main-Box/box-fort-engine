@@ -62,7 +62,7 @@ public class SubmarineNode
      * Lista de objetos que entraram/saíram do submarino via contato físico
      * (VehicleContactListener). Trata identidade e ciclo de vida de
      * "estar dentro do veículo". Todo SubmarinePassenger que entra também
-     * é registrado como contribuinte de massa em onPassengerEnter — a
+     * é registrado como contribuinte de massa em onPassengerEnter; a
      * lista de contribuintes continua existindo separadamente para
      * permitir contribuintes que NÃO são passageiros (ex: algo preso ao
      * casco sem trigger de contato).
@@ -73,7 +73,7 @@ public class SubmarineNode
         passengerList = new ArrayList<>();
 
     /**
-     * Lista de contribuintes de massa — sistema separado de passengerList,
+     * Lista de contribuintes de massa; sistema separado de passengerList,
      * conectado por política padrão em onPassengerEnter/onPassengerExit.
      * Permite registrar contribuintes que não são passageiros via
      * addMassContributor/removeMassContributor diretamente.
@@ -88,7 +88,11 @@ public class SubmarineNode
     /// Componente para controle de movimentação do sub a partir de velocidade
     private MovementComponent moveC;
 
-    /// Componente de física, para controle da física através de pipelines já existentes
+    /**
+     * Componente de física. Também é o dono do pipeline de massa do body
+     * (massa, centro de massa, volume e MassData): todo valor de massa
+     * passa por ele, nunca direto para o body ou para o liquidInteractionC.
+     */
     private PhysicsComponent physicsC;
 
     /// Componente de transform contendo os dados de dimensões do nó
@@ -139,7 +143,7 @@ public class SubmarineNode
      * Marca que a contribuição do casco (SubmarinePart) precisa ser
      * recalculada. Só deve ser marcado true quando algo no casco
      * realmente muda (ex: dano estrutural alterando massa/volume de uma
-     * parte) — NÃO por entrada/saída de passageiros ou contribuintes.
+     * parte), NÃO por entrada/saída de passageiros ou contribuintes.
      * <p>
      * Começa true para forçar o primeiro cálculo em initObject().
      */
@@ -153,10 +157,10 @@ public class SubmarineNode
 
     /**
      * Rate limiter para o recálculo de massa/centro de massa. Evita
-     * reprocessar contribuintes e reaplicar MassData no Box2D todo
-     * frame sem necessidade — roda na taxa definida por
-     * GameConfigConstants.PASSENGER_POSITION_MASS_CALC_RATE (padrão
-     * FPS_TARGET / 2).
+     * reprocessar contribuintes todo frame sem necessidade; roda na taxa
+     * definida por GameConfiguration.passengerPositionMassCalculationRate
+     * (padrão FPS_TARGET / 2). A aplicação no Box2D é feita pelo physicsC,
+     * só quando algo realmente mudou.
      */
     private final UpdateRateLimiter massRecalcLimiter =
         new UpdateRateLimiter(passengerPositionMassCalculationRate, true);
@@ -203,6 +207,8 @@ public class SubmarineNode
 
         recalculateMass();
 
+        // Aplica já o MassData inicial (fora do step físico), sem esperar o primeiro update
+        physicsC.resolveMassData();
     }
 
     private void generateBody() {
@@ -235,7 +241,7 @@ public class SubmarineNode
      * Marca a contribuição do casco como suja, forçando recálculo na
      * próxima chamada de recalculateMass(). Chame isso apenas quando
      * SubmarinePart tiver sua massa, volume ou centro alterados (ex:
-     * dano estrutural) — nunca por causa de passageiros/contribuintes.
+     * dano estrutural), nunca por causa de passageiros/contribuintes.
      */
     public void markHullContributionDirty() {
         hullContributionDirty = true;
@@ -243,7 +249,7 @@ public class SubmarineNode
 
     /**
      * Recalcula a contribuição do casco (SubmarinePart) e armazena em
-     * cache. Só executa de fato se hullContributionDirty estiver true —
+     * cache. Só executa de fato se hullContributionDirty estiver true;
      * caso contrário é um no-op O(1).
      */
     private void recalculateHullContribution() {
@@ -286,15 +292,17 @@ public class SubmarineNode
      * submarino, somando a contribuição cacheada do casco com a soma live
      * dos contribuintes de massa (contributorList).
      * <p>
-     * totalVolume reflete APENAS o casco — contribuintes não deslocam
+     * totalVolume reflete APENAS o casco; contribuintes não deslocam
      * volume adicional de água, então não participam do cálculo de
      * empuxo, só do cálculo de massa/centro de massa.
      * <p>
+     * O resultado é entregue ao physicsC (setMassProperties/setVolume),
+     * que marca sujo só se o valor mudou e aplica o MassData no body no
+     * próximo update (ou em resolveMassData()).
+     * <p>
      * cos/sin do ângulo do node são calculados UMA vez por chamada, fora
      * do loop de contribuintes, já que todos compartilham o mesmo
-     * referencial (internalBody) naquele instante — evita recalcular
-     * trigonometria por contribuinte (custo real com 20-40 contribuintes
-     * simultâneos).
+     * referencial (internalBody) naquele instante.
      */
     public void recalculateMass() {
         recalculateHullContribution();
@@ -322,7 +330,10 @@ public class SubmarineNode
                 if (!contributor.isContributing()) continue;
 
                 float contribMass = contributor.getContributionMass();
-                if (contribMass <= 0f) continue;
+
+                //to-do: analisar a possibilidade de instalar boias, usando massa negativa
+                //Adicionamos uma validação apenas para flexibildiade futura
+                if (contribMass <= 0f && !contributor.canUseNegativeFloatEffect()) continue;
 
                 Vector2 worldPoint = contributor.getContributionPoint();
                 if (worldPoint == null) continue;
@@ -346,9 +357,8 @@ public class SubmarineNode
         float centerX = weightedCenterX / totalMass;
         float centerY = weightedCenterY / totalMass;
 
-        liquidInteractionC.setMass(totalMass);
-        liquidInteractionC.setVolume(totalVolume);
-        liquidInteractionC.updateCenterOfMass(centerX, centerY);
+        physicsC.setMassProperties(totalMass, centerX, centerY);
+        physicsC.setVolume(totalVolume);
     }
 
     //TO-DO: Refinar sistema de dock, quando detectarmos que o dock foi quebrado, remover o anexo do dock
@@ -431,6 +441,9 @@ public class SubmarineNode
         physicsC.halfWidth = transform.dimensions.x / 2;
         physicsC.halfHeight = transform.dimensions.y / 2;
 
+        // O physicsC passa a ser o único escritor de MassData do body deste node
+        physicsC.enableManualMass(true);
+
         liquidInteractionC = new PhysicalLiquidInteractionComponent(this);
 
         interactableObjectManagerC = new InteractableObjectManagerComponent(internalBody);
@@ -463,7 +476,7 @@ public class SubmarineNode
             pendingAdd.add(sp);
         }
 
-        // sp já É um ObjectMassContributor por herança de SubmarinePassenger —
+        // sp já é um ObjectMassContributor por herança de SubmarinePassenger,
         // sem necessidade de cast a partir do parâmetro genérico "passenger"
         addMassContributor(sp);
     }
@@ -488,7 +501,7 @@ public class SubmarineNode
 
     /**
      * Registra um contribuinte de massa. Idempotente e seguro de chamar
-     * a qualquer momento, inclusive durante callbacks de física — a
+     * a qualquer momento, inclusive durante callbacks de física; a
      * mutação real da lista só ocorre em applyPendingContributorChanges(),
      * fora do step físico.
      */
@@ -504,7 +517,7 @@ public class SubmarineNode
 
     /**
      * Remove um contribuinte de massa. Mesma garantia de segurança que
-     * addMassContributor — enfileira a remoção, não muta a lista na hora.
+     * addMassContributor: enfileira a remoção, não muta a lista na hora.
      */
     public void removeMassContributor(ObjectMassContributor contributor) {
         if (contributor == null) return;
@@ -537,8 +550,8 @@ public class SubmarineNode
     /**
      * As filas de passageiro/contribuinte são sempre aplicadas todo
      * frame (O(1) quando vazias). O que é limitado por taxa é
-     * recalculateMass() em si, via massRecalcLimiter — esse é o passo
-     * caro (soma de contribuintes + reaplicação de MassData no Box2D).
+     * recalculateMass() em si, via massRecalcLimiter. A reaplicação de
+     * MassData no Box2D acontece no physicsC.update(), só se houver mudança.
      */
     public void update(float delta) {
         applyPendingPassengerChanges();
@@ -567,8 +580,8 @@ public class SubmarineNode
      * nunca importa para o cálculo de massa.
      * <p>
      * Chamado exclusivamente fora de callbacks de física (no início de
-     * update()) — garante que a lista alvo nunca é mutada em um instante
-     * em que o Box2D possa estar iterando/validando estado.
+     * update()), o que garante que a lista alvo nunca é mutada em um
+     * instante em que o Box2D possa estar iterando/validando estado.
      */
     private static <T> void applyPending(List<T> toAdd, List<T> toRemove, List<T> target) {
         if (toRemove.isEmpty() && toAdd.isEmpty()) return;
@@ -588,7 +601,7 @@ public class SubmarineNode
     }
 
     /**
-     * Remove trocando pelo último elemento e removendo o último índice —
+     * Remove trocando pelo último elemento e removendo o último índice:
      * O(n) de busca + O(1) de remoção, em vez de O(n) busca + O(n) shift
      * do ArrayList.remove(Object) padrão. Seguro porque a ordem da lista
      * nunca é significativa para passageiros/contribuintes.
