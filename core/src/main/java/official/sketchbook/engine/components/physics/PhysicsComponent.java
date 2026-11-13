@@ -2,6 +2,10 @@ package official.sketchbook.engine.components.physics;
 
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
+import com.badlogic.gdx.physics.box2d.Body;
+import com.badlogic.gdx.physics.box2d.Fixture;
+import com.badlogic.gdx.physics.box2d.MassData;
+import com.badlogic.gdx.utils.Array;
 import official.sketchbook.engine.components.coordinates.Transform;
 import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.physics.PhysicalObjectII;
 import official.sketchbook.engine.components.interfaces.util.Component;
@@ -10,6 +14,21 @@ import static official.sketchbook.PhysicsConfiguration.*;
 
 
 public class PhysicsComponent implements Component {
+
+    // ============================================================
+    // CONSTANTES DO PIPELINE DE MASSA
+    // ============================================================
+
+    /// Massa mínima aceita; abaixo disso usamos FALLBACK_MASS
+    private static final float MIN_MASS = 1e-4f;
+    private static final float FALLBACK_MASS = 0.4f;
+
+    /// Tolerâncias para considerar que um valor realmente mudou (evita reaplicar MassData à toa)
+    private static final float MASS_EPSILON = 1e-5f;
+    private static final float CENTER_EPSILON = 1e-5f;
+
+    /// Volume mínimo aceito; abaixo disso vira 0
+    private static final float MIN_VOLUME = 1e-4f;
 
     /// Objeto dono do componente
     protected PhysicalObjectII object;
@@ -45,6 +64,43 @@ public class PhysicsComponent implements Component {
 
     private boolean disposed = false;
 
+    // ============================================================
+    // MASSA MANUAL (massa / centro de massa / volume)
+    // ============================================================
+
+    /**
+     * Quando true, este componente é o ÚNICO escritor de MassData do body.
+     * As fixtures do body devem ter density = 0; a massa vem de setMass /
+     * setCenterOfMass e é aplicada via body.setMassData(...).
+     * Quando false (padrão), nada aqui toca o body: o comportamento antigo
+     * (massa vinda da density das fixtures) é preservado.
+     */
+    private boolean manualMassEnabled = false;
+
+    /// Massa atual em kg (unidades do Box2D)
+    private float mass = 0f;
+    /// Centro de massa LOCAL ao body, em metros
+    private float centerX = 0f, centerY = 0f;
+    /// Volume (em 2D: área) usado apenas para calcular a densidade do objeto; não toca o body
+    private float volume = 0f;
+
+    /// Houve alteração de massa/centro ainda não aplicada ao body
+    private boolean massDirty = false;
+    /// Já recebemos ao menos um valor de massa (antes disso não aplicamos nada)
+    private boolean massInitialized = false;
+
+    /// Incrementado a cada mudança efetiva de massa, centro ou volume (consumidores podem cachear por versão)
+    private int massDataVersion = 0;
+
+    /// Buffer reutilizável para body.setMassData (sem alocação por frame)
+    private final MassData massDataBuffer = new MassData();
+    private final Vector2 centerBuffer = new Vector2();
+
+    /// Sonda de geometria: massa e inércia (em torno do centróide) das fixtures com density 1
+    private boolean probeValid = false;
+    private float probeMass = 0f;
+    private float probeInertiaAboutCentroid = 0f;
+
 
     public PhysicsComponent(
         PhysicalObjectII object,
@@ -73,6 +129,187 @@ public class PhysicsComponent implements Component {
 
         this.halfHeight = transform.dimensions.y / 2;
     }
+
+    // ============================================================
+    // API DE MASSA
+    // ============================================================
+
+    /**
+     * Liga/desliga o modo de massa manual. Ao ligar, marca sujo para que o
+     * próximo resolveMassData() aplique o que já foi definido.
+     */
+    public final void enableManualMass(boolean enabled) {
+        if (manualMassEnabled == enabled) return;
+        manualMassEnabled = enabled;
+        if (enabled && massInitialized) massDirty = true;
+    }
+
+    public final boolean isManualMassEnabled() {
+        return manualMassEnabled;
+    }
+
+    /**
+     * Define a massa (kg). Valores abaixo de 1e-4 viram 0.4f. Só marca sujo
+     * se o valor mudou além da tolerância.
+     */
+    public final void setMass(float newMass) {
+        if (newMass < MIN_MASS) newMass = FALLBACK_MASS;
+
+        if (massInitialized && Math.abs(newMass - mass) <= MASS_EPSILON) return;
+
+        mass = newMass;
+        massInitialized = true;
+        massDirty = true;
+        massDataVersion++;
+    }
+
+    /**
+     * Define o centro de massa em coordenadas LOCAIS ao body, em METROS.
+     */
+    public final void setCenterOfMass(float x, float y) {
+        if (Math.abs(x - centerX) <= CENTER_EPSILON && Math.abs(y - centerY) <= CENTER_EPSILON) return;
+
+        centerX = x;
+        centerY = y;
+        massDirty = true;
+        massDataVersion++;
+    }
+
+    /**
+     * Define massa e centro de massa de uma vez (caminho usado pelo SubmarineNode).
+     */
+    public final void setMassProperties(float newMass, float x, float y) {
+        setMass(newMass);
+        setCenterOfMass(x, y);
+    }
+
+    /**
+     * Define o volume (em 2D, área). Não toca o body: só afeta getObjectDensity().
+     */
+    public final void setVolume(float newVolume) {
+        if (newVolume < MIN_VOLUME) newVolume = 0f;
+        if (newVolume == volume) return;
+
+        volume = newVolume;
+        massDataVersion++;
+    }
+
+    public final float getMass() {
+        return mass;
+    }
+
+    public final float getCenterOfMassX() {
+        return centerX;
+    }
+
+    public final float getCenterOfMassY() {
+        return centerY;
+    }
+
+    public final float getVolume() {
+        return volume;
+    }
+
+    /// Densidade do objeto como um todo (massa / volume); 0 se não houver volume
+    public final float getObjectDensity() {
+        return volume > 0f ? mass / volume : 0f;
+    }
+
+    /// Versão dos dados de massa; muda quando massa, centro ou volume mudam
+    public final int getMassDataVersion() {
+        return massDataVersion;
+    }
+
+    /// Deve ser chamado se a geometria (fixtures) do body mudar
+    public final void invalidateGeometryProbe() {
+        probeValid = false;
+        if (massInitialized) massDirty = true;
+    }
+
+    /**
+     * Aplica ao body os dados de massa pendentes. Barato quando não há nada
+     * sujo (um boolean). Chamado automaticamente em update(), mas pode ser
+     * chamado diretamente (ex.: logo após criar o body), SEMPRE fora do
+     * step do Box2D (nunca dentro de callbacks de contato).
+     */
+    public final void resolveMassData() {
+        if (!manualMassEnabled || !massDirty || !massInitialized || disposed) return;
+
+        final Body body = object.getBody();
+        if (body == null) return;
+
+        if (!ensureGeometryProbe(body)) return; // sem fixtures físicas ainda: continua sujo
+
+        final float scale = mass / probeMass;
+
+        // Inércia em torno do centro de massa escalada pela massa; MassData.I é em torno da ORIGEM do body
+        final float inertiaAboutCenter = probeInertiaAboutCentroid * scale;
+        final float inertiaAboutOrigin = inertiaAboutCenter + mass * (centerX * centerX + centerY * centerY);
+
+        centerBuffer.set(centerX, centerY);
+//        massDataBuffer.setMass(mass);
+        massDataBuffer.mass = mass;
+//        massDataBuffer.setCenter(centerBuffer);
+        massDataBuffer.center.set(centerBuffer);
+
+//        massDataBuffer.setI(inertiaAboutOrigin);
+        massDataBuffer.I = inertiaAboutOrigin;
+
+        body.setMassData(massDataBuffer);
+
+        massDirty = false;
+    }
+
+    /**
+     * Mede UMA vez a massa e a inércia da geometria com density 1 nas
+     * fixtures não-sensor. As densities originais são restauradas. Retorna
+     * false se não há fixture física para medir.
+     */
+    private boolean ensureGeometryProbe(Body body) {
+        if (probeValid) return true;
+
+        final Array<Fixture> fixtures = body.getFixtureList();
+        final int count = fixtures.size;
+        if (count == 0) return false;
+
+        final float[] savedDensities = new float[count]; // alocação única (só roda na sonda)
+        boolean hasPhysical = false;
+
+        for (int i = 0; i < count; i++) {
+            Fixture f = fixtures.get(i);
+            savedDensities[i] = f.getDensity();
+
+            if (f.isSensor()) {
+                f.setDensity(0f);
+            } else {
+                f.setDensity(1f);
+                hasPhysical = true;
+            }
+        }
+
+        if (hasPhysical) {
+            body.resetMassData();
+
+            final float m1 = body.getMass();
+            final Vector2 localCenter = body.getLocalCenter();
+            final float inertiaOrigin = body.getInertia();
+
+            probeMass = m1;
+            probeInertiaAboutCentroid = inertiaOrigin
+                - m1 * (localCenter.x * localCenter.x + localCenter.y * localCenter.y);
+            probeValid = m1 > 0f;
+        }
+
+        for (int i = 0; i < count; i++) {
+            fixtures.get(i).setDensity(savedDensities[i]);
+        }
+
+        return probeValid;
+    }
+
+    // ============================================================
+    // MOVIMENTO / IMPULSOS (inalterado)
+    // ============================================================
 
     /**
      * Aplica um impulso para alcançar uma velocidade em específico
@@ -302,6 +539,7 @@ public class PhysicsComponent implements Component {
     @Override
     public void update(float delta) {
         deltaTime = delta;
+        resolveMassData();
     }
 
     @Override

@@ -7,4 +7,8 @@ public interface ObjectMassContributor {
     float getMassContributionModifier();
     Vector2 getContributionPoint();
     boolean isContributing();   // gate (ex: isOnGround, ou sempre true)
+
+    default boolean canUseNegativeFloatEffect(){
+        return false;
+    }
 }
