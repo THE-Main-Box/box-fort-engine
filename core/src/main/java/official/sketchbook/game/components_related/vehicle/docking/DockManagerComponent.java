@@ -9,14 +9,17 @@ import com.badlogic.gdx.physics.box2d.joints.WeldJointDef;
 import official.sketchbook.engine.components.interfaces.util.Component;
 import official.sketchbook.game.components_related.interfaces.dock.Dockable;
 import official.sketchbook.game.components_related.interfaces.dock.DockingPart;
+import official.sketchbook.game.components_related.interfaces.dock.JointBreakData;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
+import static official.sketchbook.PhysicsConfiguration.toMeters;
+
 public class DockManagerComponent implements Component {
 
-    /// Resultado da validação de um par de pontos — diz POR QUE um dock foi recusado
+    /// Resultado da validação de um par de pontos: diz POR QUE um dock foi recusado
     public enum DockCheck {
         OK,
         MANAGER_DISPOSED,
@@ -27,50 +30,99 @@ public class DockManagerComponent implements Component {
         INCOMPATIBLE
     }
 
+    // ============================================================
+    // QUEBRA DE JOINT (separação forçada)
+    // ============================================================
+
+    /// Erro máximo de âncora (px) para considerar um dock "assentado". Antes disso a detecção fica desarmada,
+    /// porque no instante do dock as âncoras ainda não coincidem (o weld fecha o erro nos steps seguintes).
+    private static final float DEFAULT_SETTLE_DISTANCE_PX = 3f;
+
+    /// Erro de âncora (px) acima do qual um dock já assentado quebra.
+    /// Precisa ficar acima do erro máximo de criação do dock.
+    private static final float DEFAULT_BREAK_DISTANCE_PX = 15f;
+
+    /// Distâncias ao quadrado, em METROS (comparação sem raiz)
+    private float settleDistanceSq = toMeters(DEFAULT_SETTLE_DISTANCE_PX) * toMeters(DEFAULT_SETTLE_DISTANCE_PX);
+    private float breakDistanceSq = toMeters(DEFAULT_BREAK_DISTANCE_PX) * toMeters(DEFAULT_BREAK_DISTANCE_PX);
+
+    /// Se true, quando um dock quebra todos os docks ativos entre o mesmo par de nodes quebram junto.
+    /// Se false, só o que passou do limite quebra.
+    private boolean breakWholePair = true;
+
+    /// Docks que já assentaram, identificados pela primeira joint (as joints são compartilhadas pelos dois lados)
+    private final HashSet<Joint> settledJoints = new HashSet<>();
+
+    /// Quebras detectadas/pedidas, processadas fora do step, antes da fila de dock/undock
+    private final List<JointBreakData> pendingBreaks = new ArrayList<>();
+
     private boolean disposed = false;
 
     /// Pontos com dock ativo. Os DOIS lados de um dock guardam os DOIS pontos,
     /// então qualquer manager responde "este ponto está ocupado?" sem conhecer o outro lado.
     private final HashSet<DockingPart> reservedPoints = new HashSet<>();
 
-    /// Docks ativos — permitem undock a partir de qualquer lado e dispose limpo
+    /// Docks ativos: permitem undock a partir de qualquer lado e dispose limpo
     private final List<ActiveDock> activeDocks = new ArrayList<>();
 
     /// Pedidos feitos durante o step (contact listener, fios disparados por sensor).
     /// O World está travado nesse momento: nada de createJoint/destroyJoint aqui,
-    /// só enfileira. O postUpdate executa depois que o step terminou.
+    /// só enfileira. O update executa depois que o step terminou.
     private final List<DockRequest> pendingRequests = new ArrayList<>();
 
     private record DockRequest(DockingPart local, DockingPart remote, boolean undock) {
 
     }
 
+    /**
+     * Ajusta os limiares da detecção de quebra, em PIXELS.
+     *
+     * @param settlePx erro máximo de âncora para o dock ser considerado assentado
+     * @param breakPx  erro de âncora acima do qual um dock assentado quebra
+     */
+    public void setForcedSeparationThresholds(float settlePx, float breakPx) {
+        float settleM = toMeters(settlePx);
+        float breakM = toMeters(breakPx);
+        settleDistanceSq = settleM * settleM;
+        breakDistanceSq = breakM * breakM;
+    }
+
+    public void setBreakWholePair(boolean breakWholePair) {
+        this.breakWholePair = breakWholePair;
+    }
+
     // ============================================================
-    // PEDIDOS — seguros de chamar de dentro do step
+    // PEDIDOS: seguros de chamar de dentro do step
     // ============================================================
 
     /**
      * Enfileira um pedido de dock. Idempotente dentro da fila atual: se já existe um
-     * pedido de dock pendente para o MESMO par (nas duas ordens — A pedindo B ou B
+     * pedido de dock pendente para o MESMO par (nas duas ordens: A pedindo B ou B
      * pedindo A representam a mesma intenção), não duplica.
      * <p>
      * Sem essa checagem, um VehicleDockComponent com dockOnContact=true chama isto a
      * CADA frame enquanto o candidato continuar no alcance do raio e o dock ainda não
-     * tiver se concretizado (o dock só acontece no próximo postUpdate) — a fila cresce
-     * um pedido por frame, sem limite, enquanto os dois docks ficarem próximos e o
-     * pedido ainda não tiver sido processado. Foi exatamente esse o bug observado em
+     * tiver se concretizado (o dock só acontece no próximo update), e a fila cresce
+     * um pedido por frame, sem limite. Foi exatamente esse o bug observado em
      * teste: a fila acumulou 200+ pedidos idênticos antes do primeiro ser processado.
      */
     public void requestDock(DockingPart local, DockingPart remote) {
-        if (hasPendingDock(local, remote)) return;
+        if (hasPending(local, remote, false)) return;
 
         pendingRequests.add(new DockRequest(local, remote, false));
     }
 
-    private boolean hasPendingDock(DockingPart local, DockingPart remote) {
+    /// Idempotente pelo mesmo motivo do requestDock
+    public void requestUndock(DockingPart local, DockingPart remote) {
+        if (hasPending(local, remote, true)) return;
+
+        pendingRequests.add(new DockRequest(local, remote, true));
+    }
+
+    private boolean hasPending(DockingPart local, DockingPart remote, boolean undock) {
         for (int i = 0; i < pendingRequests.size(); i++) {
             DockRequest request = pendingRequests.get(i);
-            if (request.undock()) continue;
+            if (request.undock() != undock) continue;
 
             boolean samePairSameOrder = request.local() == local && request.remote() == remote;
             boolean samePairSwapped = request.local() == remote && request.remote() == local;
@@ -80,8 +132,26 @@ public class DockManagerComponent implements Component {
         return false;
     }
 
-    public void requestUndock(DockingPart local, DockingPart remote) {
-        pendingRequests.add(new DockRequest(local, remote, true));
+    /**
+     * Pede a quebra de um dock por outro sistema (dano, explosão etc.). Seguro de chamar
+     * de dentro do step: só enfileira. É um pipeline separado do undock: nenhum
+     * onUndocked é chamado, só onJointBreak.
+     */
+    public void requestJointBreak(DockingPart local, DockingPart remote, JointBreakData.Cause cause) {
+        queueBreak(new JointBreakData(local, remote, cause, 0f));
+    }
+
+    private void queueBreak(JointBreakData event) {
+        for (int i = 0; i < pendingBreaks.size(); i++) {
+            JointBreakData pending = pendingBreaks.get(i);
+
+            boolean samePairSameOrder = pending.local() == event.local() && pending.other() == event.other();
+            boolean samePairSwapped = pending.local() == event.other() && pending.other() == event.local();
+
+            if (samePairSameOrder || samePairSwapped) return;
+        }
+
+        pendingBreaks.add(event);
     }
 
     /// Precisa estar registrado no componentManager do node COM postUpdate ligado
@@ -95,6 +165,12 @@ public class DockManagerComponent implements Component {
     }
 
     private void executeDockUpdateLogic(){
+        // 1) separações forçadas viram pedidos de quebra
+        detectForcedSeparations();
+
+        // 2) quebras primeiro: um dock quebrado não pode ser desfeito/refeito pela fila abaixo
+        processPendingBreaks();
+
         if (pendingRequests.isEmpty()) return;
 
         for (int i = 0; i < pendingRequests.size(); i++) {
@@ -111,7 +187,135 @@ public class DockManagerComponent implements Component {
     }
 
     // ============================================================
-    // DOCK — três passos separados: validar / executar / registrar
+    // DETECÇÃO DE SEPARAÇÃO FORÇADA
+    // ============================================================
+
+    /**
+     * Mede, para cada dock ativo, a distância entre as âncoras das joints. Num dock
+     * saudável o weld mantém as âncoras coincidindo (distância ~0).
+     * <p>
+     * 1) Enquanto o dock não assentou (erro > settle), nada é feito.
+     * 2) Depois de assentado, erro > break = quebra: enfileira JointBreakEvent
+     * (e, se breakWholePair, de todos os docks ativos entre o mesmo par de nodes).
+     * <p>
+     * Só enfileira: quem destrói joints e desregistra é processPendingBreaks(), então
+     * activeDocks nunca é mutada durante esta iteração.
+     */
+    private void detectForcedSeparations() {
+        for (int i = 0; i < activeDocks.size(); i++) {
+            ActiveDock dock = activeDocks.get(i);
+
+            List<Joint> joints = dock.joints();
+            if (joints.isEmpty()) continue;
+
+            float errorSq = maxAnchorErrorSq(joints);
+            Joint key = joints.get(0);
+
+            if (!settledJoints.contains(key)) {
+                if (errorSq <= settleDistanceSq) settledJoints.add(key);
+                continue;
+            }
+
+            if (errorSq > breakDistanceSq) {
+                queueBreaksFor(dock, errorSq);
+            }
+        }
+    }
+
+    private void queueBreaksFor(ActiveDock trigger, float triggerErrorSq) {
+        queueBreak(new JointBreakData(
+            trigger.local(),
+            trigger.remote(),
+            JointBreakData.Cause.STRETCH,
+            (float) Math.sqrt(triggerErrorSq)
+        ));
+
+        if (!breakWholePair) return;
+
+        Dockable remoteOwner = trigger.remote().getOwner();
+        if (remoteOwner == null) return;
+
+        for (int i = 0; i < activeDocks.size(); i++) {
+            ActiveDock candidate = activeDocks.get(i);
+
+            if (candidate == trigger) continue;
+            if (candidate.remote().getOwner() != remoteOwner) continue;
+
+            List<Joint> joints = candidate.joints();
+            float errorSq = joints.isEmpty() ? 0f : maxAnchorErrorSq(joints);
+
+            JointBreakData.Cause cause = errorSq > breakDistanceSq
+                ? JointBreakData.Cause.STRETCH
+                : JointBreakData.Cause.PAIR_COLLAPSE;
+
+            queueBreak(new JointBreakData(
+                candidate.local(),
+                candidate.remote(),
+                cause,
+                (float) Math.sqrt(errorSq)
+            ));
+        }
+    }
+
+    /// Maior erro de âncora (ao quadrado, em metros) entre as joints de um dock
+    private static float maxAnchorErrorSq(List<Joint> joints) {
+        float max = 0f;
+
+        for (int i = 0; i < joints.size(); i++) {
+            Joint joint = joints.get(i);
+
+            // getAnchorA/getAnchorB devolvem o MESMO Vector2 interno: copiar os valores antes da segunda chamada
+            Vector2 a = joint.getAnchorA();
+            float ax = a.x;
+            float ay = a.y;
+
+            Vector2 b = joint.getAnchorB();
+            float dx = b.x - ax;
+            float dy = b.y - ay;
+
+            float distSq = dx * dx + dy * dy;
+            if (distSq > max) max = distSq;
+        }
+
+        return max;
+    }
+
+    private void processPendingBreaks() {
+        if (pendingBreaks.isEmpty()) return;
+
+        for (int i = 0; i < pendingBreaks.size(); i++) {
+            breakDock(pendingBreaks.get(i));
+        }
+
+        pendingBreaks.clear();
+    }
+
+    /**
+     * Pipeline de quebra: espelho do undock, mas SEM onUndocked. Destrói as joints,
+     * desregistra o dock dos dois lados e notifica onJointBreak nos dois pontos
+     * (cada um recebe o evento do seu ponto de vista). Somente fora do step.
+     */
+    private void breakDock(JointBreakData event) {
+        ActiveDock found = findActiveDock(event.local(), event.other());
+        if (found == null) return; // já foi desfeito (undock ou quebra processada pelo outro manager)
+
+        executeUndock(found);
+        removeDockRecords(found);
+
+        event.local().onJointBreak(event);
+        event.other().onJointBreak(event.mirrored());
+    }
+
+    private ActiveDock findActiveDock(DockingPart local, DockingPart remote) {
+        for (int i = 0; i < activeDocks.size(); i++) {
+            ActiveDock candidate = activeDocks.get(i);
+            if (candidate.local() == local && candidate.remote() == remote) return candidate;
+        }
+        return null;
+    }
+
+    // ============================================================
+    // DOCK: três passos separados: validar / executar / registrar
     // Somente fora do step.
     // ============================================================
 
@@ -160,7 +364,7 @@ public class DockManagerComponent implements Component {
     }
 
     /**
-     * Passo 2: parte física. Só cria as joints — não valida e não registra.
+     * Passo 2: parte física. Só cria as joints; não valida e não registra.
      * <p>
      * O referenceAngle NÃO é o ângulo relativo atual: é o ângulo em que as portas ficam
      * exatamente de frente. Assim o weld corrige o desvio residual (dentro da tolerância
@@ -181,7 +385,7 @@ public class DockManagerComponent implements Component {
         Vector2 rotA = local.getRotation();
         Vector2 rotB = remote.getRotation();
 
-        // ângulo que falta pra direção de B ficar exatamente oposta à de A
+        // Ângulo que falta pra direção de B ficar exatamente oposta à de A
         float facingError = wrapPi(
             (float) Math.atan2(rotB.y, rotB.x)
                 - (float) Math.atan2(rotA.y, rotA.x)
@@ -214,8 +418,8 @@ public class DockManagerComponent implements Component {
     }
 
     /**
-     * Passo 3: bookkeeping. Registra o dock neste manager E no do receptor —
-     * o receptor só é registrado pra permitir undock a partir dos dois lados;
+     * Passo 3: bookkeeping. Registra o dock neste manager E no do receptor.
+     * O receptor só é registrado pra permitir undock a partir dos dois lados;
      * as joints são as mesmas (compartilhadas pelas duas bodies).
      */
     protected void registerDock(DockingPart local, DockingPart remote, List<Joint> joints) {
@@ -236,20 +440,12 @@ public class DockManagerComponent implements Component {
     }
 
     // ============================================================
-    // UNDOCK — espelho do dock: executar / desregistrar
+    // UNDOCK: espelho do dock: executar / desregistrar
     // ============================================================
 
     public void unDock(DockingPart local, DockingPart remote) {
 
-        ActiveDock found = null;
-
-        for (int i = 0; i < activeDocks.size(); i++) {
-            ActiveDock candidate = activeDocks.get(i);
-            if (candidate.local() == local && candidate.remote() == remote) {
-                found = candidate;
-                break;
-            }
-        }
+        ActiveDock found = findActiveDock(local, remote);
 
         if (found == null) return;
 
@@ -257,10 +453,14 @@ public class DockManagerComponent implements Component {
         unregisterDock(found);
     }
 
-    /// Parte física: destrói as joints (compartilhadas — uma vez só)
+    /// Parte física: destrói as joints (compartilhadas, uma vez só) e esquece o estado de "assentado"
     protected void executeUndock(ActiveDock activeDock) {
 
         List<Joint> joints = activeDock.joints();
+
+        if (!joints.isEmpty()) {
+            settledJoints.remove(joints.get(0));
+        }
 
         for (int i = 0; i < joints.size(); i++) {
             Joint joint = joints.get(i);
@@ -268,8 +468,20 @@ public class DockManagerComponent implements Component {
         }
     }
 
-    /// Bookkeeping: remove o dock deste manager e do receptor
+    /// Bookkeeping do undock: remove o dock dos dois lados e notifica onUndocked
     protected void unregisterDock(ActiveDock activeDock) {
+
+        DockingPart local = activeDock.local();
+        DockingPart remote = activeDock.remote();
+
+        removeDockRecords(activeDock);
+
+        local.onUndocked(remote);
+        remote.onUndocked(local);
+    }
+
+    /// Remove o dock deste manager e do receptor, sem notificar ninguém (undock e quebra notificam por conta própria)
+    private void removeDockRecords(ActiveDock activeDock) {
 
         DockingPart local = activeDock.local();
         DockingPart remote = activeDock.remote();
@@ -280,9 +492,6 @@ public class DockManagerComponent implements Component {
         if (remoteOwner != null) { // null só em teardown: o outro lado já foi nullificado
             remoteOwner.getDockingManagerC().removeActiveDock(remote, local);
         }
-
-        local.onUndocked(remote);
-        remote.onUndocked(local);
     }
 
     void removeActiveDock(DockingPart local, DockingPart remote) {
@@ -338,11 +547,14 @@ public class DockManagerComponent implements Component {
         activeDocks.clear();
         reservedPoints.clear();
         pendingRequests.clear();
+        pendingBreaks.clear();
+        settledJoints.clear();
     }
 
     @Override
     public void executeDispose() {
         pendingRequests.clear();
+        pendingBreaks.clear();
 
         // desfaz TODOS os docks em que este manager participa, pra não deixar
         // Joint órfã no World. Precisa rodar ANTES de os bodies serem destruídos.
