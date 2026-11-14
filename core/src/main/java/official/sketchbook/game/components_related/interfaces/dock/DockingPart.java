@@ -30,6 +30,10 @@ public interface DockingPart {
     default void onUndocked(DockingPart other) {
     }
 
+    default void onJointBreak(JointBreakData event){
+
+    }
+
     default boolean isCompatibleWith(DockingPart other) {
         if (other == null || other == this)
             return false;

@@ -9,6 +9,7 @@ import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBluepr
 import official.sketchbook.game.components_related.interact.WiringTriggererManagementComponent;
 import official.sketchbook.game.components_related.interfaces.dock.Dockable;
 import official.sketchbook.game.components_related.interfaces.dock.DockingPart;
+import official.sketchbook.game.components_related.interfaces.dock.JointBreakData;
 import official.sketchbook.game.components_related.interfaces.interaction.*;
 import official.sketchbook.game.components_related.physics.RayCastDockDetectionComponent;
 import official.sketchbook.game.components_related.vehicle.base.VehicleInteractableComponent;
@@ -324,6 +325,11 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     @Override
     public void onUndocked(DockingPart other) {
         releasedPartner = other instanceof VehicleDockComponent otherDock ? otherDock : null;
+    }
+
+    @Override
+    public void onJointBreak(JointBreakData event) {
+        releasedPartner = event.other() instanceof VehicleDockComponent otherDock ? otherDock : null;
     }
 
     // ============================================================

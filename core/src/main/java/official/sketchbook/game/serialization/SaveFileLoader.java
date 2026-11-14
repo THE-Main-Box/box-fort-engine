@@ -2,6 +2,7 @@ package official.sketchbook.game.serialization;
 
 import official.sketchbook.engine.components.sys_utils.system_utilitary.ControllerGroup;
 import official.sketchbook.game.components_related.interfaces.dock.DockingPart;
+import official.sketchbook.game.components_related.vehicle.VehicleDockComponent;
 import official.sketchbook.game.components_related.vehicle.VehicleDockDoorComponent;
 import official.sketchbook.game.components_related.vehicle.propulsion.VehicleEngineConfig;
 import official.sketchbook.game.gameObject_related.liquid.model.LiquidData;
@@ -269,6 +270,10 @@ public class SaveFileLoader {
         return engine;
     }
 
+// Substitui apenas o método addTestDocks do SaveFileLoader.
+// Import novo necessário (se ainda não existir):
+// import official.sketchbook.game.components_related.vehicle.VehicleDockComponent;
+
     private void addTestDocks(
         SubmarineNode mainNode,
         SubmarineNode secondNode
@@ -279,24 +284,24 @@ public class SaveFileLoader {
         final float X_OFFSET = 64f;
         final float DOOR_CLOSE_TIME = 5f;
 
-        // CORRIDOR_HALF_GAP = metade do v?o livre interno do SubmarinePart.
+        // CORRIDOR_HALF_GAP = metade do vão livre interno do SubmarinePart.
         // Vem das fixtures internas de getBaseSubmarineParts()/getSecondSubmarineParts():
-        // offset Y = ?25, height = 10 -> borda de cada uma em Y = ?20 -> v?o
-        // livre vai de -20 a 20 -> metade do v?o = 20.
+        // offset Y = ±25, height = 10 -> borda de cada uma em Y = ±20 -> vão
+        // livre vai de -20 a 20 -> metade do vão = 20.
         // Se mudar as fixtures internas do SubmarinePart, este valor precisa
-        // mudar junto (por enquanto manual; no editor, ser? lido da geometria).
+        // mudar junto (por enquanto manual; no editor, será lido da geometria).
         final float
             CORRIDOR_HALF_GAP = 20,
             CORRIDOR_HEIGHT = 10;
 
-        // A porta (passenger) e a parte s?lida do dock cobrem exatamente o
-        // v?o que sobra entre as duas fixtures de corredor (que agora s?o
-        // sempre t?ngiveis) ? a altura inteira do v?o livre,
-        // 2*CORRIDOR_HALF_GAP, centrada em y=0. Isso fecha o espa?o sem
-        // buraco e sem sobreposi??o com o corredor: porta/dock e corredor
-        // fazem o mesmo tipo de trabalho geom?trico (ocupar uma faixa
-        // vertical do v?o), ent?o passam a compartilhar a mesma refer?ncia
-        // de tamanho em vez de dois n?meros soltos que podem dessincronizar.
+        // A porta (passenger) e a parte sólida do dock cobrem exatamente o
+        // vão que sobra entre as duas fixtures de corredor (que agora são
+        // sempre tangíveis): a altura inteira do vão livre,
+        // 2*CORRIDOR_HALF_GAP, centrada em y=0. Isso fecha o espaço sem
+        // buraco e sem sobreposição com o corredor: porta/dock e corredor
+        // fazem o mesmo tipo de trabalho geométrico (ocupar uma faixa
+        // vertical do vão), então passam a compartilhar a mesma referência
+        // de tamanho em vez de dois números soltos que podem dessincronizar.
         final float SOLID_HEIGHT = 2f * CORRIDOR_HALF_GAP;
 
         final float SENSOR_WIDTH =
@@ -419,6 +424,55 @@ public class SaveFileLoader {
         secondDock.attachToSection(secondNode);
         secondDock.initObject();
         secondNode.addVehicleComponent(secondDock);
+
+
+        // ---- Docks extras (sem porta), acima e abaixo do dock central, para testar a resistência ----
+        // Ficam na faixa das fixtures de corredor: y = ±(CORRIDOR_HALF_GAP + CORRIDOR_HEIGHT / 2)
+        final float EXTRA_DOCK_Y = CORRIDOR_HALF_GAP + CORRIDOR_HEIGHT / 2f;
+
+        final float[] extraYs = {EXTRA_DOCK_Y, -EXTRA_DOCK_Y};
+        final SubmarineNode[] extraNodes = {mainNode, secondNode};
+        final float[] extraXs = {X_OFFSET, -X_OFFSET};
+        final float[] extraDirs = {1f, -1f};
+
+        for (int n = 0; n < extraNodes.length; n++) {
+            for (int y = 0; y < extraYs.length; y++) {
+
+                DockPlacement.WithDoor extra =
+                    DockPlacement.withPassengerDoor(
+                        extraXs[n], extraYs[y],
+                        extraDirs[n], 0,
+                        SOLID_WIDTH,
+                        CORRIDOR_HEIGHT,
+                        VEHICLE.bit(),
+                        VEHICLE.bit(),
+                        SENSOR_WIDTH,
+                        CORRIDOR_HEIGHT,
+                        DOCK.bit(),
+                        DOCK.bit(),
+                        SOLID_WIDTH,
+                        CORRIDOR_HEIGHT,
+                        VEHICLE.bit(),
+                        VEHICLE_PASSENGER.bit(),
+                        DOCK_EDGE_MARGIN_PX
+                    );
+
+                VehicleDockComponent extraDock =
+                    new VehicleDockComponent(
+                        generateComponentId(DockingPart.TYPE_KEY),
+                        extra.placement.fixData,
+                        extra.placement.triggerFixData,
+                        extra.placement.orientation,
+                        new ArrayList<>(
+                            List.of(extra.placement.weldPoint)
+                        )
+                    );
+
+                extraDock.attachToSection(extraNodes[n]);
+                extraDock.initObject();
+                extraNodes[n].addVehicleComponent(extraDock);
+            }
+        }
     }
 
     private void addTestController(SubmarineNode mainNode, VehicleEngineComponent engine) {

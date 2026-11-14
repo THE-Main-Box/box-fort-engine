@@ -116,7 +116,7 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
             );
         }
 
-        System.out.println(player.getLiquidInteractionC().getMass());
+//        System.out.println(player.getLiquidInteractionC().getMass());
     }
 
     private void applyDirectionChange(Direction direction) {

@@ -24,7 +24,7 @@ public abstract class BaseGameObjectDataManager {
 
     /// Lista de objetos que podem ser iterados
     protected final List<ManagedUpdatableObject>
-        gameObjectToAddList = new ArrayList<>(),        //Lista dos que serão adicionados ainda
+        updatableObjectToAddList = new ArrayList<>(),        //Lista dos que serão adicionados ainda
         updatableObjectList = new ArrayList<>();             //Lista dos que estão ativos
 
     /// Rastreamento de todas as classes que passaram pelo manager
@@ -99,11 +99,11 @@ public abstract class BaseGameObjectDataManager {
 
     /// Tenta inserir os objetos pendentes na lista para atualização antes de começar a atualização geral
     protected void insertGameObjectsInSys() {
-        if (gameObjectToAddList.isEmpty()) return;
+        if (updatableObjectToAddList.isEmpty()) return;
 
         ManagedUpdatableObject currentObject;
-        for (int i = 0; i < gameObjectToAddList.size(); i++) {
-            currentObject = gameObjectToAddList.get(i);
+        for (int i = 0; i < updatableObjectToAddList.size(); i++) {
+            currentObject = updatableObjectToAddList.get(i);
 
             updatableObjectList.add(currentObject);
 
@@ -113,7 +113,7 @@ public abstract class BaseGameObjectDataManager {
             );
         }
 
-        gameObjectToAddList.clear();
+        updatableObjectToAddList.clear();
 
     }
 
@@ -218,7 +218,7 @@ public abstract class BaseGameObjectDataManager {
     /// Limpa as listas existentes
     protected void disposeLists() {
         updatableObjectList.clear();
-        gameObjectToAddList.clear();
+        updatableObjectToAddList.clear();
         registeredClasses.clear();
     }
 
@@ -284,7 +284,7 @@ public abstract class BaseGameObjectDataManager {
     /// Adiciona um gameObject para ser gerenciado
     public void addObject(ManagedUpdatableObject go) {
         //Prepara para inserir na pipeline
-        gameObjectToAddList.add(go);
+        updatableObjectToAddList.add(go);
         //Registra a classe para permitir a limpeza de dados estaticos futuramente
         registeredClasses.add(go.getClass());
     }

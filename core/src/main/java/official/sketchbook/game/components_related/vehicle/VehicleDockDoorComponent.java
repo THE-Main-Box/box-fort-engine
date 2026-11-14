@@ -10,6 +10,7 @@ import official.sketchbook.engine.util.helper.object.GameObjectTag;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBlueprint;
 import official.sketchbook.game.components_related.interfaces.dock.DockingPart;
+import official.sketchbook.game.components_related.interfaces.dock.JointBreakData;
 import official.sketchbook.game.gameObject_related.vehicle.VehicleSection;
 import official.sketchbook.game.util.enumerators.ObjectType;
 
@@ -228,9 +229,6 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
 
         super.executeUpdate(delta);
 
-        if (door.open != isDocked())
-            door.updateDoorOpenState(isDocked());
-
         door.update(delta);
 
     }
@@ -245,23 +243,25 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
 
     @Override
     public void onDocked(DockingPart other) {
-
         super.onDocked(other);
-
-        door.executeWiringInteraction();
+        door.updateDoorOpenState(true);
 
     }
 
 
     @Override
     public void onUndocked(DockingPart other) {
-
         super.onUndocked(other);
 
-        if (door.open) {
-            door.executeWiringInteraction();
-        }
+        door.updateDoorOpenState(false);
 
+    }
+
+    @Override
+    public void onJointBreak(JointBreakData event) {
+        super.onJointBreak(event);
+
+        //mantemos a porta do jeito que estava antes, pois não sabemos se esta estava aberta ou fechada antes
     }
 
     @Override
