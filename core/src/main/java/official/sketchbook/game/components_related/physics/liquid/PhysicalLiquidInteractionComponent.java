@@ -34,7 +34,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
      * Densidade uniforme temporária usada apenas para extrair, via
      * body.resetMassData(), a distribuição geométrica relativa (o "shape"
      * da inércia) a partir das fixtures reais. As fixtures de produção
-     * mantêm density = 0 sempre — massa é controlada manualmente.
+     * mantêm density = 0 sempre: massa é controlada manualmente.
      */
     private static final float MASS_PROBE_DENSITY = 1f;
 
@@ -63,15 +63,15 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     /**
      * Único gatilho para reaplicar massa/inércia/centro no Box2D.
      * Ativado apenas por mudanças que de fato alteram o comportamento
-     * físico do corpo: massa e centro de massa. Volume NÃO ativa isso —
-     * volume só alimenta objectDensity e a força de flutuabilidade, que já
-     * lê o campo `volume` diretamente sem precisar tocar o body.
+     * físico do corpo: massa e centro de massa. Volume NÃO ativa isso:
+     * volume só alimenta objectDensity, a escala do empuxo (volumeScale)
+     * e a massa de equilíbrio, sem precisar tocar o body.
      */
     private boolean physicsMassDataDirty = false;
 
     /**
      * Gatilho separado, mais barato: só recalcula objectDensity
-     * (mass / volume). Nunca chama resetMassData/setMassData.
+     * (mass / volume efetivo). Nunca chama resetMassData/setMassData.
      */
     private boolean densityDirty = false;
 
@@ -79,6 +79,42 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     private float cachedProbedMass;
     private float cachedProbedI;
     private final Vector2 cachedProbedCenter = new Vector2();
+
+    // ============================================================
+    // VOLUME (manual x automático) E FLUTUABILIDADE NEUTRA
+    // ============================================================
+
+    /**
+     * Fonte do volume que o objeto desloca:
+     * false (padrão) = vem da geometria do body (área das fixtures não-sensor);
+     * true = vem de setVolume(), na mão (m², a mesma unidade da área das fixtures).
+     * Com true, o empuxo é escalado por volume / áreaDaGeometria: um volume menor
+     * que a geometria desloca menos água.
+     */
+    private boolean manualVolume = false;
+
+    /// Se setVolume() já foi chamado. Com manualVolume ligado e nenhum volume definido, usa a geometria (em vez de zerar o empuxo)
+    private boolean volumeAssigned = false;
+
+    /**
+     * Se true, em vez do empuxo por fixture, aplica só a força de flutuação neutra do
+     * líquido atual (massa de equilíbrio * gravidade) e leva a massa do objeto à massa
+     * de equilíbrio. Ignora submersão e geometria.
+     */
+    private boolean forceNeutralFloatEffect = false;
+
+    /// Soma das áreas das fixtures não-sensor (m²), calculada sob demanda
+    private float geometryArea = 0f;
+    private boolean geometryAreaValid = false;
+
+    /// Fator aplicado ao empuxo total: 1 no modo automático; volume / geometryArea no manual
+    private float volumeScale = 1f;
+    private boolean volumeScaleDirty = true;
+
+    /// Cache da massa de equilíbrio: só recalcula se o líquido atual, o volume efetivo ou o modo mudaram
+    private LiquidData neutralLiquidCache;
+    private float neutralEquilibriumMass = 0f;
+    private boolean neutralDirty = true;
 
 
     public PhysicalLiquidInteractionComponent(PhysicalLiquidInteractableObjectII owner) {
@@ -101,6 +137,13 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         boolean shouldSimulate = canInteract && !liquidAndRegionMap.isEmpty();
 
         applyChange(shouldSimulate);
+
+        // Neutro: a massa é levada à massa de equilíbrio do líquido atual ANTES de resolver os dados sujos,
+        // para o MassData novo entrar no body neste mesmo frame, antes da força.
+        if (forceNeutralFloatEffect && shouldSimulate && highestDensityLiquidBuffer != null) {
+            syncNeutralMass();
+        }
+
         resolveDirtyPhysicsData();
 
         if (!shouldSimulate
@@ -109,8 +152,13 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
             return;
         }
 
-        applyBuoyancyForEachFixture();
-        applyLinearDrag();
+        if (forceNeutralFloatEffect) {
+            applyNeutralFloatEffect();
+            applyLinearDrag(true);
+        } else {
+            applyBuoyancyForEachFixture();
+            applyLinearDrag(false);
+        }
 
         owner.inLiquidUpdate();
     }
@@ -134,11 +182,81 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     }
 
     // ============================================================
+    // FLUTUABILIDADE NEUTRA
+    // ============================================================
+
+    /**
+     * Massa de equilíbrio do líquido atual: densidade do líquido * volume efetivo
+     * (manual ou da geometria, conforme manualVolume). É a massa em que o objeto,
+     * totalmente submerso, tem peso igual ao empuxo. Recalculada só quando algo mudou.
+     * Só chamar com highestDensityLiquidBuffer != null.
+     */
+    private float resolveNeutralMass() {
+        if (neutralDirty || neutralLiquidCache != highestDensityLiquidBuffer) {
+            neutralLiquidCache = highestDensityLiquidBuffer;
+            neutralEquilibriumMass = highestDensityLiquidBuffer.density * getEffectiveVolume();
+            neutralDirty = false;
+        }
+
+        return neutralEquilibriumMass;
+    }
+
+    /// No modo neutro a massa do objeto é a massa de equilíbrio: peso e empuxo ficam iguais por construção
+    private void syncNeutralMass() {
+        float equilibriumMass = resolveNeutralMass();
+
+        if (equilibriumMass > 0f && equilibriumMass != mass) {
+            setMass(equilibriumMass);
+        }
+    }
+
+    /**
+     * Força de flutuação equivalente ao líquido atual: massaDeEquilíbrio * |g| * gravityScale,
+     * aplicada no centro de massa (sem torque), com submersão total (ignora fração e geometria).
+     * Como syncNeutralMass iguala a massa do body à massa de equilíbrio, a força anula o peso.
+     */
+    private void applyNeutralFloatEffect() {
+        float equilibriumMass = resolveNeutralMass();
+
+        if (equilibriumMass <= 0f) {
+            floatEffectValue = 0f;
+            return;
+        }
+
+        Body body = physicsC.getObject().getBody();
+
+        float gravity = Math.abs(body.getWorld().getGravity().y);
+
+        floatEffectValue = equilibriumMass * gravity * body.getGravityScale();
+
+        body.applyForceToCenter(
+            0f,
+            floatEffectValue,
+            true
+        );
+    }
+
+    /// Massa na qual o objeto, totalmente submerso no líquido atual, fica em equilíbrio (0 se fora de líquido)
+    public float getEquilibriumMass() {
+        if (highestDensityLiquidBuffer == null) return 0f;
+
+        return highestDensityLiquidBuffer.density * getEffectiveVolume();
+    }
+
+    // ============================================================
     // EMPUXO POR FIXTURE
     // ============================================================
 
     private void applyBuoyancyForEachFixture() {
         Body body = physicsC.getObject().getBody();
+
+        resolveVolumeScale(body);
+
+        // Volume manual zero: não desloca água, não há o que calcular
+        if (volumeScale <= 0f) {
+            floatEffectValue = 0f;
+            return;
+        }
 
         float surfaceY = toMeters(
             currentLiquidRegionBuffer.getY() + currentLiquidRegionBuffer.getHeight()
@@ -269,7 +387,8 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         float fraction = calculateSubmersionFraction(minY, maxY, surfaceY);
         if (fraction < MIN_FRACTION_TO_APPLY_FORCE) return 0f;
 
-        float area = (float) Math.PI * r * r;
+        // Cálculo normal; volumeScale é 1 no modo automático e (volume manual / geometria) no manual
+        float area = (float) Math.PI * r * r * volumeScale;
         float magnitude = liquidDensity * area * fraction * gravity;
 
         if (canRotate) {
@@ -319,7 +438,8 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         float fraction = calculateSubmersionFraction(minY, maxY, surfaceY);
         if (fraction < MIN_FRACTION_TO_APPLY_FORCE) return 0f;
 
-        float area = cache.area;
+        // Cálculo normal; volumeScale é 1 no modo automático e (volume manual / geometria) no manual
+        float area = cache.area * volumeScale;
         if (area <= 0f) return 0f;
 
         float magnitude = liquidDensity * area * fraction * gravity;
@@ -448,7 +568,13 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     // DRAG LINEAR
     // ============================================================
 
-    private void applyLinearDrag() {
+    /**
+     * Modo normal: idêntico ao original (inclui o "+1" e sobrescreve floatEffectValue).
+     * Modo neutro: só o amortecimento, sem o "+1" (que é uma força constante para cima de valor
+     * igual ao drag e tiraria o objeto do equilíbrio), e sem sobrescrever floatEffectValue,
+     * que fica com a força neutra.
+     */
+    private void applyLinearDrag(boolean neutral) {
         if (highestDragLiquidBuffer == null) return;
 
         Body body = physicsC.getObject().getBody();
@@ -456,6 +582,17 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
 
         float dragStrength = highestDragLiquidBuffer.drag;
         if (dragStrength <= 0f) return;
+
+        if (neutral) {
+            float neutralDrag = verticalVelocity * -dragStrength * body.getMass() * dragStrength;
+
+            body.applyForceToCenter(
+                0f,
+                neutralDrag,
+                true
+            );
+            return;
+        }
 
         //Adicionamos um calculo pra determinar o drag de flutuabilidade, sendo este um calculo bem específico,
         // porém usamos +1 na massa pra tentar amenizar o efeito chato de quando chega a 0
@@ -470,6 +607,68 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     }
 
     // ============================================================
+    // VOLUME EFETIVO / ESCALA DO EMPUXO
+    // ============================================================
+
+    /// Soma das áreas das fixtures não-sensor (m²), calculada uma vez e invalidada junto com a sonda de geometria
+    private void ensureGeometryArea() {
+        if (geometryAreaValid) return;
+
+        Body body = physicsC.getObject().getBody();
+        if (body == null) return;
+
+        float total = 0f;
+        Array<Fixture> fixtures = body.getFixtureList();
+
+        for (int i = 0; i < fixtures.size; i++) {
+            Fixture fixture = fixtures.get(i);
+            if (!isSubmersibleFixture(fixture)) continue;
+
+            Shape shape = fixture.getShape();
+
+            if (shape instanceof CircleShape) {
+                float r = ((CircleShape) shape).getRadius();
+                total += (float) Math.PI * r * r;
+            } else if (shape instanceof PolygonShape) {
+                total += getOrBuildFixtureCache(fixture, (PolygonShape) shape).area;
+            }
+        }
+
+        geometryArea = total;
+        geometryAreaValid = true;
+    }
+
+    /// Só recalcula quando volume, modo ou geometria mudaram; no caminho normal é um boolean
+    private void resolveVolumeScale(Body body) {
+        if (!volumeScaleDirty) return;
+
+        if (manualVolume && volumeAssigned) {
+            ensureGeometryArea();
+            volumeScale = (geometryArea > 0f)
+                ? Math.max(volume, 0f) / geometryArea
+                : 1f;
+        } else {
+            volumeScale = 1f;
+        }
+
+        volumeScaleDirty = false;
+    }
+
+    /// Volume que o objeto realmente desloca: o manual (setVolume) ou a área da geometria do body, conforme a flag
+    public float getEffectiveVolume() {
+        if (manualVolume && volumeAssigned) return volume;
+
+        ensureGeometryArea();
+        return geometryArea;
+    }
+
+    /// Área das fixtures não-sensor do body (m²). Útil para definir um volume manual como fração da geometria
+    public float getGeometryArea() {
+        ensureGeometryArea();
+        return geometryArea;
+    }
+
+    // ============================================================
     // MASSA / DENSIDADE / INÉRCIA
     // ============================================================
 
@@ -479,8 +678,10 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         ) return;
 
         if (densityDirty) {
-            objectDensity = (volume > 0f)
-                ? (mass / volume)
+            float effectiveVolume = getEffectiveVolume();
+
+            objectDensity = (effectiveVolume > 0f)
+                ? (mass / effectiveVolume)
                 : Float.MAX_VALUE
             ;
 
@@ -564,12 +765,58 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
 
     @Override
     public void setVolume(float volume) {
-        this.volume = volume;
+        //Aplicamos o volume passado considerando a questão física
+        this.volume = toMeters(     //Consideramos o cálculo de estabilização para metros padrão
+            toMeters(volume)        //Compensamos pelo calculo de volume comum no setManual
+        );
+        System.out.println(this.volume);
+        this.volumeAssigned = true;
 
-        // volume NÃO afeta I nem center — só densidade
+        // volume NÃO afeta I nem center: só densidade, escala do empuxo e massa de equilíbrio
         densityDirty = true;
+        volumeScaleDirty = true;
+        neutralDirty = true;
 
         markUpdateSimulationData();
+    }
+
+    /**
+     * Define se o volume vem de setVolume() (true) ou da geometria do body (false, padrão).
+     * Com true, o empuxo é escalado por volume / áreaDaGeometria; volume 0 = não desloca água.
+     * Defina o volume (setVolume) junto, na mesma unidade da área das fixtures (m²).
+     */
+    public void setManualVolume(boolean manualVolume) {
+        if (this.manualVolume == manualVolume) return;
+
+        this.manualVolume = manualVolume;
+
+        densityDirty = true;
+        volumeScaleDirty = true;
+        neutralDirty = true;
+
+        markUpdateSimulationData();
+    }
+
+    public boolean isManualVolume() {
+        return manualVolume;
+    }
+
+    /**
+     * Liga/desliga a flutuabilidade neutra: em líquido, a massa vai para a massa de equilíbrio do
+     * líquido atual e só a força neutra é aplicada, ignorando submersão e geometria.
+     */
+    public void setForceNeutralFloatEffect(boolean forceNeutralFloatEffect) {
+        if (this.forceNeutralFloatEffect == forceNeutralFloatEffect) return;
+
+        this.forceNeutralFloatEffect = forceNeutralFloatEffect;
+
+        neutralDirty = true;
+
+        resetSimulatedFloatation();
+    }
+
+    public boolean isForceNeutralFloatEffect() {
+        return forceNeutralFloatEffect;
     }
 
     @Override
@@ -591,6 +838,11 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     /// Deve ser chamado ao alterar a geometria real do corpo
     public void invalidateGeometryProbe() {
         geometryProbeCached = false;
+
+        geometryAreaValid = false;
+        volumeScaleDirty = true;
+        densityDirty = true;
+        neutralDirty = true;
     }
 
     // ============================================================

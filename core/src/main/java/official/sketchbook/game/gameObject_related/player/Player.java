@@ -217,6 +217,8 @@ public class Player extends AnimatedRenderableRoomGameObject
         // indo direto para aplicar uma flutuabilidade neutra de acordo com o liquido presente
         this.liquidInteractionC = new PhysicalLiquidInteractionComponent(this);
 
+        this.liquidInteractionC.setForceNeutralFloatEffect(true);
+
         this.componentManager.add(liquidInteractionC, true, true);
         this.componentManager.add(physicsC, true, true);
     }
