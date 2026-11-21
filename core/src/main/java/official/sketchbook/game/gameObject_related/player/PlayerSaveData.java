@@ -40,7 +40,7 @@ public class PlayerSaveData extends SaveDataInstance<Player> {
         rotation = data.getFloatRequired("rotation");
 
         mass = data.getFloatRequired("mass");
-        volume = data.getFloatRequired("volume");
+        volume = data.getFloat("volume", WIDTH * HEIGHT);
 
         canInteract = data.getBoolean("can_interact", true);
     }

@@ -16,10 +16,12 @@ public class PhysicsConfiguration {
 
     }
 
+    ///Divide pela escala de píxels
     public static float toMeters(float pixels) {
         return pixels / PPM;
     }
 
+    ///Multiplica pela escala de pixels
     public static float toPixels(float meters) {
         return meters * PPM;
     }
