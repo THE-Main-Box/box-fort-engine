@@ -3,6 +3,7 @@ package official.sketchbook.game.components_related.vehicle.base;
 import official.sketchbook.engine.dataSavingSys.SaveMapper;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import official.sketchbook.game.components_related.vehicle.VehicleControllerComponent;
+import official.sketchbook.game.components_related.vehicle.VehicleBallastTankComponent;
 import official.sketchbook.game.components_related.vehicle.VehicleDockComponent;
 import official.sketchbook.game.components_related.vehicle.VehicleDockDoorComponent;
 import official.sketchbook.game.components_related.vehicle.VehicleDoor;
@@ -20,7 +21,7 @@ public final class VehicleComponentTypeRegistry {
     private static final Map<String, Class<? extends VehicleBaseComponent>> TYPES =
         List.<Class<? extends VehicleBaseComponent>>of(
             VehicleDoor.class, VehicleDockComponent.class, VehicleDockDoorComponent.class,
-            VehicleEngineComponent.class, VehicleControllerComponent.class
+            VehicleEngineComponent.class, VehicleControllerComponent.class, VehicleBallastTankComponent.class
         ).stream().collect(Collectors.toUnmodifiableMap(SaveMapper::key, Function.identity()));
 
     public static VehicleBaseComponent load(SaveData data) {

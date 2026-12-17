@@ -34,6 +34,12 @@ public class PlayerAnimationControllerComponent implements Component {
 
         if (currentAniPlayer == null) return;
 
+        currentAniPlayer.setAnimationSpeed(
+            player.getLiquidInteractionC().isInLiquid()
+                ? .5
+                : 1
+        );
+
         // Ordem de prioridade: Pulo > Queda > Corrida > Idle
         if (handleJumpAnimation(currentAniPlayer)) return;
         if (handleAirborneAnimation(currentAniPlayer)) return;
@@ -44,6 +50,10 @@ public class PlayerAnimationControllerComponent implements Component {
 
     private boolean handleJumpAnimation(TwoDObjectAnimationPlayer ani) {
         float vy = player.getBody().getLinearVelocity().y;
+        float stallStateValue =
+            player.getLiquidInteractionC().isInLiquid()
+                ? player.getJumpC().fallSpeedAfterJCancel / 5
+                : player.getJumpC().fallSpeedAfterJCancel;
 
         // Só entramos aqui enquanto estivermos no ar
         if (!player.isOnGround()) {
@@ -55,7 +65,7 @@ public class PlayerAnimationControllerComponent implements Component {
                 ani.setAniTick(0);
 
                 // 2) Stall (pico do salto): vy próximo de zero, dentro do intervalo [-t, +t]
-            } else if (Math.abs(vy) <= player.getJumpC().fallSpeedAfterJCancel) {
+            } else if (Math.abs(vy) <= stallStateValue) {
                 ani.playAnimation(jump);
                 ani.setAnimationLooping(false);
                 ani.setAutoUpdateAni(false);

@@ -95,6 +95,8 @@ public class SubmarineNodeBlueprint implements EmbeddedSaveData {
             byId.put(component.getId(), component);
         }
 
+        node.resolveComponentMass();
+
         // A fiação local depende de todos os componentes deste node.
         if (wiringData != null) {
             node.getWiringTriggerManagerC().load(wiringData);
