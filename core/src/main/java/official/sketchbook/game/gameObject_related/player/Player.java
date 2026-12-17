@@ -209,12 +209,6 @@ public class Player extends AnimatedRenderableRoomGameObject
 
         this.createBody();
 
-        //TO-DO: Adicionar sistema de massa e de volume para que alterem os dados de flutuação,
-        // e uma flag para escolher se devemos ou não permitir detectar esses dados automaticamente da body física
-
-        //TO-DO: Adicionar uma flag e um sistema para lidar com flutuabilidade neutra,
-        // ignorando totalmente o sistema de massa e flutuabildiade,
-        // indo direto para aplicar uma flutuabilidade neutra de acordo com o liquido presente
         this.liquidInteractionC = new PhysicalLiquidInteractionComponent(this);
 
         this.liquidInteractionC.setForceNeutralFloatEffect(true);
