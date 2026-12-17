@@ -66,9 +66,6 @@ public class SubmarinePersistence {
         return convertToSubmarine(state.submarine, room, state.spawnX, state.spawnY);
     }
 
-
-
-
     public Submarine convertToSubmarine(SubmarineBlueprint bp, PlayableRoom room, float spawnX, float spawnY) {
         List<SubmarineNode> nodes = bp.toSubmarineNodes(objectManager.getPhysicsWorld(), spawnX, spawnY);
 
