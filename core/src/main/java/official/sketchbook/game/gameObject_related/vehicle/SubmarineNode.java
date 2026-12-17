@@ -565,6 +565,14 @@ public class SubmarineNode
         applyPendingUnordered(pendingAdd, pendingRemove, passengerList);
     }
 
+    /** Aplica o lastro inicial após a criação de todas as fixtures do node. */
+    public void resolveComponentMass() {
+        if (contributorPendingAdd.isEmpty()) return;
+        applyPendingContributorChanges();
+        recalculateMass();
+        physicsC.resolveMassData();
+    }
+
     private void applyPendingContributorChanges() {
         applyPendingUnordered(contributorPendingAdd, contributorPendingRemove, contributorList);
     }
@@ -645,6 +653,9 @@ public class SubmarineNode
         VehicleBaseComponent component
     ) {
         this.vehicleComponentList.add(component);
+        if (component instanceof ObjectMassContributor contributor) {
+            addMassContributor(contributor);
+        }
 
         if (component.toRender() && component instanceof RenderableObjectII)
             this.componentManager.addToRender(component);
