@@ -1,11 +1,14 @@
 package official.sketchbook.game.components_related.vehicle;
 
+import official.sketchbook.game.util.constants.WorldConstants.Docking;
+import official.sketchbook.engine.util.exceptions.LocalToPersistenceDataCoherenceException;
+import official.sketchbook.engine.dataSavingSys.SaveField;
+import official.sketchbook.engine.dataSavingSys.SaveType;
 import com.badlogic.gdx.math.Vector2;
 import official.sketchbook.engine.util.exceptions.IncorrectIntegrationInterfaceImplementation;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.util.pools.RayCastPool;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
-import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBlueprint;
 import official.sketchbook.game.components_related.interact.WiringTriggererManagementComponent;
 import official.sketchbook.game.components_related.interfaces.dock.Dockable;
 import official.sketchbook.game.components_related.interfaces.dock.DockingPart;
@@ -32,6 +35,7 @@ import static official.sketchbook.PhysicsConfiguration.toMeters;
  * As três só ENFILEIRAM pedido no DockManagerComponent — quem cria/destrói
  * joints é o manager, no postUpdate, fora do step.
  */
+@SaveType(VehicleDockComponent.TYPE_KEY)
 public class VehicleDockComponent extends VehicleInteractableComponent
     implements
     DockingPart,
@@ -44,7 +48,8 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     public static final String TYPE_KEY = "base_vehicle_docking_part";
 
     /// Pontos de solda — locais ao body do node, em metros
-    protected final List<Vector2> weldPoints = new ArrayList<>();
+    @SaveField(value = "weld_points", required = false)
+    protected List<Vector2> weldPoints = new ArrayList<>();
 
     /// Interagentes (player etc.) perto da porta — usado pelo ProximityInteractableObjectII
     protected final List<InteractionTriggerer> nearList = new ArrayList<>();
@@ -53,7 +58,8 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     protected final Vector2 dimensions = new Vector2();
 
     /// Direção "de fora" da porta no espaço do body (unitário). Ex: (1, 0) = porta virada pra +x
-    protected final Vector2 localOrientation = new Vector2();
+    @SaveField("local_orientation")
+    protected Vector2 localOrientation = new Vector2();
 
     /// Direção da porta no mundo (unitário) — buffer, atualizado a cada getRotation()
     protected final Vector2 rotation = new Vector2();
@@ -65,10 +71,39 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     protected RayCastDockDetectionComponent dockDetectionC;
 
     /// Alcance do raio de detecção, em PIXELS — repassado ao dockDetectionC em initObject()
+    @SaveField(value = "dock_radius", required = false)
     protected float dockRadius = 20f;
 
     /// Se true, detectar um dock compatível e livre no raio faz o dock sozinho
+    @SaveField(value = "dock_on_contact", required = false)
     protected boolean dockOnContact = true;
+
+    // Newtons e newton-metros por solda. Zero desativa o limite correspondente.
+    @SaveField(value = "max_force", required = false)
+    private float maxForce;
+    @SaveField(value = "max_torque", required = false)
+    private float maxTorque;
+    @SaveField(value = "break_distance", required = false)
+    private float breakDistancePx = Docking.DEFAULT_BREAK_DISTANCE_PX;
+
+    @Override
+    public float getMaxForce() { return maxForce == 0 ? Float.POSITIVE_INFINITY : maxForce; }
+
+    @Override
+    public float getMaxTorque() { return maxTorque == 0 ? Float.POSITIVE_INFINITY : maxTorque; }
+
+    @Override
+    public float getBreakDistancePx() { return breakDistancePx; }
+
+    public void setBreakLimits(float force, float torque, float distancePx) {
+        if (!Float.isFinite(force) || force < 0 || !Float.isFinite(torque) || torque < 0
+            || !Float.isFinite(distancePx) || distancePx <= Docking.SETTLE_DISTANCE_PX) {
+            throw new LocalToPersistenceDataCoherenceException("Limites de ruptura inválidos no dock " + id);
+        }
+        maxForce = force;
+        maxTorque = torque;
+        breakDistancePx = distancePx;
+    }
 
     /// Parceiro recém-liberado: sem isso o dockOnContact re-dockaria no frame seguinte
     /// ao undock, enquanto o raio ainda alcançar o mesmo parceiro. Some quando o raio
@@ -355,43 +390,13 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     // ============================================================
 
     @Override
-    public SaveData toSaveData() {
-        return new SaveData()
-            .put("id", id)
-            .putTypeKey(TYPE_KEY)
-            .put("dock_on_contact", dockOnContact)
-            .put("dock_radius", dockRadius)
-            .putEmbedded("trigger_fix_data", FixtureDataBlueprint.toBlueprint(triggerFixData))
-            .putEmbedded("fix_data", FixtureDataBlueprint.toBlueprint(fixData))
-            .put("local_orientation", localOrientation)
-            .putVector2List("weld_points", weldPoints);
-    }
-
-    @Override
     public void load(SaveData data) {
-        this.id = data.getStringRequired("id");
-
-        this.dockOnContact = data.getBoolean("dock_on_contact", true);
-        this.dockRadius = data.getFloat("dock_radius", 20f);
-
-        this.localOrientation.set(
-            data.getVector2Required("local_orientation")
-        );
-
-        this.weldPoints.clear();
-        this.weldPoints.addAll(
-            data.getVector2List("weld_points")
-        );
-
-        this.fixData = data.getEmbedded(
-            "fix_data", FixtureDataBlueprint.class
-        ).toFixtureData(0, 0);
-
-        this.triggerFixData = data.getEmbedded(
-            "trigger_fix_data", FixtureDataBlueprint.class
-        ).toFixtureData(0, 0);
-
-        this.type = VehicleComponentType.PHYSICAL_EXTERNAL;
+        super.load(data);
+        setBreakLimits(maxForce, maxTorque, breakDistancePx);
+        if (fixData == null || triggerFixData == null) {
+            throw new IllegalArgumentException("Dock sem fixtures: " + id);
+        }
+        type = VehicleComponentType.PHYSICAL_EXTERNAL;
     }
 
     // ============================================================

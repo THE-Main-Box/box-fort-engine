@@ -1,5 +1,7 @@
 package official.sketchbook.game.components_related.vehicle;
 
+import official.sketchbook.engine.dataSavingSys.SaveField;
+import official.sketchbook.engine.dataSavingSys.SaveType;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.physics.box2d.Fixture;
 import official.sketchbook.engine.components.objects.TangibleSwitchComponent;
@@ -7,8 +9,6 @@ import official.sketchbook.engine.util.helper.body.BodyCreatorHelper;
 import official.sketchbook.engine.util.helper.body.BodyTagHelper;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.util.helper.object.GameObjectTag;
-import official.sketchbook.engine.util.serialization.instantiation.SaveData;
-import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBlueprint;
 import official.sketchbook.game.components_related.interfaces.dock.DockingPart;
 import official.sketchbook.game.components_related.interfaces.dock.JointBreakData;
 import official.sketchbook.game.gameObject_related.vehicle.VehicleSection;
@@ -18,18 +18,24 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+@SaveType(VehicleDockDoorComponent.TYPE_KEY)
 public class VehicleDockDoorComponent extends VehicleDockComponent {
 
     public static final String TYPE_KEY = "vehicle_dock_door";
 
     private VehicleDoor door;
 
+    @SaveField("door_fix_data")
     private FixtureData doorFixData;
+    @SaveField(value = "door_trigger_fix_data", required = false)
     private FixtureData doorTriggerFixData;
+    @SaveField(value = "door_close_time", required = false)
     private float doorCloseTime;
 
     // Fixtures do corredor: superior e inferior.
+    @SaveField(value = "corridor_top_fix_data", required = false)
     private FixtureData corridorTopFixData;
+    @SaveField(value = "corridor_bottom_fix_data", required = false)
     private FixtureData corridorBottomFixData;
 
     // Fixtures f�sicas geradas para o corredor.
@@ -263,104 +269,6 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
 
         //mantemos a porta do jeito que estava antes, pois não sabemos se esta estava aberta ou fechada antes
     }
-
-    @Override
-    public SaveData toSaveData() {
-
-        SaveData data = super.toSaveData();
-
-        data.putTypeKey(TYPE_KEY);
-
-        data.putEmbedded(
-            "door_fix_data",
-            FixtureDataBlueprint.toBlueprint(doorFixData)
-        );
-
-        if (doorTriggerFixData != null) {
-            data.putEmbedded(
-                "door_trigger_fix_data",
-                FixtureDataBlueprint.toBlueprint(doorTriggerFixData)
-            );
-        }
-
-        if (corridorTopFixData != null) {
-            data.putEmbedded(
-                "corridor_top_fix_data",
-                FixtureDataBlueprint.toBlueprint(corridorTopFixData)
-            );
-        }
-
-        if (corridorBottomFixData != null) {
-            data.putEmbedded(
-                "corridor_bottom_fix_data",
-                FixtureDataBlueprint.toBlueprint(corridorBottomFixData)
-            );
-        }
-
-        data.put(
-            "door_close_time",
-            doorCloseTime
-        );
-
-        return data;
-    }
-
-
-    @Override
-    public void load(SaveData data) {
-
-        super.load(data);
-
-        this.doorFixData =
-            data.getEmbedded(
-                "door_fix_data",
-                FixtureDataBlueprint.class
-            ).toFixtureData(0, 0);
-
-
-        FixtureDataBlueprint doorTriggerBp =
-            data.getEmbedded(
-                "door_trigger_fix_data",
-                FixtureDataBlueprint.class
-            );
-
-        this.doorTriggerFixData =
-            doorTriggerBp != null
-                ? doorTriggerBp.toFixtureData(0, 0)
-                : null;
-
-
-        FixtureDataBlueprint corridorTopBp =
-            data.getEmbedded(
-                "corridor_top_fix_data",
-                FixtureDataBlueprint.class
-            );
-
-        this.corridorTopFixData =
-            corridorTopBp != null
-                ? corridorTopBp.toFixtureData(0, 0)
-                : null;
-
-
-        FixtureDataBlueprint corridorBottomBp =
-            data.getEmbedded(
-                "corridor_bottom_fix_data",
-                FixtureDataBlueprint.class
-            );
-
-        this.corridorBottomFixData =
-            corridorBottomBp != null
-                ? corridorBottomBp.toFixtureData(0, 0)
-                : null;
-
-
-        this.doorCloseTime =
-            data.getFloat(
-                "door_close_time",
-                0f
-            );
-    }
-
 
     @Override
     public void resolveReferences(

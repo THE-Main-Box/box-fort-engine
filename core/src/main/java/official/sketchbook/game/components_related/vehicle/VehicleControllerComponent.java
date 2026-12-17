@@ -1,6 +1,8 @@
 package official.sketchbook.game.components_related.vehicle;
 
 
+import official.sketchbook.engine.dataSavingSys.SaveField;
+import official.sketchbook.engine.dataSavingSys.SaveType;
 import official.sketchbook.game.components_related.interfaces.interaction.InteractionTriggerer;
 import official.sketchbook.engine.components.sys_utils.system_utilitary.ControllerGroup;
 import official.sketchbook.game.components_related.vehicle.base.VehicleBaseComponent;
@@ -8,16 +10,17 @@ import official.sketchbook.game.components_related.vehicle.base.VehicleInteracta
 import official.sketchbook.game.util.enumerators.VehicleComponentType;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
-import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBlueprint;
 
 import java.util.ArrayList;
 import java.util.Map;
 
+@SaveType(VehicleControllerComponent.TYPE_KEY)
 public class VehicleControllerComponent extends VehicleInteractableComponent {
 
     public static final String TYPE_KEY = "vehicle_controller";
 
-    private final ArrayList<ControllerGroup> groups;
+    @SaveField(value = "groups", required = false)
+    private ArrayList<ControllerGroup> groups;
 
     public VehicleControllerComponent(
         String id,
@@ -87,29 +90,9 @@ public class VehicleControllerComponent extends VehicleInteractableComponent {
     // ============================================================
 
     @Override
-    public SaveData toSaveData() {
-        return new SaveData()
-            .put("id", id)
-            .putTypeKey(TYPE_KEY)
-            .putEmbedded("trigger_fix_data", FixtureDataBlueprint.toBlueprint(triggerFixData))
-            .putEmbedded("fix_data", FixtureDataBlueprint.toBlueprint(fixData))
-            .putEmbeddedList("groups", groups);
-    }
-
-    @Override
     public void load(SaveData data) {
-        this.id = data.getStringRequired("id");
-
-        FixtureDataBlueprint fixBp = data.getEmbedded("fix_data", FixtureDataBlueprint.class);
-        this.fixData = fixBp != null ? fixBp.toFixtureData(0, 0) : null;
-
-        FixtureDataBlueprint triggerBp = data.getEmbedded("trigger_fix_data", FixtureDataBlueprint.class);
-        this.triggerFixData = triggerBp != null ? triggerBp.toFixtureData(0, 0) : null;
-
-        this.groups.clear();
-        this.groups.addAll(data.getEmbeddedList("groups", ControllerGroup.class));
-
-        this.type = VehicleComponentType.LOGICAL_INTERNAL;
+        super.load(data);
+        type = VehicleComponentType.LOGICAL_INTERNAL;
     }
 
     @Override

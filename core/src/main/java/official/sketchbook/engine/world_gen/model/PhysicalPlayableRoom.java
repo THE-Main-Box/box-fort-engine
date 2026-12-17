@@ -1,5 +1,7 @@
 package official.sketchbook.engine.world_gen.model;
 
+import official.sketchbook.engine.world_gen.blueprint.room.GridChunks;
+import official.sketchbook.engine.world_gen.util.TileClusterUtil.ClusterRect;
 import com.badlogic.gdx.physics.box2d.Body;
 import com.badlogic.gdx.physics.box2d.BodyDef;
 import com.badlogic.gdx.physics.box2d.World;
@@ -20,6 +22,7 @@ public class PhysicalPlayableRoom extends PlayableRoom {
      * 1+ = estilos especiais.
      */
     protected int[] layerGenerationStyles;
+    private List<List<ClusterRect>> clustersByLayer;
 
     /**
      * Body est?tica ?nica compartilhada da sala, onde vivem todas as fixtures
@@ -39,8 +42,32 @@ public class PhysicalPlayableRoom extends PlayableRoom {
     public void initRoomGrid(int[][][] roomTileGrid, int pixelsPerTile) {
         super.initRoomGrid(roomTileGrid, pixelsPerTile);
 
+        clustersByLayer = new ArrayList<>(java.util.Collections.nCopies(getLayerCount(), null));
         this.layerGenerationStyles = new int[getLayerCount()];
         Arrays.fill(this.layerGenerationStyles, -1);
+    }
+
+    public void initRoomGrid(GridChunks.Decoded decoded, int pixelsPerTile) {
+        initRoomGrid(decoded.grid(), pixelsPerTile);
+        clustersByLayer = new ArrayList<>(decoded.clusters());
+    }
+
+    @Override
+    public void setGridDataAt(int z, int y, int x, int tileId) {
+        if (grid[z][y][x] == tileId) return;
+        super.setGridDataAt(z, y, x, tileId);
+        clustersByLayer.set(z, null);
+    }
+
+    public List<ClusterRect> getTileClusters(int layer) {
+        if (clustersByLayer.get(layer) == null) {
+            clustersByLayer.set(layer, GridChunks.clusters(grid[layer]));
+        }
+        return clustersByLayer.get(layer);
+    }
+
+    public GridChunks compressGrid() {
+        return GridChunks.compress(grid, this::getTileClusters);
     }
 
     /**
@@ -93,6 +120,7 @@ public class PhysicalPlayableRoom extends PlayableRoom {
     @Override
     protected void executeDispose() {
         disposeNativeBodies();
+        clustersByLayer = null;
         layerGenerationStyles = null;
         sharedStaticBody = null; // j? destru?da dentro de disposeNativeBodies, s? limpamos a refer?ncia
         super.executeDispose();

@@ -1,0 +1,101 @@
+package official.sketchbook.game.world_gen.serialization.world;
+
+import official.sketchbook.engine.dataSavingSys.SaveField;
+import official.sketchbook.engine.dataSavingSys.SaveMapper;
+import official.sketchbook.engine.dataSavingSys.SaveType;
+import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
+import official.sketchbook.engine.util.exceptions.LocalToPersistenceDataCoherenceException;
+import official.sketchbook.engine.util.helper.body.FixtureData;
+import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveData;
+import official.sketchbook.engine.util.serialization.instantiation.SaveData;
+import official.sketchbook.engine.world_gen.model.TilePhysicsConfig;
+import official.sketchbook.engine.world_gen.util.LayerGenerationResolver;
+import official.sketchbook.game.gameObject_related.liquid.model.LiquidData;
+import official.sketchbook.game.util.enumerators.CollisionLayers;
+import official.sketchbook.game.util.enumerators.ObjectType;
+import official.sketchbook.game.world_gen.generation_strategies.LiquidGenerationStrategy;
+import official.sketchbook.game.world_gen.generation_strategies.StandardTileGenerationStrategy;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import static official.sketchbook.engine.util.exceptions.LocalToPersistenceDataCoherenceException.resolve;
+
+/** Um estilo liga uma configuração persistida ao gerador local e aos IDs aceitos por ele. */
+public abstract class GenerationStyle {
+    private static final List<Class<? extends GenerationStyle>> TYPES = List.of(Structure.class, Liquid.class);
+
+    @SaveField public int style;
+
+    public record Bound(LayerGenerationResolver resolver, Set<Integer> tiles) {}
+
+    public abstract Bound bind(PhysicalGameObjectDataManager manager, int pixels);
+
+    static GenerationStyle read(SaveData data) {
+        for (var type : TYPES) {
+            if (SaveMapper.key(type).equals(data.getTypeKey())) return SaveMapper.document(data, type);
+        }
+        throw new LocalToPersistenceDataCoherenceException("Gerador desconhecido: " + data.getTypeKey());
+    }
+
+    @SaveType("structure")
+    public static final class Structure extends GenerationStyle {
+        @SaveField public List<Tile> tiles = new ArrayList<>();
+
+        @Override
+        public Bound bind(PhysicalGameObjectDataManager manager, int pixels) {
+            var ids = new HashSet<Integer>();
+            var configs = new ArrayList<TilePhysicsConfig>();
+            for (Tile tile : tiles) {
+                if (tile.id == 0 || !ids.add(tile.id)) {
+                    throw new LocalToPersistenceDataCoherenceException("Estilo " + style + ": tile reservada ou repetida " + tile.id);
+                }
+                configs.add(tile.config(pixels));
+            }
+            return new Bound(new StandardTileGenerationStrategy(pixels, configs), ids);
+        }
+    }
+
+    public static final class Tile implements EmbeddedSaveData {
+        @SaveField public int id;
+        @SaveField("object_type") public String objectType;
+        @SaveField public String category;
+        @SaveField public List<String> mask = new ArrayList<>();
+        @SaveField(required = false) public boolean mergeable = true;
+        @SaveField(value = "own_body", required = false) public boolean ownBody;
+        @SaveField(required = false) public boolean sensor;
+        @SaveField(required = false) public float density;
+        @SaveField(required = false) public float restitution;
+        @SaveField(required = false) public float friction;
+
+        private TilePhysicsConfig config(int pixels) {
+            String path = "tile " + id + ".";
+            var type = resolve(ObjectType.class, objectType, path + "object_type");
+            int categoryBit = resolve(CollisionLayers.class, category, path + "category").bit();
+            int bits = 0;
+            for (String entry : mask) bits |= resolve(CollisionLayers.class, entry, path + "mask").bit();
+            final int maskBits = bits;
+            return new TilePhysicsConfig(id, mergeable, ownBody, type,
+                (w, h) -> new FixtureData(density, restitution, friction, 0, 0, 0, 0, 0,
+                    w * pixels, h * pixels, categoryBit, maskBits, false, sensor));
+        }
+    }
+
+    @SaveType("liquid")
+    public static final class Liquid extends GenerationStyle {
+        @SaveField("tile_id") public int tileId;
+        @SaveField public int id;
+        @SaveField public String name;
+        @SaveField public float density;
+        @SaveField public float drag;
+
+        @Override
+        public Bound bind(PhysicalGameObjectDataManager manager, int pixels) {
+            if (tileId == 0) throw new LocalToPersistenceDataCoherenceException("Tile 0 reservada para vazio");
+            var liquid = new LiquidData(name, id, density, drag);
+            return new Bound(new LiquidGenerationStrategy(manager, liquid, tileId, pixels), Set.of(tileId));
+        }
+    }
+}

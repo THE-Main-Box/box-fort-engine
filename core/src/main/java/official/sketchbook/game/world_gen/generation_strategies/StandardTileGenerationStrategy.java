@@ -3,7 +3,6 @@ package official.sketchbook.game.world_gen.generation_strategies;
 import com.badlogic.gdx.physics.box2d.Body;
 import com.badlogic.gdx.physics.box2d.BodyDef;
 import com.badlogic.gdx.physics.box2d.Fixture;
-import com.badlogic.gdx.utils.Array;
 import official.sketchbook.engine.util.helper.body.BodyCreatorHelper;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.util.helper.object.GameObjectTag;
@@ -20,9 +19,6 @@ import static official.sketchbook.PhysicsConfiguration.toMeters;
 
 
 public class StandardTileGenerationStrategy implements LayerGenerationResolver {
-
-    private static final int EMPTY_TILE_ID = 0;
-
     private final int tileSizePx;
     private final Map<Integer, TilePhysicsConfig> configByTileId;
 
@@ -36,34 +32,27 @@ public class StandardTileGenerationStrategy implements LayerGenerationResolver {
 
     @Override
     public void resolve(PhysicalPlayableRoom room, int layer) {
-        int[][] layerData = extractLayerData(room, layer);
-
-        for (TilePhysicsConfig config : configByTileId.values()) {
-            resolveForConfig(room, layerData, config);
+        for (var rect : room.getTileClusters(layer)) {
+            var config = configByTileId.get(room.getGridDataAt(layer, rect.y, rect.x));
+            if (config == null) continue;
+            if (config.mergeable) {
+                createCluster(room, rect, config);
+            } else {
+                for (int y = rect.y; y < rect.y + rect.height; y++) {
+                    for (int x = rect.x; x < rect.x + rect.width; x++) {
+                        createCluster(room, new TileClusterUtil.ClusterRect(x, y, 1, 1), config);
+                    }
+                }
+            }
         }
     }
 
-    private void resolveForConfig(PhysicalPlayableRoom room, int[][] layerData, TilePhysicsConfig config) {
-        Array<TileClusterUtil.ClusterRect> clusters = TileClusterUtil.findClusters(
-            layerData,
-            (originId, candidateId) -> originId == candidateId,
-            config.mergeable,
-            EMPTY_TILE_ID
-        );
-
-        for (int i = 0; i < clusters.size; i++) {
-            TileClusterUtil.ClusterRect cluster = clusters.get(i);
-
-            if (layerData[cluster.y][cluster.x] != config.tileId) continue;
-
-            FixtureData fixtureData = config.fixtureFactory.create(cluster.width, cluster.height);
-
-            Body targetBody = config.ownBodyPerCluster
-                ? createIndependentBody(room, cluster)
-                : room.getOrCreateSharedStaticBody();
-
-            attachFixture(targetBody, fixtureData, cluster, config);
-        }
+    private void createCluster(PhysicalPlayableRoom room, TileClusterUtil.ClusterRect cluster, TilePhysicsConfig config) {
+        FixtureData fixture = config.fixtureFactory.create(cluster.width, cluster.height);
+        Body body = config.ownBodyPerCluster
+            ? createIndependentBody(room, cluster)
+            : room.getOrCreateSharedStaticBody();
+        attachFixture(body, fixture, cluster, config);
     }
 
     private Body createIndependentBody(PhysicalPlayableRoom room, TileClusterUtil.ClusterRect cluster) {
@@ -126,19 +115,5 @@ public class StandardTileGenerationStrategy implements LayerGenerationResolver {
         for (Fixture fixture : created) {
             fixture.setUserData(tag);
         }
-    }
-
-    private int[][] extractLayerData(PhysicalPlayableRoom room, int layer) {
-        int height = room.gridHeight;
-        int width = room.gridWidth;
-        int[][] layerData = new int[height][width];
-
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                layerData[y][x] = room.getGridDataAt(layer, y, x);
-            }
-        }
-
-        return layerData;
     }
 }

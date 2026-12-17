@@ -93,6 +93,7 @@ public final class SaveDataJson {
             }
             return list;
         }
+        if (node.isLong()) return node.asLong();
         if (node.isNumber()) {
             return node.asFloat();
         }

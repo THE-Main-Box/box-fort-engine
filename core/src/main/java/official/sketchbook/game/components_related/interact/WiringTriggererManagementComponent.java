@@ -1,6 +1,7 @@
 package official.sketchbook.game.components_related.interact;
 
 
+import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.game.components_related.interfaces.interaction.WirableObjectII;
 import official.sketchbook.game.components_related.interfaces.interaction.WiringTriggerer;
 import official.sketchbook.engine.components.interfaces.util.Component;
@@ -245,119 +246,42 @@ public class WiringTriggererManagementComponent
     }
 
     // ============================================================
-    // SERIALIZA??O ? EmbeddedSaveData
-    // ============================================================
-    // Formato: { "wirings": [ { "triggerer_id": ..., "target_ids": [...] }, ... ] }
-    // toSaveData() ? chamado normalmente, na mesma passada que os
-    // componentes (todos os objetos ainda existem, identidade ? v?lida).
-    // load() aqui S? guarda os ids crus internamente (n?o resolve nada)
-    // ? a resolu??o de fato acontece em resolveWirings(byId), chamado
-    // pelo dono (SubmarineNode/blueprint) DEPOIS que todo o
-    // componentDataList j? foi anexado ao node, porque s? a? todo
-    // VehicleBaseComponent com id j? existe de verdade.
-    // ============================================================
+    // A fiação só é resolvida após a criação de todos os componentes do node.
+    public static final class Wiring implements EmbeddedSaveData {
+        @SaveField("triggerer_id") String triggererId;
+        @SaveField(value = "target_ids", required = false) List<String> targetIds = new ArrayList<>();
+    }
 
-    private final List<PendingWiring> pendingAfterLoad = new ArrayList<>();
+    private List<Wiring> pendingAfterLoad = new ArrayList<>();
+
+    @Override
+    public void load(SaveData data) {
+        pendingAfterLoad = data.getEmbeddedList("wirings", Wiring.class);
+    }
 
     @Override
     public SaveData toSaveData() {
-
-        WiringTriggerer[] triggerKeys =
-            wiringMap.keySet().toArray(new WiringTriggerer[0]);
-
-        List<SaveData> entries = new ArrayList<>();
-
-        for (int t = 0; t < triggerKeys.length; t++) {
-
-            WiringTriggerer triggerer = triggerKeys[t];
-
-            if (!(triggerer instanceof VehicleBaseComponent)) continue; // s? sabemos serializar o que tem id de componente
-
-            ArrayList<WirableObjectII> targets = wiringMap.get(triggerer);
-
-            if (targets.isEmpty()) continue;
-
-            List<String> targetIds = new ArrayList<>(targets.size());
-
-            for (int i = 0; i < targets.size(); i++) {
-                WirableObjectII target = targets.get(i);
-                if (!(target instanceof VehicleBaseComponent)) continue;
-                targetIds.add(target.getId());
+        if (!pendingAfterLoad.isEmpty()) return new SaveData().putEmbeddedList("wirings", pendingAfterLoad);
+        List<Wiring> entries = new ArrayList<>();
+        for (var connection : wiringMap.entrySet()) {
+            if (!(connection.getKey() instanceof VehicleBaseComponent trigger)) continue;
+            Wiring entry = new Wiring();
+            entry.triggererId = trigger.getId();
+            for (var target : connection.getValue()) {
+                if (target instanceof VehicleBaseComponent) entry.targetIds.add(target.getId());
             }
-
-            if (targetIds.isEmpty()) continue;
-
-            entries.add(
-                new SaveData()
-                    .put("triggerer_id", triggerer.getId())
-                    .putStringList("target_ids", targetIds)
-            );
+            if (!entry.targetIds.isEmpty()) entries.add(entry);
         }
-
-        return new SaveData().putList("wirings", entries);
+        return new SaveData().putEmbeddedList("wirings", entries);
     }
 
-    /**
-     * S? l? os pares crus pra dentro de pendingAfterLoad. N?O resolve
-     * refer?ncias ainda ? chame resolveWirings(byId) depois que o node
-     * j? tiver todos os componentes anexados.
-     */
-    @Override
-    public void load(SaveData data) {
-        pendingAfterLoad.clear();
-
-        List<SaveData> entries = data.getList("wirings");
-
-        for (int e = 0; e < entries.size(); e++) {
-
-            SaveData entry = entries.get(e);
-
-            String triggererId = entry.getStringRequired("triggerer_id");
-            List<String> targetIds = entry.getStringList("target_ids");
-
-            for (int i = 0; i < targetIds.size(); i++) {
-                pendingAfterLoad.add(
-                    new PendingWiring(triggererId, targetIds.get(i))
-                );
-            }
-        }
-    }
-
-    /**
-     * Segunda fase: resolve os ids crus lidos em load() contra o mapa
-     * id->componente do node dono, e popula o wiringMap de verdade via
-     * addWiring(). Ids desconhecidos ou tipos incompat?veis (ex: dado
-     * corrompido, ou componente mudou de tipo entre saves) s?o
-     * silenciosamente ignorados ? um wiring perdido n?o deveria
-     * derrubar o load inteiro do submarino.
-     */
     public void resolveWirings(Map<String, VehicleBaseComponent> byId) {
-        for (int i = 0; i < pendingAfterLoad.size(); i++) {
-
-            PendingWiring pw = pendingAfterLoad.get(i);
-
-            VehicleBaseComponent triggererComp = byId.get(pw.triggererId);
-            VehicleBaseComponent targetComp = byId.get(pw.targetId);
-
-            if (!(triggererComp instanceof WiringTriggerer)) continue;
-            if (!(targetComp instanceof WirableObjectII)) continue;
-
-            addWiring(
-                (WiringTriggerer) triggererComp,
-                (WirableObjectII) targetComp
-            );
+        for (Wiring entry : pendingAfterLoad) {
+            if (!(byId.get(entry.triggererId) instanceof WiringTriggerer trigger)) continue;
+            for (String id : entry.targetIds) {
+                if (byId.get(id) instanceof WirableObjectII target) addWiring(trigger, target);
+            }
         }
-
         pendingAfterLoad.clear();
-    }
-
-    private static class PendingWiring {
-        final String triggererId;
-        final String targetId;
-
-        PendingWiring(String triggererId, String targetId) {
-            this.triggererId = triggererId;
-            this.targetId = targetId;
-        }
     }
 }

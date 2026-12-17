@@ -1,6 +1,8 @@
 package official.sketchbook.game.components_related.vehicle;
 
 
+import official.sketchbook.engine.dataSavingSys.SaveField;
+import official.sketchbook.engine.dataSavingSys.SaveType;
 import official.sketchbook.game.components_related.interact.WiringTriggererManagementComponent;
 import official.sketchbook.game.components_related.interfaces.interaction.*;
 import official.sketchbook.engine.components.objects.TangibleSwitchComponent;
@@ -10,13 +12,13 @@ import official.sketchbook.game.gameObject_related.vehicle.SubmarineNode;
 import official.sketchbook.game.util.enumerators.VehicleComponentType;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
-import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBlueprint;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static official.sketchbook.game.util.enumerators.VehicleComponentType.PHYSICAL_INTERNAL;
 
+@SaveType(VehicleDoor.TYPE_KEY)
 public class VehicleDoor extends VehicleInteractableComponent
     implements
     WirableObjectII,
@@ -25,14 +27,15 @@ public class VehicleDoor extends VehicleInteractableComponent
 
     public static final String TYPE_KEY = "vehicle_door";
 
-    public boolean
-        canInteractByWire = true,
-        canInteract = true;
+    @SaveField(value = "can_interact_by_wire", required = false)
+    public boolean canInteractByWire = true;
+    @SaveField(value = "can_interact", required = false)
+    public boolean canInteract = true;
 
     protected boolean pendingStateUpdate = false;
 
-    protected boolean
-        open;
+    @SaveField(value = "open", required = false)
+    protected boolean open;
 
     protected TangibleSwitchComponent tangibleComponent;
 
@@ -162,42 +165,16 @@ public class VehicleDoor extends VehicleInteractableComponent
 
     @Override
     public SaveData toSaveData() {
-        return new SaveData()
-            .put("id", id)
-            .putTypeKey(TYPE_KEY)
-            .putEmbedded("fix_data", FixtureDataBlueprint.toBlueprint(fixData))
-            .putEmbedded("trigger_fix_data", FixtureDataBlueprint.toBlueprint(triggerFixData))
-            .put("close_time", closeTimer.getTargetTime())
-            .put("can_interact", canInteract)
-            .put("can_interact_by_wire", canInteractByWire)
-            .put("open", open);
+        return super.toSaveData().put("close_time", closeTimer.getTargetTime());
     }
 
     @Override
     public void load(SaveData data) {
-        this.id = data.getStringRequired("id");
-
-        FixtureDataBlueprint fixBp = data.getEmbedded("fix_data", FixtureDataBlueprint.class);
-        FixtureDataBlueprint triggerBp = data.getEmbedded("trigger_fix_data", FixtureDataBlueprint.class);
-
-        // globalOffset s� existe no momento de attach (depende de onde o
-        // componente est� no node) ? aqui usamos 0,0, e attachToSection
-        // pode reaplicar o offset real antes de initObject() se precisar.
-        this.fixData = fixBp.toFixtureData(0, 0);
-
-        if (triggerBp != null)
-            this.triggerFixData = triggerBp.toFixtureData(0, 0);
-
-        this.closeTimer.setTargetTime(
-            data.getFloat("close_time", 0)
-        );
-
-        this.canInteractByWire = data.getBoolean("can_interact_by_wire", false);
-        this.canInteract = data.getBoolean("can_interact", false);
-        this.open = data.getBoolean("open", false);
-
-        this.type = PHYSICAL_INTERNAL;
-
+        canInteract = canInteractByWire = false;
+        super.load(data);
+        if (fixData == null) throw new IllegalArgumentException("Porta sem fixture: " + id);
+        closeTimer.setTargetTime(data.getFloat("close_time", 0));
+        type = PHYSICAL_INTERNAL;
     }
 
     @Override

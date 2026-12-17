@@ -1,5 +1,6 @@
 package official.sketchbook.game.world_gen.serialization.vehicle.submarine;
 
+import official.sketchbook.engine.dataSavingSys.SaveField;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.physics.box2d.World;
 import official.sketchbook.game.components_related.vehicle.base.VehicleBaseComponent;
@@ -16,29 +17,19 @@ import java.util.Map;
 
 public class SubmarineNodeBlueprint implements EmbeddedSaveData {
 
-    public float offsetX, offsetY;
-    public float rotation;
+    @SaveField(value = "offset_x", required = false) public float offsetX;
+    @SaveField(value = "offset_y", required = false) public float offsetY;
+    @SaveField(required = false) public float rotation;
 
+    @SaveField(value = "part_list", required = false)
     public List<SubmarinePartBlueprint> partList = new ArrayList<>();
 
-    /**
-     * SaveData cru de cada componente ? n?o d� pra usar getEmbeddedList
-     * com uma Class<T> fixa aqui porque a lista � heterog?nea (porta,
-     * motor, controller...). Cada bloco j� carrega sua pr?pria type key
-     * (via putTypeKey/getTypeKey), e � essa key que resolve, no momento
-     * de reconstruir, qual VehicleBaseComponent concreto instanciar via
-     * VehicleComponentTypeRegistry. O node nunca v? SaveData ? s� recebe
-     * VehicleBaseComponent j� prontos.
-     */
+    // Cada componente carrega seu próprio __type. Só criamos instâncias após a construção dos corpos.
+    @SaveField(value = "component_list", required = false)
     public List<SaveData> componentDataList = new ArrayList<>();
 
-    /**
-     * SaveData cru do WiringTriggererManagementComponent do node ?
-     * s� ids, nada resolvido ainda. Resolvido em attachComponentsToNode,
-     * ap?s todos os componentes j? terem sido anexados (mesma raz?o de
-     * sempre: n?o d? pra resolver id->inst?ncia antes de tudo existir).
-     */
-    public SaveData wiringData;
+    @SaveField(value = "wiring", required = false)
+    public SaveData wiringData = new SaveData();
 
     public SubmarineNodeBlueprint() {
     }
@@ -51,7 +42,7 @@ public class SubmarineNodeBlueprint implements EmbeddedSaveData {
         List<SubmarinePart> parts = node.getPhysicalParts();
         for (int i = 0; i < parts.size(); i++) {
             SubmarinePart part = parts.get(i);
-            this.partList.add(new SubmarinePartBlueprint(part, part.getCenterX(), part.getCenterY()));
+            this.partList.add(SubmarinePartBlueprint.capture(part));
         }
 
         List<VehicleBaseComponent> components = node.getVehicleComponentList();
@@ -60,25 +51,6 @@ public class SubmarineNodeBlueprint implements EmbeddedSaveData {
         }
 
         this.wiringData = node.getWiringTriggerManagerC().toSaveData();
-    }
-
-    @Override
-    public SaveData toSaveData() {
-        return new SaveData()
-            .put("offset_x", offsetX)
-            .put("offset_y", offsetY)
-            .putEmbeddedList("part_list", partList)
-            .putList("component_list", componentDataList) // j� s�o SaveData prontos ? sem convers�o
-            .put("wiring", wiringData);
-    }
-
-    @Override
-    public void load(SaveData data) {
-        this.offsetX = data.getFloat("offset_x", 0);
-        this.offsetY = data.getFloat("offset_y", 0);
-        this.partList = data.getEmbeddedList("part_list", SubmarinePartBlueprint.class);
-        this.componentDataList = data.getList("component_list");
-        this.wiringData = data.getSaveData("wiring"); // nunca null ? getSaveData devolve SaveData vazio se ausente
     }
 
     public SubmarineNode toSubmarineNode(
@@ -104,16 +76,18 @@ public class SubmarineNodeBlueprint implements EmbeddedSaveData {
         );
     }
 
-    // SubmarineNodeBlueprint
     public void attachComponentsToNode(SubmarineNode node) {
+        if (rotation != 0) {
+            float radians = rotation * MathUtils.degreesToRadians;
+            node.getTransform().rotation.z = rotation;
+            node.getBody().setTransform(node.getBody().getPosition(), radians);
+            node.getInternalBody().setTransform(node.getInternalBody().getPosition(), radians);
+        }
         Map<String, VehicleBaseComponent> byId = new HashMap<>();
 
         for (int i = 0; i < componentDataList.size(); i++) {
             SaveData data = componentDataList.get(i);
-            String typeKey = data.getTypeKey();
-
-            VehicleBaseComponent component = VehicleComponentTypeRegistry.GLOBAL.create(typeKey);
-            component.load(data);
+            VehicleBaseComponent component = VehicleComponentTypeRegistry.load(data);
             component.attachToSection(node);
             component.initObject();
 
@@ -121,8 +95,7 @@ public class SubmarineNodeBlueprint implements EmbeddedSaveData {
             byId.put(component.getId(), component);
         }
 
-        // s? agora, com TODOS os componentes j? existindo e indexados,
-        // religamos o wiring de fato
+        // A fiação local depende de todos os componentes deste node.
         if (wiringData != null) {
             node.getWiringTriggerManagerC().load(wiringData);
             node.getWiringTriggerManagerC().resolveWirings(byId);

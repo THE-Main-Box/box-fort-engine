@@ -1,5 +1,6 @@
 package official.sketchbook.game.components_related.vehicle.docking;
 
+import official.sketchbook.game.util.constants.WorldConstants.Docking;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.physics.box2d.Body;
@@ -34,17 +35,9 @@ public class DockManagerComponent implements Component {
     // QUEBRA DE JOINT (separação forçada)
     // ============================================================
 
-    /// Erro máximo de âncora (px) para considerar um dock "assentado". Antes disso a detecção fica desarmada,
-    /// porque no instante do dock as âncoras ainda não coincidem (o weld fecha o erro nos steps seguintes).
-    private static final float DEFAULT_SETTLE_DISTANCE_PX = 3f;
-
-    /// Erro de âncora (px) acima do qual um dock já assentado quebra.
-    /// Precisa ficar acima do erro máximo de criação do dock.
-    private static final float DEFAULT_BREAK_DISTANCE_PX = 15f;
-
-    /// Distâncias ao quadrado, em METROS (comparação sem raiz)
-    private float settleDistanceSq = toMeters(DEFAULT_SETTLE_DISTANCE_PX) * toMeters(DEFAULT_SETTLE_DISTANCE_PX);
-    private float breakDistanceSq = toMeters(DEFAULT_BREAK_DISTANCE_PX) * toMeters(DEFAULT_BREAK_DISTANCE_PX);
+    private float settleDistanceSq = toMeters(Docking.SETTLE_DISTANCE_PX) * toMeters(Docking.SETTLE_DISTANCE_PX);
+    private float breakDistanceOverridePx;
+    private float previousStepSeconds;
 
     /// Se true, quando um dock quebra todos os docks ativos entre o mesmo par de nodes quebram junto.
     /// Se false, só o que passou do limite quebra.
@@ -82,9 +75,8 @@ public class DockManagerComponent implements Component {
      */
     public void setForcedSeparationThresholds(float settlePx, float breakPx) {
         float settleM = toMeters(settlePx);
-        float breakM = toMeters(breakPx);
+        breakDistanceOverridePx = breakPx;
         settleDistanceSq = settleM * settleM;
-        breakDistanceSq = breakM * breakM;
     }
 
     public void setBreakWholePair(boolean breakWholePair) {
@@ -160,13 +152,11 @@ public class DockManagerComponent implements Component {
 
     }
 
-    public void update(float delta){
-        executeDockUpdateLogic();
-    }
-
-    private void executeDockUpdateLogic(){
-        // 1) separações forçadas viram pedidos de quebra
-        detectForcedSeparations();
+    public void update(float delta) {
+        // O manager de objetos chama update antes de World.step(delta).
+        float inverseStep = previousStepSeconds > 0 ? 1f / previousStepSeconds : 0f;
+        previousStepSeconds = delta;
+        detectForcedSeparations(inverseStep);
 
         // 2) quebras primeiro: um dock quebrado não pode ser desfeito/refeito pela fila abaixo
         processPendingBreaks();
@@ -190,45 +180,45 @@ public class DockManagerComponent implements Component {
     // DETECÇÃO DE SEPARAÇÃO FORÇADA
     // ============================================================
 
-    /**
-     * Mede, para cada dock ativo, a distância entre as âncoras das joints. Num dock
-     * saudável o weld mantém as âncoras coincidindo (distância ~0).
-     * <p>
-     * 1) Enquanto o dock não assentou (erro > settle), nada é feito.
-     * 2) Depois de assentado, erro > break = quebra: enfileira JointBreakEvent
-     * (e, se breakWholePair, de todos os docks ativos entre o mesmo par de nodes).
-     * <p>
-     * Só enfileira: quem destrói joints e desregistra é processPendingBreaks(), então
-     * activeDocks nunca é mutada durante esta iteração.
-     */
-    private void detectForcedSeparations() {
-        for (int i = 0; i < activeDocks.size(); i++) {
-            ActiveDock dock = activeDocks.get(i);
-
+    private void detectForcedSeparations(float inverseStep) {
+        for (ActiveDock dock : activeDocks) {
             List<Joint> joints = dock.joints();
             if (joints.isEmpty()) continue;
-
             float errorSq = maxAnchorErrorSq(joints);
             Joint key = joints.get(0);
-
+            // Não interpretar o impulso inicial de alinhamento como sobrecarga.
             if (!settledJoints.contains(key)) {
                 if (errorSq <= settleDistanceSq) settledJoints.add(key);
                 continue;
             }
-
-            if (errorSq > breakDistanceSq) {
-                queueBreaksFor(dock, errorSq);
-            }
+            var cause = overload(dock, errorSq, inverseStep);
+            if (cause != null) queueBreaksFor(dock, errorSq, cause, inverseStep);
         }
     }
 
-    private void queueBreaksFor(ActiveDock trigger, float triggerErrorSq) {
-        queueBreak(new JointBreakData(
-            trigger.local(),
-            trigger.remote(),
-            JointBreakData.Cause.STRETCH,
-            (float) Math.sqrt(triggerErrorSq)
-        ));
+    private JointBreakData.Cause overload(ActiveDock dock, float errorSq, float inverseStep) {
+        DockingPart a = dock.local();
+        DockingPart b = dock.remote();
+        float distance = toMeters(breakDistanceOverridePx > 0 ? breakDistanceOverridePx
+            : Math.min(a.getBreakDistancePx(), b.getBreakDistancePx()));
+        if (errorSq > distance * distance) return JointBreakData.Cause.STRETCH;
+        if (inverseStep == 0) return null;
+
+        float force = Math.min(a.getMaxForce(), b.getMaxForce());
+        float torque = Math.min(a.getMaxTorque(), b.getMaxTorque());
+        for (Joint joint : dock.joints()) {
+            if (Float.isFinite(force) && joint.getReactionForce(inverseStep).len2() > force * force) {
+                return JointBreakData.Cause.FORCE;
+            }
+            if (Float.isFinite(torque) && Math.abs(joint.getReactionTorque(inverseStep)) > torque) {
+                return JointBreakData.Cause.TORQUE;
+            }
+        }
+        return null;
+    }
+
+    private void queueBreaksFor(ActiveDock trigger, float triggerErrorSq, JointBreakData.Cause reason, float inverseStep) {
+        queueBreak(new JointBreakData(trigger.local(), trigger.remote(), reason, (float) Math.sqrt(triggerErrorSq)));
 
         if (!breakWholePair) return;
 
@@ -244,9 +234,8 @@ public class DockManagerComponent implements Component {
             List<Joint> joints = candidate.joints();
             float errorSq = joints.isEmpty() ? 0f : maxAnchorErrorSq(joints);
 
-            JointBreakData.Cause cause = errorSq > breakDistanceSq
-                ? JointBreakData.Cause.STRETCH
-                : JointBreakData.Cause.PAIR_COLLAPSE;
+            var cause = overload(candidate, errorSq, inverseStep);
+            if (cause == null) cause = JointBreakData.Cause.PAIR_COLLAPSE;
 
             queueBreak(new JointBreakData(
                 candidate.local(),
@@ -498,6 +487,7 @@ public class DockManagerComponent implements Component {
         for (int i = activeDocks.size() - 1; i >= 0; i--) {
             ActiveDock candidate = activeDocks.get(i);
             if (candidate.local() == local && candidate.remote() == remote) {
+                if (!candidate.joints().isEmpty()) settledJoints.remove(candidate.joints().get(0));
                 activeDocks.remove(i);
                 break;
             }

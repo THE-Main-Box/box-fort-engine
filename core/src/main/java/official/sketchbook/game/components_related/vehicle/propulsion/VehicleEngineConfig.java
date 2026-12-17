@@ -1,5 +1,6 @@
 package official.sketchbook.game.components_related.vehicle.propulsion;
 
+import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import official.sketchbook.game.components_related.interfaces.interaction.WiringConfig;
 
 public record VehicleEngineConfig(float power, Boolean active) implements WiringConfig {
@@ -7,4 +8,15 @@ public record VehicleEngineConfig(float power, Boolean active) implements Wiring
         this(power, null);
     }
 
+
+    public SaveData toSaveData() {
+        SaveData data = new SaveData().put("power", power);
+        if (active != null) data.put("active", active);
+        return data;
+    }
+
+    public static VehicleEngineConfig fromSaveData(SaveData data) {
+        Boolean active = data.has("active") ? data.getBoolean("active", false) : null;
+        return new VehicleEngineConfig(data.getFloat("power", 0f), active);
+    }
 }

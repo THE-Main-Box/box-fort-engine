@@ -2,28 +2,15 @@ package official.sketchbook.game.dataManager_related;
 
 import com.badlogic.gdx.physics.box2d.World;
 import official.sketchbook.engine.camera_related.OrthographicCameraManager;
-import official.sketchbook.game.components_related.interfaces.dock.DockingPart;
-import official.sketchbook.game.components_related.vehicle.VehicleDockComponent;
-import official.sketchbook.game.components_related.vehicle.VehicleDockDoorComponent;
-import official.sketchbook.game.components_related.vehicle.base.VehicleComponentTypeRegistry;
 import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
 import official.sketchbook.engine.util.contact_listener.ContactUtils;
 import official.sketchbook.engine.util.contact_listener.listeners.*;
 import official.sketchbook.engine.util.pools.GlobalProjectilePool;
 import official.sketchbook.engine.util.pools.RayCastPool;
-import official.sketchbook.engine.util.serialization.instantiation.SaveDataInstanceRegistry;
-import official.sketchbook.engine.world_gen.blueprint.room.RoomBlueprintSaveData;
-import official.sketchbook.game.world_gen.serialization.vehicle.submarine.save_data.SubmarineBlueprintSaveData;
-import official.sketchbook.game.world_gen.serialization.vehicle.submarine.save_data.SubmarinePartBlueprintSaveData;
-import official.sketchbook.game.world_gen.serialization.vehicle.submarine.save_data.SubmarineStateSaveData;
 import official.sketchbook.engine.world_gen.model.PlayableRoom;
 import official.sketchbook.engine.world_gen.util.PlayableRoomManager;
 import official.sketchbook.engine.world_gen.util.RoomRetentionPool;
-import official.sketchbook.game.components_related.vehicle.VehicleControllerComponent;
-import official.sketchbook.game.components_related.vehicle.VehicleDoor;
-import official.sketchbook.game.components_related.vehicle.propulsion.VehicleEngineComponent;
 import official.sketchbook.game.gameObject_related.player.Player;
-import official.sketchbook.game.gameObject_related.player.PlayerSaveData;
 import official.sketchbook.game.serialization.SaveFileLoader;
 import official.sketchbook.game.util.contact_listeners.LiquidContactListener;
 import official.sketchbook.game.util.contact_listeners.MovableObjectContactListener;
@@ -81,9 +68,6 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
     protected void setupSystems() {
         super.setupSystems();
 
-        initVehicleComponentRegistration();
-        initSDIRegistration();
-
         initPools();
 
         //Inicializa o manager de salas
@@ -92,42 +76,6 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
         SFLoader = new SaveFileLoader(this);
 
         SFLoader.loadSaveFile();
-
-    }
-
-    private void initVehicleComponentRegistration() {
-        VehicleComponentTypeRegistry.GLOBAL.register(VehicleDoor.TYPE_KEY, VehicleDoor::new);
-
-        VehicleComponentTypeRegistry.GLOBAL.register(VehicleDockComponent.TYPE_KEY, VehicleDockComponent::new);
-        VehicleComponentTypeRegistry.GLOBAL.register(VehicleDockDoorComponent.TYPE_KEY, VehicleDockDoorComponent::new);
-
-        VehicleComponentTypeRegistry.GLOBAL.register(VehicleEngineComponent.TYPE_KEY, VehicleEngineComponent::new);
-
-        VehicleComponentTypeRegistry.GLOBAL.register(VehicleControllerComponent.TYPE_KEY, VehicleControllerComponent::new);
-    }
-
-    ///inicia registro de save data registry
-    private void initSDIRegistration(){
-        SaveDataInstanceRegistry.GLOBAL.register(
-            PlayerSaveData.TYPE_KEY,
-            PlayerSaveData::new
-        );
-        SaveDataInstanceRegistry.GLOBAL.register(
-            RoomBlueprintSaveData.TYPE_KEY,
-            RoomBlueprintSaveData::new
-        );
-        SaveDataInstanceRegistry.GLOBAL.register(
-            SubmarineBlueprintSaveData.TYPE_KEY,
-            SubmarineBlueprintSaveData::new
-        );
-        SaveDataInstanceRegistry.GLOBAL.register(
-            SubmarinePartBlueprintSaveData.TYPE_KEY,
-            SubmarinePartBlueprintSaveData::new
-        );
-        SaveDataInstanceRegistry.GLOBAL.register(
-            SubmarineStateSaveData.TYPE_KEY,
-            SubmarineStateSaveData::new
-        );
 
     }
 
@@ -257,6 +205,14 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
         super.disposeCriticalData();
 
         SFLoader = null;
+    }
+
+    public void saveWorld() {
+        SFLoader.saveWorld();
+    }
+
+    public void savePlayer() {
+        SFLoader.savePlayer();
     }
 
     public PlayableRoom getCurrentRoom() {

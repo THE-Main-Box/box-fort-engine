@@ -1,24 +1,33 @@
 package official.sketchbook.game.world_gen.serialization.vehicle.submarine;
 
 
+import official.sketchbook.engine.dataSavingSys.SaveType;
+import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.game.gameObject_related.vehicle.SubmarinePart;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveData;
-import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBlueprint;
 
 import java.util.ArrayList;
 import java.util.List;
 
+@SaveType(SubmarinePartBlueprint.TYPE_KEY)
 public class SubmarinePartBlueprint implements EmbeddedSaveData {
+    public static final String TYPE_KEY = "submarine_part_blueprint";
+    @SaveField
     public int id;
+    @SaveField
     public String tag;
+    @SaveField(value = "base_mass")
     public float baseMass;
-    public float
-        marginLeft,
-        marginRight,
-        marginUp,
-        marginDown;
+    @SaveField(value = "margin_left", required = false)
+    public float marginLeft;
+    @SaveField(value = "margin_right", required = false)
+    public float marginRight;
+    @SaveField(value = "margin_up", required = false)
+    public float marginUp;
+    @SaveField(value = "margin_down", required = false)
+    public float marginDown;
 
     /**
      * Offset desta part em relação ao centro do node — dado de
@@ -26,8 +35,11 @@ public class SubmarinePartBlueprint implements EmbeddedSaveData {
      * desta part recebe este valor como globalOffsetX/Y na hora de gerar
      * o FixtureData final.
      */
-    public float offsetX, offsetY;
+    @SaveField(value = "offset_x", required = false) public float offsetX;
+    @SaveField(value = "offset_y", required = false) public float offsetY;
 
+
+    @SaveField(required = false)
     public List<FixtureDataBlueprint> fixtures = new ArrayList<>();
 
     public SubmarinePartBlueprint(
@@ -63,23 +75,23 @@ public class SubmarinePartBlueprint implements EmbeddedSaveData {
             part.getInternalMarginDown()
         );
 
-        //Atualizamos o offset
-        updateOffsets(
-            offsetX,
-            offsetY
-        );
-
-        //Percorremos a lista de fixdata
-        for (int i = 0; i < part.fixtureDataList.size(); i++) {
-            //Adicionamos na lista
-            fixtures.add(
-                //Convertemos na bp
-                FixtureDataBlueprint.toBlueprint(
-                    //Passamos a fixtureData atual
-                    part.fixtureDataList.get(i)
-                )
-            );
+        updateOffsets(offsetX, offsetY);
+        for (var fixture : part.fixtureDataList) {
+            fixtures.add(FixtureDataBlueprint.toBlueprint(fixture));
         }
+    }
+
+    public static SubmarinePartBlueprint capture(SubmarinePart part) {
+        // O centro calculado pelo Box2D está em metros. As fixtures já guardam a origem em pixels.
+        var data = part.fixtureDataList;
+        float x = data.isEmpty() ? 0 : data.get(0).globalOffsetX;
+        float y = data.isEmpty() ? 0 : data.get(0).globalOffsetY;
+        var result = new SubmarinePartBlueprint(part, x, y);
+        for (int i = 0; i < data.size(); i++) {
+            result.fixtures.get(i).offsetX += data.get(i).globalOffsetX - x;
+            result.fixtures.get(i).offsetY += data.get(i).globalOffsetY - y;
+        }
+        return result;
     }
 
     public SubmarinePartBlueprint() {
@@ -107,39 +119,5 @@ public class SubmarinePartBlueprint implements EmbeddedSaveData {
             marginDown,
             fixtureDataList
         );
-    }
-
-    @Override
-    public SaveData toSaveData() {
-        SaveData data = new SaveData();
-
-        data.put("id", id);
-        data.put("tag", tag);
-
-        data.put("base_mass",baseMass);
-
-        data.put("margin_left",marginLeft);
-        data.put("margin_right",marginRight);
-        data.put("margin_up", marginUp);
-        data.put("margin_down",marginDown);
-
-        data.putEmbeddedList("fixtures",fixtures);
-
-        return data;
-    }
-
-    @Override
-    public void load(SaveData data) {
-        this.id = data.getIntRequired("id");
-        this.tag = data.getStringRequired("tag");
-
-        this.baseMass = data.getFloatRequired("base_mass");
-
-        this.marginLeft = data.getFloat("margin_left", 0);
-        this.marginRight= data.getFloat("margin_right", 0);
-        this.marginUp = data.getFloat("margin_up", 0);
-        this.marginDown = data.getFloat("margin_down", 0);
-
-        this.fixtures = data.getEmbeddedList("fixtures", FixtureDataBlueprint.class);
     }
 }
