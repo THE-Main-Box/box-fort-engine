@@ -27,6 +27,7 @@ import static official.sketchbook.game.util.enumerators.CollisionLayers.VEHICLE;
  * do step, com o body já na posição/ângulo final do frame.
  */
 public class RayCastDockDetectionComponent implements Component {
+    private static final float RAY_INSET_METERS = 0.005f;
 
     /// Liga logs de diagnóstico de cada raio disparado — desligar depois de validar o fluxo
     public static boolean DOCK_DEBUG_LOG = true;
@@ -92,6 +93,8 @@ public class RayCastDockDetectionComponent implements Component {
             rayStart.set(owner.getOwner().getBody().getWorldPoint(localWeldBuffer));
 
             rayEnd.set(rayStart).mulAdd(direction, toMeters(dockRadius));
+            // Com as faces encostadas, o Box2D pode ignorar um raio iniciado dentro da outra porta.
+            rayStart.mulAdd(direction, -RAY_INSET_METERS);
 
             RayCastData result = pool.cast(
                 rayStart.x, rayStart.y,

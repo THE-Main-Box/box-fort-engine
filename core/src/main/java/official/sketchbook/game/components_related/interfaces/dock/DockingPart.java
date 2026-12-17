@@ -40,8 +40,21 @@ public interface DockingPart {
 
     }
 
+    default boolean isDockEnabled() { return true; }
+
+    default boolean isDockOnContact() { return true; }
+
+    default boolean acceptsContactFrom(DockingPart other) {
+        return isDockEnabled() && isDockOnContact();
+    }
+
+    default boolean canDockOnContactWith(DockingPart other) {
+        return other != null && other != this
+            && acceptsContactFrom(other) && other.acceptsContactFrom(this);
+    }
+
     default boolean isCompatibleWith(DockingPart other) {
-        if (other == null || other == this)
+        if (other == null || other == this || !isDockEnabled() || !other.isDockEnabled())
             return false;
 
         Vector2 dimsA = getDimensions();
