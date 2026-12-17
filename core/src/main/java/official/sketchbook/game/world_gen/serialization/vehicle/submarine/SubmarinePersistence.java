@@ -23,11 +23,11 @@ public class SubmarinePersistence {
     // ============================================================
 
     public SubmarineBlueprint loadBlueprint(String tag) {
-        return saveManager.load(SerializationPaths.Blueprints.Vehicles.BP_SUB, tag + ".json", SubmarineBlueprint.class);
+        return saveManager.load(SerializationPaths.Blueprints.Vehicles.BP_SUB, SubmarineBlueprint.fileName(tag), SubmarineBlueprint.class);
     }
 
     public SubmarineState loadStateOrNull(String tag) {
-        return saveManager.loadOrNull(SerializationPaths.SaveCategories.vehicles(), tag + "_state.json", SubmarineState.class);
+        return saveManager.loadOrNull(SerializationPaths.SaveCategories.vehicles(), SubmarineState.fileName(tag), SubmarineState.class);
     }
 
     public Submarine convertToSubmarine(SubmarineState state, PlayableRoom room) {
@@ -78,7 +78,7 @@ public class SubmarinePersistence {
     public void saveBlueprint(SubmarineBlueprint bp) {
         saveManager.save(
             SerializationPaths.Blueprints.Vehicles.BP_SUB,
-            bp.tag + ".json",
+            SubmarineBlueprint.fileName(bp.tag),
             bp
         );
     }
@@ -94,6 +94,6 @@ public class SubmarinePersistence {
     /// Converte o submarino em uma blueprint e salva o estado atual nos arquivos de save
     public void saveSubmarineState(Submarine submarine) {
         saveManager.save(SerializationPaths.SaveCategories.vehicles(),
-            submarine.getName() + "_state.json", SubmarineState.capture(submarine));
+            SubmarineState.fileName(submarine.getName()), SubmarineState.capture(submarine));
     }
 }

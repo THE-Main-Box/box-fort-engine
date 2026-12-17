@@ -10,7 +10,6 @@ import com.badlogic.gdx.physics.box2d.Body;
 import com.badlogic.gdx.physics.box2d.BodyDef;
 import official.sketchbook.engine.animation_rendering_related.SpriteSheetDataHandler;
 import official.sketchbook.engine.animation_rendering_related.TwoDObjectAnimationPlayer;
-import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.physics.MovableObjectII;
 import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.physics.PhysicalGameObjectII;
 import official.sketchbook.engine.components.interfaces.update.StaticResourceDisposable;
 import official.sketchbook.engine.components.movement.MovementComponent;
@@ -26,7 +25,7 @@ import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import official.sketchbook.engine.world_gen.model.PlayableRoom;
 import official.sketchbook.game.components_related.interact.InteractTriggerComponent;
 import official.sketchbook.game.components_related.interfaces.interaction.InteractionTriggerer;
-import official.sketchbook.game.components_related.interfaces.liquid.PhysicalLiquidInteractableObjectII;
+import official.sketchbook.game.components_related.interfaces.liquid.MovableLiquidObjectII;
 import official.sketchbook.game.components_related.interfaces.physics.JumpCapableObjectII;
 import official.sketchbook.game.components_related.interfaces.physics.RoomGroundInteractableObject;
 import official.sketchbook.game.components_related.interfaces.vehicle.SubmarinePassenger;
@@ -50,11 +49,10 @@ import static official.sketchbook.game.util.path.GameAssetsPaths.EntitiesAssetsP
 public class Player extends AnimatedRenderableRoomGameObject
     implements
     StaticResourceDisposable,
-    MovableObjectII,
     PhysicalGameObjectII,
     RoomGroundInteractableObject,
     JumpCapableObjectII,
-    PhysicalLiquidInteractableObjectII,
+    MovableLiquidObjectII,
     SubmarinePassenger,
     InteractionTriggerer {
 
@@ -295,15 +293,8 @@ public class Player extends AnimatedRenderableRoomGameObject
     }
 
     @Override
-    public void onLiquidExit() {
-    }
-
-    @Override
-    public void onLiquidEnter() {
-    }
-
-    @Override
-    public void inLiquidUpdate() {
+    public float getBaseAcceleration() {
+        return WorldConstants.PlayerConstants.MOVE_ACCELERATION;
     }
 
     public PlayerControllerComponent getControllerC() {
@@ -452,6 +443,9 @@ public class Player extends AnimatedRenderableRoomGameObject
 
     @SaveType("player")
     public static final class State {
+
+        public static final String PLAYER_FILE = "player.json";
+
         @SaveField float x;
         @SaveField float y;
         @SaveField float z;

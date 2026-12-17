@@ -46,6 +46,8 @@ public class WorldConstants {
             WIDTH = 16,
             HEIGHT = 16;
 
+        public static final float MOVE_ACCELERATION = 100f;
+
         /// Valores de componente de salto
         public static final float
             JUMP_FORCE = 40,

@@ -2,6 +2,7 @@ package official.sketchbook.game.components_related.physics.liquid;
 
 import com.badlogic.gdx.math.Vector2;
 import official.sketchbook.game.components_related.interfaces.liquid.LIOBase;
+import official.sketchbook.game.components_related.interfaces.liquid.MovableLiquidObjectII;
 import official.sketchbook.engine.components.interfaces.util.Component;
 import official.sketchbook.engine.components.movement.MovementComponent;
 import official.sketchbook.engine.components.objects.MovementDataComponent;
@@ -15,30 +16,14 @@ public abstract class LiquidInteractionComponent implements Component {
 
     protected final MovementComponent moveC;
 
-    /// Flag de estado de interação
-    protected boolean
-        canInteractBuffer = false,  //Buffer original de interação
-        canInteract = true,         //Se podemos interagir atualmente
-        inLiquid = false;           //Se estamos dentro de algum liquido atualmente
+    protected boolean canInteract = true;
+    protected boolean inLiquid;
+    protected boolean needsUpdateCurrentLiquidData = true;
+    protected boolean needsUpdateCurrentRegion = true;
+    protected boolean needsUpdatePhysicsData = true;
 
-    /// Flag de estado de update de dados originais
-    protected boolean
-        originalValuesStored = false,       //Se os dados originais foram armazenados
-        needsUpdateStoredMovement = true;   //Se precisamos atualizar para novos dados
-
-    /// Flags de atualização de simulação
-    protected boolean
-        needsUpdateCurrentLiquidData = true,    //Se precisamos atualizar os dados de liquido atual
-        needsUpdateCurrentRegion = true,        //Se precisamos atualizar a região atual
-        needsUpdatePhysicsData = true,          //Se precisamos atualizar os dados de física
-        needsUpdateMovement = true,             //Se precisamos atualizar o movimento
-        isConstraintsDirty = true;              //Se precisamos atualizar as constraints por estarem desatualizadas
-
-    /// Valores do objeto para simulação
-    protected float
-        objectDensity,      //Densidade total do objeto
-        mass,               //Massa do objeto
-        volume;             //Volume total do objeto
+    private final MovementDataComponent storedMovementData = new MovementDataComponent();
+    private LiquidData movementLiquid;
 
     /// Valores para a simulação em si
     protected float
@@ -51,10 +36,7 @@ public abstract class LiquidInteractionComponent implements Component {
         centerOfMass = new Vector2(),
         floatApplicationPoint = new Vector2();
 
-    /// Armazenamento de dados de movimentação
-    protected final MovementDataComponent
-        storedMovementData = new MovementDataComponent(),
-        intermediary = new MovementDataComponent();
+    protected float objectDensity, mass, volume;
 
     /// Dados de liquido a serem interagidos
     protected LiquidData
@@ -112,12 +94,18 @@ public abstract class LiquidInteractionComponent implements Component {
         }
 
         if (needsUpdateCurrentLiquidData && updateCurrentLiquidData()) {
-            needsUpdateMovement = true;
             needsUpdateCurrentLiquidData = false;
         }
     }
 
     protected void applyChange(boolean shouldSimulate) {
+        LiquidData next = shouldSimulate ? highestDragLiquidBuffer : null;
+        if (movementLiquid != next && owner instanceof MovableLiquidObjectII movable) {
+            if (movementLiquid == null) storedMovementData.set(moveC.dataComponent);
+            movable.applyLiquidMovement(storedMovementData, next);
+            movementLiquid = next;
+        }
+
         if (shouldSimulate && !inLiquid) {
             inLiquid = true;
 
@@ -128,7 +116,6 @@ public abstract class LiquidInteractionComponent implements Component {
 
         if (!shouldSimulate && inLiquid) {
             inLiquid = false;
-            restartStoredMovementValues();
             resetFlotation();
 
             onLiquidExit();
@@ -143,83 +130,8 @@ public abstract class LiquidInteractionComponent implements Component {
 
     protected abstract boolean updateCurrentLiquidData();
 
-    protected void updateStoredMovement() {
-        if (!needsUpdateStoredMovement) return;
-        storeCurrentMovementValues();
-        canInteract = canInteractBuffer;
-        needsUpdateStoredMovement = false;
-    }
-
-    protected void storeCurrentMovementValues() {
-        if (originalValuesStored) return;
-        this.storedMovementData.set(moveC.dataComponent);
-        originalValuesStored = true;
-    }
-
-    protected void restartStoredMovementValues() {
-        if (!originalValuesStored) return;
-        this.moveC.dataComponent.set(storedMovementData);
-        isConstraintsDirty = true;
-    }
-
-    protected void prepareIntermediary() {
-        intermediary.set(storedMovementData);
-    }
-
-    protected void recalculateMovementData() {
-        prepareIntermediary();
-        calculateResistance(highestDragLiquidBuffer);
-    }
-
-    protected void calculateResistance(LiquidData data) {
-        if (data == null) return;
-
-        float drag = data.drag;
-
-        intermediary.xAxis.weightFactor = drag;
-        intermediary.yAxis.weightFactor = drag;
-        intermediary.rAxis.weightFactor = drag;
-
-        intermediary.xAxis.deceleration = storedMovementData.xAxis.deceleration + drag;
-        intermediary.yAxis.deceleration = storedMovementData.yAxis.deceleration + drag;
-        intermediary.rAxis.deceleration = storedMovementData.rAxis.deceleration + drag;
-    }
-
-    protected void applyConstraints() {
-        if (!isConstraintsDirty) return;
-
-        MovementDataComponent target = moveC.dataComponent;
-
-        target.xAxis.weightFactor = intermediary.xAxis.weightFactor;
-        target.yAxis.weightFactor = intermediary.yAxis.weightFactor;
-        target.rAxis.weightFactor = intermediary.rAxis.weightFactor;
-
-        target.xAxis.deceleration = intermediary.xAxis.deceleration;
-        target.yAxis.deceleration = intermediary.yAxis.deceleration;
-        target.rAxis.deceleration = intermediary.rAxis.deceleration;
-
-        target.xAxis.maxMoveVel = intermediary.xAxis.maxMoveVel;
-        target.yAxis.maxMoveVel = intermediary.yAxis.maxMoveVel;
-        target.rAxis.maxMoveVel = intermediary.rAxis.maxMoveVel;
-
-        target.gravityAffected = intermediary.gravityAffected;
-        target.gravityScale = intermediary.gravityScale;
-
-        isConstraintsDirty = false;
-    }
-
-    public void updateCurrentStoredMovementValues() {
-        this.needsUpdateStoredMovement = true;
-        this.canInteractBuffer = this.canInteract;
-        this.canInteract = false;
-        this.originalValuesStored = false;
-    }
-
-
     protected void markUpdateSimulationData() {
         needsUpdatePhysicsData = true;
-        needsUpdateMovement = true;
-        isConstraintsDirty = true;
     }
 
     protected void resetFlotation() {
@@ -289,6 +201,11 @@ public abstract class LiquidInteractionComponent implements Component {
 
     public void setFloatingEffectModifier(float v) {
         this.floatEffectValueModifier = v;
+    }
+
+    /** Usa o mesmo líquido que determina a resistência física nas regiões sobrepostas. */
+    public LiquidData getMovementLiquid() {
+        return inLiquid && canInteract ? highestDragLiquidBuffer : null;
     }
 
     public boolean isInLiquid() {

@@ -39,12 +39,18 @@ public class RayCastPool extends CustomPool<RayCastData> implements com.badlogic
         float y2,
         boolean includeSensors
     ) {
+        return cast(x1, y1, x2, y2, includeSensors, 0);
+    }
+
+    /** Com uma categoria de origem, seleciona a fixture mais próxima que colide com ela. */
+    public RayCastData cast(float x1, float y1, float x2, float y2, boolean includeSensors, int sourceCategory) {
         RayCastData result = obtain();
         result.reset();
 
         world.rayCast(
             (fixture, point, normal, fraction) -> {
                 if (!includeSensors && fixture.isSensor()) return -1;
+                if (sourceCategory != 0 && (fixture.getFilterData().maskBits & sourceCategory) == 0) return -1;
 
                 result.set(
                     fixture,
@@ -54,7 +60,7 @@ public class RayCastPool extends CustomPool<RayCastData> implements com.badlogic
                     normal,
                     fraction
                 );
-                return 0;
+                return sourceCategory == 0 ? 0 : fraction;
             },
             x1, y1,
             x2, y2

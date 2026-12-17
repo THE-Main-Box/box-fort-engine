@@ -18,6 +18,9 @@ import java.util.List;
 
 @SaveType("world")
 public final class WorldSave {
+
+    public static final String WORLD_FILE = "world.json";
+
     @SaveField public int version = 1;
     @SaveField public int id;
     @SaveField public String name;

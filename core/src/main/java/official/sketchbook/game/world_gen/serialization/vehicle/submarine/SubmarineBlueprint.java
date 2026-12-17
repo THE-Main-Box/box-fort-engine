@@ -26,6 +26,10 @@ public class SubmarineBlueprint implements EmbeddedSaveData {
     @SaveField(required = false)
     public List<SubmarineNodeBlueprint> nodes = new ArrayList<>();
 
+    public static String fileName(String tag) {
+        return tag + ".json";
+    }
+
     public SubmarineBlueprint() {
     }
 

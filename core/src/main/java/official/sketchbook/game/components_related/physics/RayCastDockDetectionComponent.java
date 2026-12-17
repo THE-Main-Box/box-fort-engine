@@ -9,11 +9,11 @@ import official.sketchbook.engine.util.helper.object.GameObjectTag;
 import official.sketchbook.engine.util.pools.RayCastPool;
 import official.sketchbook.game.components_related.interfaces.dock.DockingPart;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import static official.sketchbook.DebugConfiguration.show_ray_cast;
 import static official.sketchbook.PhysicsConfiguration.toMeters;
+import static official.sketchbook.game.util.enumerators.CollisionLayers.VEHICLE;
 
 /**
  * Detecta outro DockingPart por raycast, um raio por weld point.
@@ -96,7 +96,8 @@ public class RayCastDockDetectionComponent implements Component {
             RayCastData result = pool.cast(
                 rayStart.x, rayStart.y,
                 rayEnd.x, rayEnd.y,
-                false
+                false,
+                VEHICLE.bit() // A porta interna de passageiros ocupa o mesmo espaço do dock.
             );
 
             boolean hit = result.hasHit();

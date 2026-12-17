@@ -14,6 +14,7 @@ import java.util.Map;
 
 import static official.sketchbook.PhysicsConfiguration.toMeters;
 import static official.sketchbook.PhysicsConfiguration.toPixels;
+import static official.sketchbook.game.util.enumerators.CollisionLayers.LIQUID_SUBMERGEABLE;
 
 
 public class PhysicalLiquidInteractionComponent extends LiquidInteractionComponent {
@@ -316,7 +317,8 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     }
 
     private boolean isSubmersibleFixture(Fixture fixture) {
-        return !fixture.isSensor();
+        // A solda colide com veículos, mas só o casco desloca líquido.
+        return !fixture.isSensor() && (fixture.getFilterData().categoryBits & LIQUID_SUBMERGEABLE.bit()) != 0;
     }
 
     private float computeFixtureBuoyancy(

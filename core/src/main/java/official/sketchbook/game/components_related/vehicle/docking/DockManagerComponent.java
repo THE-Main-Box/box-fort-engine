@@ -146,7 +146,6 @@ public class DockManagerComponent implements Component {
         pendingBreaks.add(event);
     }
 
-    /// Precisa estar registrado no componentManager do node COM postUpdate ligado
     @Override
     public void postUpdate() {
 
@@ -196,6 +195,13 @@ public class DockManagerComponent implements Component {
         }
     }
 
+    // Zero no JSON significa limite desativado. Nesse caso vale o limite do outro lado.
+    private static float sharedLimit(float a, float b) {
+        if (Float.isInfinite(a)) return b;
+        if (Float.isInfinite(b)) return a;
+        return a * 0.5f + b * 0.5f;
+    }
+
     private JointBreakData.Cause overload(ActiveDock dock, float errorSq, float inverseStep) {
         DockingPart a = dock.local();
         DockingPart b = dock.remote();
@@ -204,8 +210,8 @@ public class DockManagerComponent implements Component {
         if (errorSq > distance * distance) return JointBreakData.Cause.STRETCH;
         if (inverseStep == 0) return null;
 
-        float force = Math.min(a.getMaxForce(), b.getMaxForce());
-        float torque = Math.min(a.getMaxTorque(), b.getMaxTorque());
+        float force = sharedLimit(a.getMaxForce(), b.getMaxForce());
+        float torque = sharedLimit(a.getMaxTorque(), b.getMaxTorque());
         for (Joint joint : dock.joints()) {
             if (Float.isFinite(force) && joint.getReactionForce(inverseStep).len2() > force * force) {
                 return JointBreakData.Cause.FORCE;

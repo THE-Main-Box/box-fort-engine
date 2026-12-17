@@ -61,7 +61,10 @@ public abstract class VehicleInteractableComponent extends VehicleBaseComponent 
     }
 
     private void initPhysicalFixtures() {
-        fixList.addAll(BodyCreatorHelper.createFixturesFromData(fixData, ownerSection.getInternalBody()));
+        // A colisão externa deve transmitir o impulso ao casco que participa da junta.
+        var body = type == VehicleComponentType.PHYSICAL_EXTERNAL
+            ? ownerSection.getBody() : ownerSection.getInternalBody();
+        fixList.addAll(BodyCreatorHelper.createFixturesFromData(fixData, body));
         for (Fixture fix : fixList) {
             fix.setUserData(new GameObjectTag(ObjectType.VEHICLE, this));
         }
