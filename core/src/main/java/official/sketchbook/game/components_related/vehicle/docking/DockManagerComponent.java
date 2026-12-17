@@ -24,6 +24,7 @@ public class DockManagerComponent implements Component {
     public enum DockCheck {
         OK,
         MANAGER_DISPOSED,
+        DISABLED,
         INVALID_PART,
         SAME_OWNER,
         NO_WELD_POINTS,
@@ -63,7 +64,9 @@ public class DockManagerComponent implements Component {
     /// só enfileira. O update executa depois que o step terminou.
     private final List<DockRequest> pendingRequests = new ArrayList<>();
 
-    private record DockRequest(DockingPart local, DockingPart remote, boolean undock) {
+    private enum Action { CONTACT, MANUAL, UNDOCK }
+
+    private record DockRequest(DockingPart local, DockingPart remote, Action action) {
 
     }
 
@@ -98,30 +101,27 @@ public class DockManagerComponent implements Component {
      * um pedido por frame, sem limite. Foi exatamente esse o bug observado em
      * teste: a fila acumulou 200+ pedidos idênticos antes do primeiro ser processado.
      */
-    public void requestDock(DockingPart local, DockingPart remote) {
-        if (hasPending(local, remote, false)) return;
-
-        pendingRequests.add(new DockRequest(local, remote, false));
-    }
-
-    /// Idempotente pelo mesmo motivo do requestDock
-    public void requestUndock(DockingPart local, DockingPart remote) {
-        if (hasPending(local, remote, true)) return;
-
-        pendingRequests.add(new DockRequest(local, remote, true));
-    }
-
-    private boolean hasPending(DockingPart local, DockingPart remote, boolean undock) {
-        for (int i = 0; i < pendingRequests.size(); i++) {
-            DockRequest request = pendingRequests.get(i);
-            if (request.undock() != undock) continue;
-
-            boolean samePairSameOrder = request.local() == local && request.remote() == remote;
-            boolean samePairSwapped = request.local() == remote && request.remote() == local;
-
-            if (samePairSameOrder || samePairSwapped) return true;
+    public void requestContactDock(DockingPart local, DockingPart remote) {
+        if (local != null && local.canDockOnContactWith(remote)) {
+            enqueue(local, remote, Action.CONTACT);
         }
-        return false;
+    }
+
+    public void requestDock(DockingPart local, DockingPart remote) {
+        enqueue(local, remote, Action.MANUAL);
+    }
+
+    public void requestUndock(DockingPart local, DockingPart remote) {
+        enqueue(local, remote, Action.UNDOCK);
+    }
+
+    private void enqueue(DockingPart local, DockingPart remote, Action action) {
+        for (DockRequest request : pendingRequests) {
+            if (request.action() != action) continue;
+            if (request.local() == local && request.remote() == remote
+                || request.local() == remote && request.remote() == local) return;
+        }
+        pendingRequests.add(new DockRequest(local, remote, action));
     }
 
     /**
@@ -165,9 +165,10 @@ public class DockManagerComponent implements Component {
         for (int i = 0; i < pendingRequests.size(); i++) {
             DockRequest request = pendingRequests.get(i);
 
-            if (request.undock()) {
+            if (request.action() == Action.UNDOCK) {
                 unDock(request.local(), request.remote());
-            } else {
+            } else if (request.action() == Action.MANUAL
+                || request.local().canDockOnContactWith(request.remote())) {
                 tryDock(request.local(), request.remote());
             }
         }
@@ -181,6 +182,11 @@ public class DockManagerComponent implements Component {
 
     private void detectForcedSeparations(float inverseStep) {
         for (ActiveDock dock : activeDocks) {
+            // Usa o último comando recebido antes do step, sem tratar a soltura como ruptura.
+            if (!dock.local().isDockEnabled() || !dock.remote().isDockEnabled()) {
+                requestUndock(dock.local(), dock.remote());
+                continue;
+            }
             List<Joint> joints = dock.joints();
             if (joints.isEmpty()) continue;
             float errorSq = maxAnchorErrorSq(joints);
@@ -320,6 +326,7 @@ public class DockManagerComponent implements Component {
         if (disposed) return DockCheck.MANAGER_DISPOSED;
 
         if (local == null || remote == null) return DockCheck.INVALID_PART;
+        if (!local.isDockEnabled() || !remote.isDockEnabled()) return DockCheck.DISABLED;
 
         Dockable localOwner = local.getOwner();
         Dockable remoteOwner = remote.getOwner();

@@ -16,8 +16,6 @@ import official.sketchbook.game.components_related.interfaces.dock.JointBreakDat
 import official.sketchbook.game.components_related.interfaces.interaction.*;
 import official.sketchbook.game.components_related.physics.RayCastDockDetectionComponent;
 import official.sketchbook.game.components_related.vehicle.base.VehicleInteractableComponent;
-import official.sketchbook.game.components_related.vehicle.docking.ActiveDock;
-import official.sketchbook.game.components_related.vehicle.docking.DockManagerComponent;
 import official.sketchbook.game.gameObject_related.vehicle.VehicleSection;
 import official.sketchbook.game.util.enumerators.VehicleComponentType;
 
@@ -33,7 +31,7 @@ import static official.sketchbook.PhysicsConfiguration.toMeters;
  * - raycast por weld point, contra outro DockingPart compatível (dockOnContact)
  * <p>
  * As três só ENFILEIRAM pedido no DockManagerComponent — quem cria/destrói
- * joints é o manager, no postUpdate, fora do step.
+ * joints é o manager, no update, fora do step.
  */
 @SaveType(VehicleDockComponent.TYPE_KEY)
 public class VehicleDockComponent extends VehicleInteractableComponent
@@ -41,7 +39,8 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     DockingPart,
     InteractableObjectII,
     ProximityInteractableObjectII,
-    WirableObjectII,
+    WiringControllableObjectII,
+    SerializableWirableConfigurable,
     WiringTriggerer {
 
 
@@ -77,6 +76,14 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     /// Se true, detectar um dock compatível e livre no raio faz o dock sozinho
     @SaveField(value = "dock_on_contact", required = false)
     protected boolean dockOnContact = true;
+
+    @SaveField(value = "dock_enabled", required = false)
+    private boolean dockEnabled = true;
+
+    public record DockConfig(boolean enabled) implements WiringConfig {}
+
+    private DockConfig currentConfig;
+    private boolean commandPending;
 
     // Newtons e newton-metros por solda. Zero desativa o limite correspondente.
     @SaveField(value = "max_force", required = false)
@@ -201,41 +208,13 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     protected void executePostUpdate() {
         dockDetectionC.detectDock();
 
-        if (!dockOnContact) {
-            return;
+        if (dockDetectionC.getDetected() != releasedPartner) releasedPartner = null;
+        if (isDocked()) return;
+
+        VehicleDockComponent other = findCandidate();
+        if (other != null) {
+            getOwner().getDockingManagerC().requestContactDock(this, other);
         }
-
-        if (isDocked()) {
-            return;
-        }
-
-        DockingPart candidate = dockDetectionC.getDetected();
-
-        if (candidate == null) {
-            return; // raio não achou nada — já logado dentro de detectDock() se DOCK_DEBUG_LOG estiver ligado
-        }
-
-        if (candidate == releasedPartner) {
-            return;
-        }
-
-        if (!(candidate instanceof VehicleDockComponent other)) {
-            return;
-        }
-
-        if (other.isDisposed()) {
-            return;
-        }
-
-        if (other.isDocked()) {
-            return;
-        }
-
-        if (!isCompatibleWith(other)) {
-            return;
-        }
-
-        getOwner().getDockingManagerC().requestDock(this, other);
     }
 
     @Override
@@ -262,45 +241,78 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     /// Fio
     @Override
     public void executeWiringInteraction() {
-        toggleDock();
+        if (commandPending) {
+            commandPending = false;
+            setDockEnabled(currentConfig.enabled());
+        } else {
+            toggleDock();
+        }
+    }
+
+    @Override
+    public void setCurrentConfiguration(WiringConfig config) {
+        if (config instanceof DockConfig dockConfig) {
+            currentConfig = dockConfig;
+            commandPending = true;
+        }
+    }
+
+    @Override
+    public DockConfig getCurrentConfiguration() {
+        return currentConfig;
+    }
+
+    @Override
+    public SaveData saveWiringConfig(WiringConfig config) {
+        return config instanceof DockConfig dock
+            ? new SaveData().put("dock_enabled", dock.enabled()) : null;
+    }
+
+    @Override
+    public void loadWiringConfig(SaveData data) {
+        currentConfig = new DockConfig(data.getBooleanRequired("dock_enabled"));
+        commandPending = false;
     }
 
     @Override
     public boolean canInteract() {
-        return canToggleDock();
+        return !dockEnabled || isDocked() || findCandidate() != null;
     }
 
     @Override
     public boolean canInteractByWire() {
-        return canToggleDock();
+        return commandPending || canInteract();
     }
 
-    /// Docado → pede undock. Livre → pede dock com o candidato detectado, se compatível.
-    /// Ação manual: ignora a trava do dockOnContact/releasedPartner.
-    private void toggleDock() {
-        DockManagerComponent manager = getOwner().getDockingManagerC();
+    @Override
+    public boolean isDockEnabled() {
+        return dockEnabled;
+    }
 
-        ActiveDock active = manager.findActiveDock(this);
-        if (active != null) {
-            manager.requestUndock(this, active.remote());
+    public void setDockEnabled(boolean enabled) {
+        if (dockEnabled == enabled) return;
+        dockEnabled = enabled;
+        releasedPartner = null;
+    }
+
+    private void toggleDock() {
+        if (dockEnabled && isDocked()) {
+            setDockEnabled(false);
             return;
         }
 
-        VehicleDockComponent candidate = findManualCandidate();
+        setDockEnabled(true);
+        VehicleDockComponent candidate = findCandidate();
         if (candidate != null) {
-            manager.requestDock(this, candidate);
+            getOwner().getDockingManagerC().requestDock(this, candidate);
         }
-    }
-
-    private boolean canToggleDock() {
-        return isDocked() || findManualCandidate() != null;
     }
 
     public boolean isDocked() {
         return getOwner().getDockingManagerC().isDocked(this);
     }
 
-    private VehicleDockComponent findManualCandidate() {
+    private VehicleDockComponent findCandidate() {
         DockingPart candidate = dockDetectionC.getDetected();
         if (!(candidate instanceof VehicleDockComponent other)) return null;
         if (other.isDisposed() || other.isDocked()) return null;
@@ -334,6 +346,12 @@ public class VehicleDockComponent extends VehicleInteractableComponent
         this.dockOnContact = dockOnContact;
     }
 
+    @Override
+    public boolean acceptsContactFrom(DockingPart other) {
+        return other != releasedPartner && DockingPart.super.acceptsContactFrom(other);
+    }
+
+    @Override
     public boolean isDockOnContact() {
         return dockOnContact;
     }
@@ -351,7 +369,8 @@ public class VehicleDockComponent extends VehicleInteractableComponent
 
     @Override
     public void onUndocked(DockingPart other) {
-        releasedPartner = other instanceof VehicleDockComponent otherDock ? otherDock : null;
+        releasedPartner = dockEnabled && other instanceof VehicleDockComponent otherDock
+            && otherDock.isDockEnabled() ? otherDock : null;
     }
 
     @Override
