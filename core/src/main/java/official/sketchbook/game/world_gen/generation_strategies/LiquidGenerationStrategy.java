@@ -1,6 +1,5 @@
 package official.sketchbook.game.world_gen.generation_strategies;
 
-import com.badlogic.gdx.utils.Array;
 import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
 import official.sketchbook.game.gameObject_related.liquid.model.LiquidData;
 import official.sketchbook.game.gameObject_related.liquid.model.RoomLiquid;
@@ -48,28 +47,11 @@ public class LiquidGenerationStrategy implements LayerGenerationResolver {
 
     @Override
     public void resolve(PhysicalPlayableRoom room, int layer) {
-        int[][] layerData = extractLayerData(room, layer);
-
-        Array<TileClusterUtil.ClusterRect> clusters = TileClusterUtil.findClusters(
-            layerData,
-            (originId, candidateId) -> originId == candidateId,
-            true,
-            EMPTY_TILE_ID
-        );
-
-        if (clusters.isEmpty()) return; // nada desse liquido nesta camada, nada a gerar
-
-        List<LiquidRegion> regionList = new ArrayList<>(clusters.size);
-
-        for (int i = 0; i < clusters.size; i++) {
-            TileClusterUtil.ClusterRect cluster = clusters.get(i);
-
-            // s? converte clusters que s?o de fato o id de liquido esperado
-            // (findClusters tamb?m agrupa outros ids n?o vazios presentes na
-            // camada ? aqui filtramos pra s? este liquido especifico)
-            if (layerData[cluster.y][cluster.x] != liquidTileId) continue;
-
-            regionList.add(toLiquidRegion(room, cluster));
+        List<LiquidRegion> regionList = new ArrayList<>();
+        for (var cluster : room.getTileClusters(layer)) {
+            if (room.getGridDataAt(layer, cluster.y, cluster.x) == liquidTileId) {
+                regionList.add(toLiquidRegion(room, cluster));
+            }
         }
 
         if (regionList.isEmpty()) return;
@@ -84,20 +66,5 @@ public class LiquidGenerationStrategy implements LayerGenerationResolver {
         float height = cluster.height * tileSizePx;
 
         return new LiquidRegion(x, y, width, height);
-    }
-
-    private int[][] extractLayerData(PhysicalPlayableRoom room, int layer) {
-        int height = room.gridHeight;
-        int width = room.gridWidth;
-
-        int[][] layerData = new int[height][width];
-
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                layerData[y][x] = room.getGridDataAt(layer, y, x);
-            }
-        }
-
-        return layerData;
     }
 }

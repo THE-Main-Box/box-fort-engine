@@ -1,8 +1,14 @@
 package official.sketchbook.engine.util.serialization.instantiation;
 
-public interface EmbeddedSaveData{
+import official.sketchbook.engine.dataSavingSys.SaveMapper;
 
-    SaveData toSaveData();
+/** Cada filho controla sua representação, inclusive quando precisa converter dados de runtime. */
+public interface EmbeddedSaveData {
+    default SaveData toSaveData() {
+        return SaveMapper.write(this);
+    }
 
-    void load(SaveData data);
+    default void load(SaveData data) {
+        SaveMapper.read(this, data);
+    }
 }

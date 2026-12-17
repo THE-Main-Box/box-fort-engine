@@ -1,6 +1,8 @@
 package official.sketchbook.game.components_related.vehicle.base;
 
 
+import official.sketchbook.engine.dataSavingSys.SaveMapper;
+import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.components.interfaces.util.Component;
 import official.sketchbook.game.gameObject_related.vehicle.VehicleSection;
 import official.sketchbook.game.util.enumerators.VehicleComponentType;
@@ -12,7 +14,7 @@ import java.util.Map;
 public abstract class VehicleBaseComponent implements Component, EmbeddedSaveData {
 
     /// Identificação
-    protected String  id;             //Id importante para decifrar quem é
+    @SaveField protected String id;             //Id importante para decifrar quem é
 
     ///Tipo de componente
     protected VehicleComponentType type;
@@ -31,13 +33,13 @@ public abstract class VehicleBaseComponent implements Component, EmbeddedSaveDat
     }
 
     @Override
-    public void load(SaveData data) {
-
+    public SaveData toSaveData() {
+        return SaveMapper.write(this).putTypeKey(SaveMapper.key(getClass()));
     }
 
     @Override
-    public SaveData toSaveData() {
-        return null;
+    public void load(SaveData data) {
+        SaveMapper.read(this, data);
     }
 
     public void attachToSection(VehicleSection section) {

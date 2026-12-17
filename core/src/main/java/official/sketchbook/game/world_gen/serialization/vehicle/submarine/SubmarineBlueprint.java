@@ -1,15 +1,29 @@
 package official.sketchbook.game.world_gen.serialization.vehicle.submarine;
 
+import official.sketchbook.engine.dataSavingSys.SaveType;
+import official.sketchbook.engine.dataSavingSys.OnInstantiate;
+import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
+import official.sketchbook.engine.world_gen.model.PlayableRoom;
+import official.sketchbook.game.gameObject_related.vehicle.Submarine;
+import official.sketchbook.game.components_related.vehicle.base.VehicleBaseComponent;
+import official.sketchbook.engine.dataSavingSys.SaveField;
 import com.badlogic.gdx.physics.box2d.World;
 import official.sketchbook.game.gameObject_related.vehicle.SubmarineNode;
 import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveData;
-import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 
+import com.badlogic.gdx.math.Vector2;
+import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.List;
 
+import static official.sketchbook.PhysicsConfiguration.toPixels;
+
+@SaveType(SubmarineBlueprint.TYPE_KEY)
 public class SubmarineBlueprint implements EmbeddedSaveData {
+    public static final String TYPE_KEY = "submarine_blueprint";
+    @SaveField
     public String tag;
+    @SaveField(required = false)
     public List<SubmarineNodeBlueprint> nodes = new ArrayList<>();
 
     public SubmarineBlueprint() {
@@ -20,13 +34,7 @@ public class SubmarineBlueprint implements EmbeddedSaveData {
         this.nodes = nodes;
     }
 
-    /**
-     * spawnX/spawnY é o ponto de origem do submarino inteiro — cada node
-     * soma seu próprio offsetX/Y a este mesmo ponto (não encadeado entre
-     * nodes). Não persistido em nenhum lugar: puramente parâmetro de
-     * chamada, decidido por quem está spawnando o sub (save state, ou
-     * spawn manual no editor/teste).
-     */
+    /** Todos os offsets usam a mesma origem em pixels. */
     public List<SubmarineNode> toSubmarineNodes(
         World physicsWorld,
         float spawnX,
@@ -34,29 +42,42 @@ public class SubmarineBlueprint implements EmbeddedSaveData {
     ) {
         List<SubmarineNode> result = new ArrayList<>(nodes.size());
 
-        for (int i = 0; i < nodes.size(); i++) {
-            result.add(nodes.get(i)
-                .toSubmarineNode(
-                    physicsWorld,
-                    spawnX,
-                    spawnY
-                )
-            );
+        for (var node : nodes) {
+            result.add(node.toSubmarineNode(physicsWorld, spawnX, spawnY));
         }
-
         return result;
     }
 
-    @Override
-    public SaveData toSaveData() {
-        return new SaveData()
-            .put("tag", tag)
-            .putEmbeddedList("nodes", nodes);
+    public static SubmarineBlueprint capture(Submarine submarine) {
+        var sections = submarine.getSections();
+        Vector2 origin = sections.get(0).getBody().getPosition();
+        var nodes = new ArrayList<SubmarineNodeBlueprint>(sections.size());
+        for (SubmarineNode node : sections) {
+            Vector2 position = node.getBody().getPosition();
+            nodes.add(new SubmarineNodeBlueprint(node,
+                toPixels(position.x - origin.x), toPixels(position.y - origin.y)));
+        }
+        return new SubmarineBlueprint(submarine.getName(), nodes);
     }
 
-    @Override
-    public void load(SaveData data) {
-        tag = data.getStringRequired("tag");
-        nodes = data.getEmbeddedList("nodes", SubmarineNodeBlueprint.class);
+    @OnInstantiate
+    public Submarine instantiate(PhysicalGameObjectDataManager manager, PlayableRoom room, Vector2 spawn) {
+        List<SubmarineNode> sections = toSubmarineNodes(manager.getPhysicsWorld(), spawn.x, spawn.y);
+        Submarine submarine = new Submarine(tag, manager, room, sections);
+        var byId = new HashMap<String, VehicleBaseComponent>();
+        for (int i = 0; i < nodes.size(); i++) {
+            SubmarineNode section = sections.get(i);
+            nodes.get(i).attachComponentsToNode(section);
+            for (var component : section.getVehicleComponentList()) {
+                byId.put(component.getId(), component);
+            }
+        }
+        // Grupos podem referenciar componentes de outros nodes.
+        for (var section : sections) {
+            for (var component : section.getVehicleComponentList()) {
+                component.resolveReferences(byId);
+            }
+        }
+        return submarine;
     }
 }

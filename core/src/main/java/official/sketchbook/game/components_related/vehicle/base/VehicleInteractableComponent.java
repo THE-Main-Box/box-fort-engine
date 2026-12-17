@@ -1,5 +1,6 @@
 package official.sketchbook.game.components_related.vehicle.base;
 
+import official.sketchbook.engine.dataSavingSys.SaveField;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.physics.box2d.Fixture;
 import official.sketchbook.engine.components.coordinates.Transform;
@@ -18,9 +19,10 @@ import static official.sketchbook.PhysicsConfiguration.toMeters;
 
 public abstract class VehicleInteractableComponent extends VehicleBaseComponent implements InteractableObjectII {
     /// Dados da fixture
-    public FixtureData
-        triggerFixData,
-        fixData;
+    @SaveField(value = "trigger_fix_data", required = false)
+    public FixtureData triggerFixData;
+    @SaveField(value = "fix_data", required = false)
+    public FixtureData fixData;
 
     /// Lista de fixtures do objeto
     public List<Fixture> fixList = new ArrayList<>();

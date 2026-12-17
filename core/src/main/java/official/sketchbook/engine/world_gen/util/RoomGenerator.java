@@ -14,6 +14,10 @@ public class RoomGenerator {
     private static final int SKIP_STYLE = -1;
 
     public static void generate(PhysicalPlayableRoom room) {
+        generate(room, LayerGenerationRegistry.GLOBAL);
+    }
+
+    public static void generate(PhysicalPlayableRoom room, LayerGenerationRegistry registry) {
         int layerCount = room.getLayerCount();
 
         for (int layer = 0; layer < layerCount; layer++) {
@@ -21,7 +25,7 @@ public class RoomGenerator {
 
             if (style == SKIP_STYLE) continue;
 
-            LayerGenerationResolver resolver = LayerGenerationRegistry.GLOBAL.get(style);
+            LayerGenerationResolver resolver = registry.get(style);
 
             if (resolver == null) continue; // estilo sem resolver registrado ? ignora, n?o quebra a sala inteira
 

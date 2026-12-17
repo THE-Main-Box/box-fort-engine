@@ -1,0 +1,43 @@
+{
+"version": 1,
+"id": 27832,
+"name": "flooded_test_room",
+"tile_size": 8,
+"layer_generation_styles": {
+	"items": [ 0, 1 ]
+},
+"grid": {
+	"width": 234,
+	"height": 42,
+	"layers": [
+		{
+			"chunks": [ 0, 1, 234, 1, 234, 1, 1, 41, 467, 1, 1, 41, 9595, 1, 232, 1 ]
+		},
+		{
+			"chunks": [ 234, 2, 234, 10 ]
+		}
+	]
+},
+"generators": [
+	{
+		"tiles": [
+			{
+				"id": 1,
+				"object_type": "ENVIRONMENT",
+				"category": "ENVIRONMENT",
+				"mask": [ "ENTITIES", "PROJECTILES", "SENSOR", "VEHICLE" ],
+				"mergeable": true,
+				"own_body": false,
+				"sensor": false,
+				"density": 0.0,
+				"restitution": 0.0,
+				"friction": 0.0
+			}
+		],
+		"style": 0,
+		"__type": "structure"
+	},
+	{ "tile_id": 2, "id": 2, "name": "water", "density": 8.0, "drag": 3.0, "style": 1, "__type": "liquid" }
+],
+"__type": "world"
+}

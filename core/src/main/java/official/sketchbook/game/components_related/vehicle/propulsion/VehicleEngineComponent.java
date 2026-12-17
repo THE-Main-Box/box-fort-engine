@@ -1,5 +1,7 @@
 package official.sketchbook.game.components_related.vehicle.propulsion;
 
+import official.sketchbook.engine.dataSavingSys.SaveField;
+import official.sketchbook.engine.dataSavingSys.SaveType;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
 import official.sketchbook.engine.components.coordinates.Transform;
@@ -16,6 +18,7 @@ import java.util.Objects;
 import static official.sketchbook.PhysicsConfiguration.PPM;
 import static official.sketchbook.PhysicsConfiguration.toMeters;
 
+@SaveType(VehicleEngineComponent.TYPE_KEY)
 public class VehicleEngineComponent extends VehicleBaseComponent implements
     WirableObjectII,
     WiringControllableObjectII,
@@ -33,28 +36,38 @@ public class VehicleEngineComponent extends VehicleBaseComponent implements
     private final Vector2 worldApplicationPoint = new Vector2();
 
     /// Deslocamento do motor em rela??o ao centro da body em pixels
-    private float offsetX, offsetY;
+    @SaveField(value = "offset_x", required = false)
+    private float offsetX;
+    @SaveField(value = "offset_y", required = false)
+    private float offsetY;
 
     /// For?a m?xima de empuxo em unidades de pixel ? convertida pra metros na aplica??o
+    @SaveField(value = "max_force", required = false)
     private float maxForce;
 
     /// Limites de pot?ncia ? definem a capacidade de movimento do motor
-    private float minPower;   // 0 = sem reverso, -1 = reverso total
-    private float maxPower;   // 0 = sem frente, 1 = frente total
+    @SaveField(value = "min_power", required = false)
+    private float minPower = -1f;   // 0 = sem reverso, -1 = reverso total
+    @SaveField(value = "max_power", required = false)
+    private float maxPower = 1f;   // 0 = sem frente, 1 = frente total
 
     /// Pot?ncia atual ? aproxima-se do targetPower gradualmente
+    @SaveField(value = "power", required = false)
     private float power;
 
     /// Pot?ncia alvo ? definida pela config do grupo
     private float targetPower;
 
     /// Taxa de acelera??o por segundo ? quanto de pot?ncia ganha/perde por segundo
+    @SaveField(value = "acceleration_rate", required = false)
     private float accelerationRate;
 
     /// Se o motor est? ligado
+    @SaveField(value = "active", required = false)
     private boolean active;
 
     /// Se o motor est? quebrado
+    @SaveField(value = "broken", required = false)
     private boolean broken;
 
     /// Transform do motor ? atualizado no postUpdate com posi??o mundial
@@ -167,21 +180,12 @@ public class VehicleEngineComponent extends VehicleBaseComponent implements
 
     @Override
     public SaveData saveWiringConfig(WiringConfig config) {
-        if (!(config instanceof VehicleEngineConfig cfg)) return null;
-
-        SaveData data = new SaveData().put("power", cfg.power());
-        if (cfg.active() != null) {
-            data.put("active", cfg.active());
-        }
-        return data;
+        return config instanceof VehicleEngineConfig cfg ? cfg.toSaveData() : null;
     }
 
     @Override
     public void loadWiringConfig(SaveData data) {
-        if (data == null) return;
-        float power = data.getFloat("power", 0f);
-        Boolean active = data.has("active") ? data.getBoolean("active", false) : null;
-        this.currentConfig = new VehicleEngineConfig(power, active);
+        if (data != null) currentConfig = VehicleEngineConfig.fromSaveData(data);
     }
 
     @Override
@@ -237,43 +241,17 @@ public class VehicleEngineComponent extends VehicleBaseComponent implements
 
     @Override
     public SaveData toSaveData() {
-        return new SaveData()
-            .put("id", id)
-            .putTypeKey(TYPE_KEY)
+        return super.toSaveData()
             .put("local_dir_x", localThrustDir.x)
-            .put("local_dir_y", localThrustDir.y)
-            .put("offset_x", offsetX)
-            .put("offset_y", offsetY)
-            .put("max_force", maxForce)
-            .put("min_power", minPower)
-            .put("max_power", maxPower)
-            .put("power", power)
-            .put("acceleration_rate", accelerationRate)
-            .put("active", active)
-            .put("broken", broken);
+            .put("local_dir_y", localThrustDir.y);
     }
 
     @Override
     public void load(SaveData data) {
-        this.id = data.getStringRequired("id");
-
-        float dirX = data.getFloat("local_dir_x", 1f);
-        float dirY = data.getFloat("local_dir_y", 0f);
-        this.localThrustDir = new Vector2(dirX, dirY).nor();
-
-        this.offsetX = data.getFloat("offset_x", 0f);
-        this.offsetY = data.getFloat("offset_y", 0f);
-        this.maxForce = data.getFloat("max_force", 0f);
-        this.minPower = data.getFloat("min_power", -1f);
-        this.maxPower = data.getFloat("max_power", 1f);
-        this.power = data.getFloat("power", 0f);
-        this.targetPower = this.power;
-        this.accelerationRate = data.getFloat("acceleration_rate", 0f);
-        this.active = data.getBoolean("active", false);
-        this.broken = data.getBoolean("broken", false);
-
-        this.type = VehicleComponentType.PHYSICAL_INTERNAL;
-        this.currentConfig = new VehicleEngineConfig(power, active);
+        super.load(data);
+        localThrustDir = new Vector2(data.getFloat("local_dir_x", 1f), data.getFloat("local_dir_y", 0f)).nor();
+        targetPower = power;
+        type = VehicleComponentType.PHYSICAL_INTERNAL;
+        currentConfig = new VehicleEngineConfig(power, active);
     }
-
 }

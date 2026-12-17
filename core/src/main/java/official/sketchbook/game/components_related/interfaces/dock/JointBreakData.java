@@ -24,6 +24,8 @@ public record JointBreakData(
     public enum Cause {
         /// Este dock esticou além do limite (as âncoras se afastaram)
         STRETCH,
+        FORCE,
+        TORQUE,
         /// Outro dock do mesmo par de nodes quebrou, e este caiu junto
         PAIR_COLLAPSE,
         /// Pedido por outro sistema (dano, explosão etc.) via requestJointBreak

@@ -1,9 +1,9 @@
 package official.sketchbook.engine.world_gen.blueprint.embedded;
 
 
+import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveData;
-import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 
 /**
  * Espelha FixtureData 1:1 — puramente dados, sem lógica. Existe como
@@ -15,64 +15,18 @@ import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 public class FixtureDataBlueprint
     implements EmbeddedSaveData {
 
-    public float
-        density,
-        restitution,
-        friction;
-
-    public float
-        offsetX,
-        offsetY,
-        radius,
-        width,
-        height;
-
-    public short
-        categoryBit,
-        maskBit;
-
-    public boolean
-        isCircle,
-        isSensor;
-
-    public FixtureDataBlueprint() {
-    }
-
-    @Override
-    public SaveData toSaveData() {
-        return new SaveData()
-            .put("density", density)
-            .put("restitution", restitution)
-            .put("friction", friction)
-            .put("offset_x", offsetX)
-            .put("offset_y", offsetY)
-            .put("radius", radius)
-            .put("width", width)
-            .put("height", height)
-            .put("category_bit", categoryBit)
-            .put("mask_bit", maskBit)
-            .put("is_circle", isCircle)
-            .put("is_sensor", isSensor);
-    }
-
-    @Override
-    public void load(SaveData data) {
-        density = data.getFloatRequired("density");
-        restitution = data.getFloatRequired("restitution");
-        friction = data.getFloatRequired("friction");
-
-        offsetX = data.getFloatRequired("offset_x");
-        offsetY = data.getFloatRequired("offset_y");
-        radius = data.getFloatRequired("radius");
-        width = data.getFloatRequired("width");
-        height = data.getFloatRequired("height");
-
-        categoryBit = (short) data.getIntRequired("category_bit");
-        maskBit = (short) data.getIntRequired("mask_bit");
-
-        isCircle = data.getBooleanRequired("is_circle");
-        isSensor = data.getBooleanRequired("is_sensor");
-    }
+    @SaveField public float density;
+    @SaveField public float restitution;
+    @SaveField public float friction;
+    @SaveField(value = "offset_x") public float offsetX;
+    @SaveField(value = "offset_y") public float offsetY;
+    @SaveField public float radius;
+    @SaveField public float width;
+    @SaveField public float height;
+    @SaveField(value = "category_bit") public short categoryBit;
+    @SaveField(value = "mask_bit") public short maskBit;
+    @SaveField(value = "is_circle") public boolean isCircle;
+    @SaveField(value = "is_sensor") public boolean isSensor;
 
     public static FixtureDataBlueprint toBlueprint(FixtureData data) {
         if (data == null) return null;

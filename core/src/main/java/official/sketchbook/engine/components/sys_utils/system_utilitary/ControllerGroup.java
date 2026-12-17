@@ -1,6 +1,8 @@
 package official.sketchbook.engine.components.sys_utils.system_utilitary;
 
 
+import official.sketchbook.engine.dataSavingSys.SaveField;
+import official.sketchbook.engine.dataSavingSys.SaveMapper;
 import official.sketchbook.game.components_related.interfaces.interaction.WiringControllableObjectII;
 import official.sketchbook.game.components_related.interfaces.interaction.SerializableWirableConfigurable;
 import official.sketchbook.game.components_related.interfaces.interaction.WirableConfigurable;
@@ -21,10 +23,13 @@ public class ControllerGroup implements EmbeddedSaveData {
     private final ArrayList<WiringControllableObjectII> targets;
     private final IdentityHashMap<WiringControllableObjectII, WiringConfig> configMap;
 
-    /// Estado bruto entre load() e resolveReferences() ? nunca consultado
-    /// depois que a resolu??o termina (targets/configMap j? cont?m tudo).
-    private List<String> pendingTargetIds;
-    private SaveData pendingConfigs;
+    private static class State {
+        @SaveField String name;
+        @SaveField(value = "target_ids", required = false) List<String> ids = new ArrayList<>();
+        @SaveField(required = false) SaveData configs = new SaveData();
+    }
+
+    private State pending;
 
     public ControllerGroup(String name) {
         this.name = name;
@@ -97,11 +102,9 @@ public class ControllerGroup implements EmbeddedSaveData {
 
     @Override
     public SaveData toSaveData() {
-        SaveData data = new SaveData().put("name", name);
-
-        List<String> ids = new ArrayList<>(targets.size());
-        SaveData configsBlock = new SaveData();
-
+        if (pending != null) return SaveMapper.write(pending);
+        State state = new State();
+        state.name = name;
         for (int i = 0; i < targets.size(); i++) {
             WiringControllableObjectII target = targets.get(i);
 
@@ -110,29 +113,27 @@ public class ControllerGroup implements EmbeddedSaveData {
             if (!(target instanceof VehicleBaseComponent)) continue;
 
             String targetId = ((VehicleBaseComponent) target).getId();
-            ids.add(targetId);
+            state.ids.add(targetId);
 
             if (target instanceof SerializableWirableConfigurable) {
                 WiringConfig groupConfig = configMap.get(target); // a config DESTE grupo, não a atual do componente
                 if (groupConfig != null) {
                     SaveData configData = ((SerializableWirableConfigurable) target).saveWiringConfig(groupConfig);
                     if (configData != null) {
-                        configsBlock.put(targetId, configData);
+                        state.configs.put(targetId, configData);
                     }
                 }
             }
         }
 
-        data.putStringList("target_ids", ids);
-        data.put("configs", configsBlock);
-        return data;
+        return SaveMapper.write(state);
     }
 
     @Override
     public void load(SaveData data) {
-        this.name = data.getStringRequired("name");
-        this.pendingTargetIds = data.getStringList("target_ids");
-        this.pendingConfigs = data.getSaveData("configs"); // nunca null, pode vir vazio
+        pending = new State();
+        SaveMapper.read(pending, data);
+        name = pending.name;
     }
 
     /**
@@ -143,10 +144,10 @@ public class ControllerGroup implements EmbeddedSaveData {
      * pode ter sido removido/renomeado entre saves).
      */
     public void resolveReferences(Map<String, VehicleBaseComponent> byId) {
-        if (pendingTargetIds == null) return;
+        if (pending == null) return;
 
-        for (int i = 0; i < pendingTargetIds.size(); i++) {
-            String targetId = pendingTargetIds.get(i);
+        for (int i = 0; i < pending.ids.size(); i++) {
+            String targetId = pending.ids.get(i);
 
             VehicleBaseComponent resolved = byId.get(targetId);
             if (!(resolved instanceof WiringControllableObjectII)) continue;
@@ -154,14 +155,13 @@ public class ControllerGroup implements EmbeddedSaveData {
             WiringControllableObjectII target = (WiringControllableObjectII) resolved;
             add(target);
 
-            if (pendingConfigs.has(targetId) && target instanceof SerializableWirableConfigurable) {
-                SaveData configData = pendingConfigs.getSaveData(targetId);
+            if (pending.configs.has(targetId) && target instanceof SerializableWirableConfigurable) {
+                SaveData configData = pending.configs.getSaveData(targetId);
                 ((SerializableWirableConfigurable) target).loadWiringConfig(configData);
                 setConfig(target, ((WirableConfigurable) target).getCurrentConfiguration());
             }
         }
 
-        pendingTargetIds = null;
-        pendingConfigs = null;
+        pending = null;
     }
 }

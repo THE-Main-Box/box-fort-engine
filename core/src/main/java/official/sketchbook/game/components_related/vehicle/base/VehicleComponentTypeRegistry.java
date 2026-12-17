@@ -1,43 +1,32 @@
 package official.sketchbook.game.components_related.vehicle.base;
 
-import java.util.HashMap;
+import official.sketchbook.engine.dataSavingSys.SaveMapper;
+import official.sketchbook.engine.util.serialization.instantiation.SaveData;
+import official.sketchbook.game.components_related.vehicle.VehicleControllerComponent;
+import official.sketchbook.game.components_related.vehicle.VehicleDockComponent;
+import official.sketchbook.game.components_related.vehicle.VehicleDockDoorComponent;
+import official.sketchbook.game.components_related.vehicle.VehicleDoor;
+import official.sketchbook.game.components_related.vehicle.propulsion.VehicleEngineComponent;
+
+import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
-/**
- * Registro central de f?bricas de VehicleBaseComponent, por type key.
- * Mesmo padr?o de SaveDataInstanceRegistry, mas dedicado a componentes
- * de ve?culo ? o contrato de reconstru??o ? diferente (attach + init
- * em vez de newInstance com contexto), ent?o n?o faz sentido reusar o
- * registry de save top-level pra isso.
- */
-public class VehicleComponentTypeRegistry {
+/** Somente tipos conhecidos podem ser construídos a partir de __type. */
+public final class VehicleComponentTypeRegistry {
+    private VehicleComponentTypeRegistry() {}
 
-    public static final VehicleComponentTypeRegistry GLOBAL = new VehicleComponentTypeRegistry();
+    private static final Map<String, Class<? extends VehicleBaseComponent>> TYPES =
+        List.<Class<? extends VehicleBaseComponent>>of(
+            VehicleDoor.class, VehicleDockComponent.class, VehicleDockDoorComponent.class,
+            VehicleEngineComponent.class, VehicleControllerComponent.class
+        ).stream().collect(Collectors.toUnmodifiableMap(SaveMapper::key, Function.identity()));
 
-    private final Map<String, Supplier<VehicleBaseComponent>> factories = new HashMap<>();
-
-    public void register(String key, Supplier<VehicleBaseComponent> factory) {
-        if (key == null || key.isEmpty()) {
-            throw new IllegalArgumentException("Type key não pode ser vazia");
-        }
-        if (factories.containsKey(key)) {
-            throw new IllegalStateException(
-                "VehicleBaseComponent já registrado pra key: " + key + " — use uma key diferente."
-            );
-        }
-        factories.put(key, factory);
-    }
-
-    public VehicleBaseComponent create(String key) {
-        Supplier<VehicleBaseComponent> factory = factories.get(key);
-        if (factory == null) {
-            throw new IllegalStateException("Nenhum VehicleBaseComponent registrado pra key: " + key);
-        }
-        return factory.get();
-    }
-
-    public boolean isRegistered(String key) {
-        return factories.containsKey(key);
+    public static VehicleBaseComponent load(SaveData data) {
+        String key = data.getTypeKey();
+        var type = key == null ? null : TYPES.get(key);
+        if (type == null) throw new IllegalArgumentException("Componente desconhecido: " + key);
+        return SaveMapper.document(data, type);
     }
 }

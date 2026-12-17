@@ -2,16 +2,7 @@ package official.sketchbook.engine.world_gen.util;
 
 import com.badlogic.gdx.utils.IntMap;
 
-/**
- * Registro global de resolvers de gera??o por camada, indexados pelo mesmo
- * int que PhysicalPlayableRoom.layerGenerationStyle usa (-1 = n?o gerar,
- * fora do registro tamb?m = n?o gerar; 0+ = estilo espec?fico).
- * <p>
- * Populado do lado do jogo via register(...), consultado pelo engine sem
- * conhecer as implementa??es concretas ? mesmo padr?o de
- * SaveDataInstanceRegistry (registro est?tico global, chaves conhecidas
- * de fora).
- */
+/** Registro de estilos por mundo. O registro global continua disponível para salas avulsas. */
 public class LayerGenerationRegistry {
 
     public static final LayerGenerationRegistry GLOBAL = new LayerGenerationRegistry();

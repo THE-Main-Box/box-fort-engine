@@ -1,5 +1,6 @@
 package official.sketchbook.game.components_related.interfaces.dock;
 
+import official.sketchbook.game.util.constants.WorldConstants.Docking;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
 
@@ -11,6 +12,11 @@ public interface DockingPart {
 
     float DIMENSION_EPSILON = 0.001f;
     float ALIGNMENT_TOLERANCE_RAD = 15f * MathUtils.degreesToRadians;
+
+    // Saves antigos só têm limite de distância.
+    default float getMaxForce() { return Float.POSITIVE_INFINITY; }
+    default float getMaxTorque() { return Float.POSITIVE_INFINITY; }
+    default float getBreakDistancePx() { return Docking.DEFAULT_BREAK_DISTANCE_PX; }
 
     Dockable getOwner();
 

@@ -1,34 +1,26 @@
 package official.sketchbook.engine.world_gen.blueprint.room;
 
-/**
- * Dados m?nimos pra reconstruir uma PhysicalPlayableRoom via RoomGenerator:
- * dimens?es + estilo de gera??o por camada, e opcionalmente uma grid j?
- * pronta (quando a blueprint n?o ? procedural).
- * <p>
- * N?O guarda nada de resultado f?sico (nativeBodies, RoomLiquid, etc) ?
- * isso ? sempre recriado pelos resolvers a partir do que est? aqui.
- */
-public class RoomBlueprint {
+import official.sketchbook.engine.dataSavingSys.SaveField;
+import official.sketchbook.engine.dataSavingSys.SaveType;
+import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveData;
+import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 
-    /// Identidade real, usada como chave de persist?ncia/lookup
-    public final int id;
+@SaveType("room_blueprint")
+public class RoomBlueprint implements EmbeddedSaveData {
+    @SaveField public int id;
+    @SaveField(required = false) public String name;
+    @SaveField("grid_width") public int gridWidth;
+    @SaveField("grid_height") public int gridHeight;
+    @SaveField("layer_generation_styles") public int[] layerGenerationStyles;
+    @SaveField(value = "grid", required = false) public int[][][] grid;
 
-    /// Label opcional, s? pra debug/tooling ? nunca usado como chave
-    public final String name;
+    public RoomBlueprint() {}
 
-    public final int gridWidth;
-    public final int gridHeight;
-
-    /// ?ndice = camada, valor = estilo de gera??o daquela camada
-    public final int[] layerGenerationStyles;
-
-    /**
-     * Grid j? pronta, opcional. Null significa "esta blueprint n?o traz
-     * grid pronta" ? quem consome decide o que fazer (normalmente,
-     * significa que algum resolver da pipeline ? respons?vel por gerar
-     * a grid proceduralmente, n?o a blueprint).
-     */
-    public final int[][][] grid;
+    @Override
+    public void load(SaveData data) {
+        EmbeddedSaveData.super.load(data);
+        if (name == null || name.isEmpty()) name = data.getString("debug_name", String.valueOf(id));
+    }
 
     public RoomBlueprint(
         int id,
