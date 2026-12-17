@@ -196,15 +196,7 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     // ACIONAMENTO
     // ============================================================
 
-    /**
-     * Roda o raycast (chamada explícita e ÚNICA — dockDetectionC não é um componente
-     * registrado à parte) e, se achou candidato compatível e livre, enfileira o pedido
-     * de dock no manager. O manager processa a fila no PRÓPRIO postUpdate() dele —
-     * então isso só funciona de fato se DockManagerComponent estiver registrado no
-     * componentManager do node com a flag de postUpdate LIGADA (terceiro argumento de
-     * componentManager.add(dockManagerC, ..., true)). Sem isso, requestDock() enfileira
-     * e o pedido nunca é consumido.
-     */
+    /** Detecta após a física. O manager consome o pedido no próximo update. */
     @Override
     protected void executePostUpdate() {
         dockDetectionC.detectDock();

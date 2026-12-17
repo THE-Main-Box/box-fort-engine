@@ -14,12 +14,14 @@ import official.sketchbook.engine.world_gen.model.PlayableRoom;
 import official.sketchbook.game.dataManager_related.GameObjectDataManager;
 import official.sketchbook.game.gameObject_related.player.Player;
 
+import static official.sketchbook.game.gameObject_related.player.Player.State.PLAYER_FILE;
+import static official.sketchbook.game.world_gen.serialization.world.WorldSave.WORLD_FILE;
+
+
 /** Carrega a sala antes dos objetos. */
 public class SaveFileLoader {
 
-    private static final String WORLD_FILE = "world.json";
     private static final String DEFAULT_ROOM = "flooded_test_room.json";
-    private static final String PLAYER_FILE = "player.json";
 
     private WorldSave world;
     private final GameObjectDataManager objectManager;

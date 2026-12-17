@@ -2,7 +2,6 @@ package official.sketchbook.game.components_related.player;
 
 import com.badlogic.gdx.Input;
 import official.sketchbook.engine.components.base.KeyBoundControllerComponent;
-import official.sketchbook.engine.util.enumerators.Direction;
 import official.sketchbook.game.components_related.vehicle.VehicleControllerComponent;
 import official.sketchbook.game.gameObject_related.player.Player;
 import official.sketchbook.game.util.values.ControlKeys;
@@ -11,20 +10,8 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
 
     public Player player;
 
-    private float accelToApply = 100;
-
-    private boolean
-        upPressed = false,
-        downPressed = false,
-        leftPressed = false,
-        rightPressed = false;
-
-    private Direction lastDirectionPressed = Direction.STILL;
-
-    // Estado anterior armazenado para compara��o
-    private Direction lastAppliedDirection = Direction.STILL;
-    private float lastAppliedAccel = 0;
-    private boolean lastCanAccelerate = false;
+    private boolean upPressed, downPressed, leftPressed, rightPressed;
+    private int lastHorizontal;
 
     public PlayerControllerComponent(Player player) {
         this.player = player;
@@ -63,95 +50,32 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
     }
 
     public void left(boolean pressed) {
-        if (leftPressed == pressed) return;
         leftPressed = pressed;
-        if (pressed) lastDirectionPressed = Direction.LEFT;
+        if (pressed) lastHorizontal = -1;
     }
 
     public void right(boolean pressed) {
-        if (rightPressed == pressed) return;
         rightPressed = pressed;
-        if (pressed) lastDirectionPressed = Direction.RIGHT;
+        if (pressed) lastHorizontal = 1;
     }
 
     @Override
     public void update(float delta) {
-        super.update(delta);
         if (player == null) return;
+        super.update(delta);
 
-        updateMovement();
+        int x = leftPressed && rightPressed ? lastHorizontal : direction(leftPressed, rightPressed);
+        if (x != 0) player.getTransform().mirrorX = x < 0;
+
+        player.applyMovementInput(x, direction(downPressed, upPressed));
+    }
+
+    private static int direction(boolean negative, boolean positive) {
+        return (positive ? 1 : 0) - (negative ? 1 : 0);
     }
 
     @Override
-    public void initObject() {
-    }
-
-    private void updateMovement() {
-        Direction movementDirection;
-
-        // L�gica de dire��o com early exit
-        if (leftPressed && !rightPressed) {
-            movementDirection = Direction.LEFT;
-        } else if (!leftPressed && rightPressed) {
-            movementDirection = Direction.RIGHT;
-        } else if (!leftPressed && !rightPressed) {
-            movementDirection = Direction.STILL;
-        } else {
-            movementDirection = lastDirectionPressed;
-        }
-
-        // S� atualiza se houve mudan�a de dire��o
-        if (movementDirection != lastAppliedDirection) {
-            applyDirectionChange(movementDirection);
-            lastAppliedDirection = movementDirection;
-        }
-
-        if(upPressed) {
-            player.getLiquidInteractionC().setMass(
-                player.getLiquidInteractionC().getMass() - 0.1f
-            );
-        }else if(downPressed){
-            player.getLiquidInteractionC().setMass(
-                player.getLiquidInteractionC().getMass() + 0.1f
-            );
-        }
-
-//        System.out.println(player.getLiquidInteractionC().getMass());
-    }
-
-    private void applyDirectionChange(Direction direction) {
-        switch (direction) {
-            case LEFT:
-                player.getTransform().mirrorX = true;
-                setXMovement(true, -accelToApply);
-                break;
-            case RIGHT:
-                player.getTransform().mirrorX = false;
-                setXMovement(true, accelToApply);
-                break;
-            case STILL:
-                setXMovement(false, 0);
-                break;
-        }
-    }
-
-    private void setXMovement(boolean canAccelerate, float accel) {
-        // S� faz setters se realmente algo mudou
-        if (lastCanAccelerate != canAccelerate) {
-            player.getMoveC().dataComponent.xAxis.canAccelerate = canAccelerate;
-            lastCanAccelerate = canAccelerate;
-        }
-
-        if (lastAppliedAccel != accel) {
-            player.getMoveC().dataComponent.xAxis.acceleration = accel;
-            lastAppliedAccel = accel;
-        }
-    }
-
-    @Override
-    public void executeDispose() {
-        super.executeDispose();
-    }
+    public void initObject() {}
 
     public void nullifyReferences() {
         player = null;

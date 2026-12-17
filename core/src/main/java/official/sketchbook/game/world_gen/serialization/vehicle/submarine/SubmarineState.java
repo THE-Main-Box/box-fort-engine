@@ -16,6 +16,10 @@ public class SubmarineState {
     @SaveField("spawn_x") public float spawnX;
     @SaveField("spawn_y") public float spawnY;
 
+    public static String fileName(String tag) {
+        return tag + "_state.json";
+    }
+
     public SubmarineState() {}
 
     public SubmarineState(SubmarineBlueprint submarine, float spawnX, float spawnY) {
