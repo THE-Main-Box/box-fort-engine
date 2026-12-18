@@ -226,6 +226,7 @@ public class Player extends AnimatedRenderableRoomGameObject
     private void initRenderingComponent() {
         if (playerSheet == null) {
             playerSheet = new Texture(PLAYER_SHEET_PATH);
+            sheetDisposed = false;
         }
 
         TwoDObjectAnimationPlayer aniPlayer = new TwoDObjectAnimationPlayer();
@@ -396,7 +397,7 @@ public class Player extends AnimatedRenderableRoomGameObject
     }
 
     public static void disposeStaticResources() {
-        controllerC.dispose();
+        if (controllerC != null) controllerC.dispose();
         controllerC = null;
         disposeSheet();
     }
@@ -407,7 +408,7 @@ public class Player extends AnimatedRenderableRoomGameObject
     }
 
     private static void disposeSheet() {
-        if (sheetDisposed) return;
+        if (sheetDisposed || playerSheet == null) return;
         playerSheet.dispose();
         playerSheet = null;
         sheetDisposed = true;

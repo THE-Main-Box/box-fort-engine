@@ -17,6 +17,7 @@ import official.sketchbook.game.projectile_related.model.Bullet;
 
 import static official.sketchbook.DebugConfiguration.*;
 import static official.sketchbook.GameConfiguration.*;
+import static official.sketchbook.Main.GameState.*;
 import static official.sketchbook.PhysicsConfiguration.*;
 
 public class PlayScreen extends BaseScreen {
@@ -24,6 +25,7 @@ public class PlayScreen extends BaseScreen {
     private OrthographicCameraManager uiCameraManager;
     private OrthographicCameraManager gameCameraManager;
     private BitmapFont font;
+    private MenuPanel pauseMenu;
 
     private GameObjectDataManager worldManager;
 
@@ -38,18 +40,12 @@ public class PlayScreen extends BaseScreen {
         super.initSystems();
 
         //Cria as câmeras
-        this.uiCameraManager = new OrthographicCameraManager(
-            Gdx.graphics.getWidth(),
-            Gdx.graphics.getHeight()
-        );
+        this.uiCameraManager = OrthographicCameraManager.createUiCamera();
 
         this.gameCameraManager = new OrthographicCameraManager(
             TOTAL_WIDTH_PX,
             TOTAL_HEIGHT_PX
         );
-
-        this.font = new BitmapFont();
-        this.font.getRegion().getTexture().setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
 
         //Cria o manager do mundo
         this.worldManager = new GameObjectDataManager(
@@ -63,6 +59,11 @@ public class PlayScreen extends BaseScreen {
             VELOCITY_ITERATIONS,
             POSITION_ITERATIONS
         );
+
+        this.font = new BitmapFont();
+        this.font.getRegion().getTexture().setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+
+        pauseMenu = new MenuPanel(app.menuStyle, uiCameraManager, "Paused", "Resume", "Reset", "Return to Menu");
 
         //AGORA passa a câmera ao manager (que já tem seus limites configurados)
         worldManager.setGameCamera(gameCameraManager);
@@ -113,27 +114,22 @@ public class PlayScreen extends BaseScreen {
             }
         }
 
-        if (Gdx.input.isKeyPressed(
-            Input.Keys.ESCAPE
-        )) {
-//            PlayableRoom room = new PlayableRoom(
-//                0,
-//                0,
-//                0,
-//                worldManager.getPhysicsWorld()
-//            );
-//
-//            worldManager.setCurrentRoom(
-//                room
-//            );
+    }
 
-            worldManager.removeObject(worldManager.mainPlayer);
-//            worldManager.destroyManager();
-//            worldManager.disposeGraphics();
+    @Override
+    public void render(float delta) {
+        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+            pauseMenu.reset();
+            app.setCurrentScreenByGameState(currentState == PAUSED ? PLAYING : PAUSED);
+        } else if (currentState == PAUSED) {
+            switch (pauseMenu.input()) {
+                case 0 -> app.setCurrentScreenByGameState(PLAYING);
+                case 1 -> { app.resetGame(); return; }
+                case 2 -> { app.setCurrentScreenByGameState(MAIN_MENU); return; }
+            }
         }
-
-
-
+        if (currentState == PAUSED) renderSystem.draw(0);
+        else super.render(delta);
     }
 
     @Override
@@ -172,6 +168,10 @@ public class PlayScreen extends BaseScreen {
     @Override
     public void drawUI(SpriteBatch batch) {
 
+        if (currentState == PAUSED) {
+            pauseMenu.draw(batch, true, "Esc para continuar");
+            return;
+        }
         if (show_fps_ups_metrics) {
             font.draw(                              //Mostra o fps
                 batch,
@@ -209,15 +209,20 @@ public class PlayScreen extends BaseScreen {
     }
 
     @Override
-    public void show() {
+    public void show() {}
 
+    @Override
+    public void dispose() {
+        super.dispose();
+        font.dispose();
     }
 
     @Override
     public void resize(int width, int height) {
         super.resize(width, height);
         resizeUiCamera(uiCameraManager, width, height);
-        gameCameraManager.updateViewport(width, height);
+        pauseMenu.resize();
+        gameCameraManager.getViewport().update(width, height, false);
     }
 
 

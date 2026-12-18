@@ -4,6 +4,7 @@ import static official.sketchbook.game.util.path.AssetsPaths.SpriteSheetPath.ENT
 import static official.sketchbook.game.util.path.AssetsPaths.SpriteSheetPath.TILE_SS_PATH;
 
 public class GameAssetsPaths {
+    public static final String MENU_FONT = "fonts/LiberationSans-Bold.ttf";
 
     //TODO:ADICIONAR AQUI AS PATHS DOS ASSETS USADOS NO JOGO
     public static class EntitiesAssetsPaths {

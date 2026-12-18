@@ -27,8 +27,8 @@ public class GameUpdateSystem extends SingleThreadUpdateSystem {
     @Override
     protected void executeDispose() {
         if (gameObjectManager != null) {
-            gameObjectManager.dispose();
             gameObjectManager.disposeGraphics();
+            gameObjectManager.dispose();
         }
     }
 }

@@ -4,6 +4,7 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.utils.viewport.ExtendViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
+import com.badlogic.gdx.utils.viewport.ScreenViewport;
 
 public class OrthographicCameraManager {
     private final OrthographicCamera camera;
@@ -151,6 +152,17 @@ public class OrthographicCameraManager {
 
     public Viewport getViewport() {
         return viewport;
+    }
+
+    private OrthographicCameraManager() {
+        camera = new OrthographicCamera();
+        viewport = new ScreenViewport(camera);
+        updateViewport(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+    }
+
+    /** Interface em pixels, independente do zoom e da resolução lógica do mundo. */
+    public static OrthographicCameraManager createUiCamera() {
+        return new OrthographicCameraManager();
     }
 
     public static OrthographicCameraManager createNewCamera() {

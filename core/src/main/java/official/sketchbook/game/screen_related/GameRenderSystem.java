@@ -32,7 +32,7 @@ public class GameRenderSystem extends SingleThreadRenderSystem {
     protected void executeSelfUpdateVisuals(float delta) {
         //Se pudermos acessar o manager de gameObjects
         // iremos tentar atualizar os visuais dos objetos que podem ser renderizados
-        if (canAccessWorldManager) {
+        if (canAccessWorldManager && delta > 0) {
             gameObjectManager.updateVisuals(delta);
         }
     }

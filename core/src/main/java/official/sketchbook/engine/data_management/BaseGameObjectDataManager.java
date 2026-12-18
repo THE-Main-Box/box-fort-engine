@@ -210,6 +210,10 @@ public abstract class BaseGameObjectDataManager {
 
     /// Realiza um dispose dos dados pro instancia dos GameObjects existentes dentro do manager
     protected void disposeGameObjectInstances() {
+        // Um reset pode ocorrer antes do primeiro update da tela.
+        for (int i = 0; i < updatableObjectToAddList.size(); i++) {
+            updatableObjectToAddList.get(i).dispose();
+        }
         for (int i = 0; i < updatableObjectList.size(); i++) {
             updatableObjectList.get(i).dispose();
         }
@@ -237,6 +241,7 @@ public abstract class BaseGameObjectDataManager {
     /// Dispose geral dos gráficos
     protected void disposeGeneralGraphics() {
         renderTree.dispose();
+        if (shapeRenderer != null) shapeRenderer.dispose();
     }
 
     protected void disposeCriticalGraphics() {
