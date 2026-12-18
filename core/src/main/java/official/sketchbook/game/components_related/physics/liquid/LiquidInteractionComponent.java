@@ -27,7 +27,7 @@ public abstract class LiquidInteractionComponent implements Component {
 
     /// Valores para a simulação em si
     protected float
-        cachedSubmersionFraction = 1f,  //Submersão total do objeto
+        cachedSubmersionFraction,  // Fração da altura do corpo abaixo da superfície local
         floatEffectValue,               //Flutuabilidade a ser aplicada
         floatEffectValueModifier;       //Modificador de flutuabilidade a ser somado
 
@@ -181,6 +181,10 @@ public abstract class LiquidInteractionComponent implements Component {
 
     public void updateCenterOfMass(Vector2 centerOfMass){
         this.centerOfMass.set(centerOfMass);
+    }
+
+    public boolean isSubmergedAtLeast(float fraction) {
+        return canInteract && inLiquid && cachedSubmersionFraction + 0.00001f >= fraction;
     }
 
     public float getCachedSubmersionFraction() {

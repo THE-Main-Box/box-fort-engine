@@ -73,6 +73,6 @@ public class SaveFileLoader {
     }
 
     private void loadVehicles(PlayableRoom room) {
-        submarinePersistence.loadSubmarineWithFallback("walrus", room, 400, 190);
+        submarinePersistence.loadSubmarineWithFallback("walrus", room, 400, 414);
     }
 }

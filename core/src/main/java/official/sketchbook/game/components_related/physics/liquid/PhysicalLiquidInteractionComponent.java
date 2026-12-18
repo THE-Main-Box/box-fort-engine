@@ -57,6 +57,119 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
 
     private LiquidRegion currentLiquidRegionBuffer;
 
+    // O sensor cobre inclusive as cristas. Só regiões realmente molhadas entram no mapa base.
+    private static final class WaveContact {
+        final LiquidData liquid;
+        final LiquidRegion region;
+        int count = 1;
+        boolean wet;
+        float sampleX;
+        boolean intersectsSurface;
+
+        WaveContact(LiquidData liquid, LiquidRegion region) {
+            this.liquid = liquid;
+            this.region = region;
+        }
+    }
+
+    private final ArrayList<WaveContact> waveContacts = new ArrayList<>();
+
+    @Override
+    public void addLiquid(LiquidData data, LiquidRegion region) {
+        if (region == null || data == null) return;
+        if (region.getSurface() == null) {
+            super.addLiquid(data, region);
+            return;
+        }
+        for (int i = 0; i < waveContacts.size(); i++) {
+            WaveContact contact = waveContacts.get(i);
+            if (contact.region == region) {
+                contact.count++;
+                return;
+            }
+        }
+        waveContacts.add(new WaveContact(data, region));
+    }
+
+    @Override
+    public void removeLiquid(LiquidData data, LiquidRegion region) {
+        if (region == null || region.getSurface() == null) {
+            super.removeLiquid(data, region);
+            return;
+        }
+        for (int i = 0; i < waveContacts.size(); i++) {
+            WaveContact contact = waveContacts.get(i);
+            if (contact.region != region) continue;
+            if (--contact.count == 0) {
+                if (contact.wet) super.removeLiquid(data, region);
+                waveContacts.remove(i);
+            }
+            return;
+        }
+    }
+
+    private void updateWaveContacts() {
+        Body body = physicsC.getObject().getBody();
+        for (int i = 0; i < waveContacts.size(); i++) {
+            WaveContact contact = waveContacts.get(i);
+            boolean wet = touchesSurface(body, contact);
+            if (contact.wet == wet) continue;
+            contact.wet = wet;
+            if (wet) super.addLiquid(contact.liquid, contact.region);
+            else super.removeLiquid(contact.liquid, contact.region);
+
+            float vy = body.getLinearVelocity().y;
+            if (wet ? contact.intersectsSurface && vy < -0.1f : vy > 0.1f) {
+                float mass = body.getMass();
+                float response = mass / (mass + Math.max(0.01f, contact.liquid.density) * 0.1f);
+                contact.region.getSurface().disturb(contact.sampleX,
+                    toPixels(vy) * response * contact.liquid.waveImpactMultiplier);
+            }
+        }
+    }
+
+    private boolean touchesSurface(Body body, WaveContact contact) {
+        LiquidRegion region = contact.region;
+        Vector2 pos = body.getPosition();
+        float cos = (float) Math.cos(body.getAngle());
+        float sin = (float) Math.sin(body.getAngle());
+        Array<Fixture> fixtures = body.getFixtureList();
+        for (int i = 0; i < fixtures.size; i++) {
+            Fixture fixture = fixtures.get(i);
+            if (!isSubmersibleFixture(fixture)) continue;
+            float left, right, bottom, top;
+            if (fixture.getShape() instanceof CircleShape circle) {
+                Vector2 center = body.getWorldPoint(circle.getPosition());
+                left = center.x - circle.getRadius();
+                right = center.x + circle.getRadius();
+                bottom = center.y - circle.getRadius();
+                top = center.y + circle.getRadius();
+            } else if (fixture.getShape() instanceof PolygonShape polygon) {
+                FixtureCache cache = getOrBuildFixtureCache(fixture, polygon);
+                left = bottom = Float.MAX_VALUE;
+                right = top = -Float.MAX_VALUE;
+                for (int j = 0; j < cache.count; j++) {
+                    float x = pos.x + cos * cache.localX[j] - sin * cache.localY[j];
+                    float y = pos.y + sin * cache.localX[j] + cos * cache.localY[j];
+                    left = Math.min(left, x);
+                    right = Math.max(right, x);
+                    bottom = Math.min(bottom, y);
+                    top = Math.max(top, y);
+                }
+            } else continue;
+            if (toPixels(right) < region.getX() || toPixels(left) > region.getX() + region.getWidth()
+                || toPixels(top) < region.getY()) continue;
+            float x = toPixels((left + right) * 0.5f);
+            float depth = region.getSurfaceY(x) - toPixels(bottom);
+            if (depth > (contact.wet ? -0.1f : 0f)) {
+                contact.sampleX = x;
+                contact.intersectsSurface = toPixels(top - bottom) >= depth;
+                return true;
+            }
+        }
+        return false;
+    }
+
     private final IdentityHashMap<Fixture, FixtureCache>
         fixtureCache = new IdentityHashMap<>();
 
@@ -129,6 +242,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
 
     @Override
     public void update(float delta) {
+        if (canInteract && !waveContacts.isEmpty()) updateWaveContacts();
         updateLiquidState();
         updateSimulation(delta);
     }
@@ -137,6 +251,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     protected void updateSimulation(float delta) {
         boolean shouldSimulate = canInteract && !liquidAndRegionMap.isEmpty();
 
+        cachedSubmersionFraction = shouldSimulate ? sampleSubmersion() : 0f;
         applyChange(shouldSimulate);
 
         // Neutro: a massa é levada à massa de equilíbrio do líquido atual ANTES de resolver os dados sujos,
@@ -259,9 +374,6 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
             return;
         }
 
-        float surfaceY = toMeters(
-            currentLiquidRegionBuffer.getY() + currentLiquidRegionBuffer.getHeight()
-        );
         float liquidDensity = highestDensityLiquidBuffer.density;
         float gravity = Math.abs(body.getWorld().getGravity().y);
         boolean canRotate = !body.isFixedRotation();
@@ -277,7 +389,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
             if (!isSubmersibleFixture(fixture)) continue;
 
             float buoyancyForceMagnitude = computeFixtureBuoyancy(
-                fixture, body, surfaceY, liquidDensity, gravity, canRotate, fixtureBuoyancyPointBuffer
+                fixture, body, liquidDensity, gravity, canRotate, fixtureBuoyancyPointBuffer
             );
 
             if (buoyancyForceMagnitude <= 0f) continue;
@@ -290,9 +402,8 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
             }
         }
 
-        if (totalBuoyancyMagnitude <= 0f) return;
-
         floatEffectValue = totalBuoyancyMagnitude;
+        if (totalBuoyancyMagnitude <= 0f) return;
 
         if (canRotate) {
             floatApplicationPoint.set(
@@ -324,7 +435,6 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     private float computeFixtureBuoyancy(
         Fixture fixture,
         Body body,
-        float surfaceY,
         float liquidDensity,
         float gravity,
         boolean canRotate,
@@ -336,7 +446,6 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
             return computeCircleBuoyancy(
                 (CircleShape) shape,
                 body,
-                surfaceY,
                 liquidDensity,
                 gravity,
                 canRotate,
@@ -349,7 +458,6 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
                 fixture,
                 (PolygonShape) shape,
                 body,
-                surfaceY,
                 liquidDensity,
                 gravity,
                 canRotate,
@@ -363,7 +471,6 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     private float computeCircleBuoyancy(
         CircleShape circle,
         Body body,
-        float surfaceY,
         float liquidDensity,
         float gravity,
         boolean canRotate,
@@ -386,6 +493,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         float minY = centerY - r;
         float maxY = centerY + r;
 
+        float surfaceY = toMeters(currentLiquidRegionBuffer.getSurfaceY(toPixels(centerX)));
         float fraction = calculateSubmersionFraction(minY, maxY, surfaceY);
         if (fraction < MIN_FRACTION_TO_APPLY_FORCE) return 0f;
 
@@ -406,7 +514,6 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         Fixture fixture,
         PolygonShape poly,
         Body body,
-        float surfaceY,
         float liquidDensity,
         float gravity,
         boolean canRotate,
@@ -420,6 +527,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         float cos = (float) Math.cos(bodyAngle);
         float sin = (float) Math.sin(bodyAngle);
 
+        float minX = Float.MAX_VALUE, maxX = -Float.MAX_VALUE;
         float minY = Float.MAX_VALUE;
         float maxY = -Float.MAX_VALUE;
 
@@ -430,6 +538,8 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
             float wx = bodyPos.x + (cos * lx - sin * ly);
             float wy = bodyPos.y + (sin * lx + cos * ly);
 
+            minX = Math.min(minX, wx);
+            maxX = Math.max(maxX, wx);
             worldVertexX[i] = wx;
             worldVertexY[i] = wy;
 
@@ -437,6 +547,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
             if (wy > maxY) maxY = wy;
         }
 
+        float surfaceY = toMeters(currentLiquidRegionBuffer.getSurfaceY(toPixels((minX + maxX) * 0.5f)));
         float fraction = calculateSubmersionFraction(minY, maxY, surfaceY);
         if (fraction < MIN_FRACTION_TO_APPLY_FORCE) return 0f;
 
@@ -555,6 +666,17 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     // GEOMETRIA AUXILIAR
     // ============================================================
 
+    // Mede a altura submersa mesmo quando a flutuação neutra dispensa o empuxo por fixture.
+    private float sampleSubmersion() {
+        if (currentLiquidRegionBuffer == null) return 0f;
+        var object = physicsC.getObject();
+        Vector2 center = object.getBody().getPosition();
+        float halfHeight = object.getTransform().dimensions.y * 0.5f;
+        float y = toPixels(center.y);
+        float surface = currentLiquidRegionBuffer.getSurfaceY(toPixels(center.x));
+        return calculateSubmersionFraction(y - halfHeight, y + halfHeight, surface);
+    }
+
     private float calculateSubmersionFraction(float minY, float maxY, float surfaceY) {
         if (maxY <= surfaceY) return 1f;
         if (minY >= surfaceY) return 0f;
@@ -598,14 +720,8 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
 
         //Adicionamos um calculo pra determinar o drag de flutuabilidade, sendo este um calculo bem específico,
         // porém usamos +1 na massa pra tentar amenizar o efeito chato de quando chega a 0
-        floatEffectValue = verticalVelocity * -dragStrength * body.getMass() +1;
-        floatEffectValue *= dragStrength;
-
-        body.applyForceToCenter(
-            0f,
-            floatEffectValue,
-            true
-        );
+        float drag = (verticalVelocity * -dragStrength * body.getMass() + 1) * dragStrength;
+        body.applyForceToCenter(0f, drag, true);
     }
 
     // ============================================================
@@ -943,6 +1059,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
 
     @Override
     public void executeDispose() {
+        waveContacts.clear();
         liquidAndRegionMap.clear();
         fixtureCache.clear();
     }

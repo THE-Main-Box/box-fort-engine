@@ -7,7 +7,7 @@ public class AppConfiguration {
 
     /// Configuração geral da inizialização da página
     public static boolean
-        fullScreen = false,     //Se abrimos em tela cheia
+        fullScreen = true,     //Se abrimos em tela cheia
         useVsync = false;       //Se usamos sincronização vertical
 
     /// Dados padrão de largura e altura de janela

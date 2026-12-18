@@ -1,6 +1,8 @@
 package official.sketchbook.engine.data_management;
 
 import com.badlogic.gdx.graphics.Camera;
+import official.sketchbook.engine.simulation.liquid.WaveSurface;
+import java.util.ArrayList;
 import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.physics.box2d.Box2DDebugRenderer;
 import com.badlogic.gdx.physics.box2d.World;
@@ -12,6 +14,10 @@ public abstract class PhysicalGameObjectDataManager extends BaseGameObjectDataMa
 
     /// Constante de iterações por velocidade do box2d
     protected final int velIterations;
+    private final ArrayList<WaveSurface> surfaces = new ArrayList<>();
+
+    public void registerSurface(WaveSurface surface) { surfaces.add(surface); }
+    public void unregisterSurface(WaveSurface surface) { surfaces.remove(surface); }
     /// Constante de iterações por posição do box2d
     protected final int posIterations;
 
@@ -62,6 +68,8 @@ public abstract class PhysicalGameObjectDataManager extends BaseGameObjectDataMa
 
     @Override
     public void update(float delta) {
+        // Publica uma única altura por coluna antes de qualquer objeto consultar o líquido.
+        for (int i = 0; i < surfaces.size(); i++) surfaces.get(i).update(delta);
         super.update(delta);
         worldStep(delta);
     }

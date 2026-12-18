@@ -7,14 +7,14 @@
 	"items": [ 0, 1 ]
 },
 "grid": {
-	"width": 234,
-	"height": 42,
+	"width": 468,
+	"height": 70,
 	"layers": [
 		{
-			"chunks": [ 0, 1, 234, 1, 234, 1, 1, 41, 467, 1, 1, 41, 9595, 1, 232, 1 ]
+			"chunks": [ 0, 1, 468, 1, 468, 1, 1, 69, 935, 1, 1, 69, 32293, 1, 466, 1 ]
 		},
 		{
-			"chunks": [ 234, 2, 234, 28 ]
+			"chunks": [ 468, 2, 468, 56 ]
 		}
 	]
 },
@@ -37,7 +37,7 @@
 		"style": 0,
 		"__type": "structure"
 	},
-	{ "tile_id": 2, "id": 2, "name": "water", "density": 8.0, "drag": 3.0, "style": 1, "__type": "liquid" }
+	{ "tile_id": 2, "id": 2, "name": "water", "dynamic_surface": true, "density": 8.0, "drag": 3.0, "style": 1, "__type": "liquid" }
 ],
 "__type": "world"
 }

@@ -1,5 +1,10 @@
 package official.sketchbook.game.gameObject_related.liquid.model;
 
+import com.badlogic.gdx.graphics.Color;
+import official.sketchbook.engine.dataSavingSys.SaveField;
+import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveData;
+import official.sketchbook.engine.util.exceptions.LocalToPersistenceDataCoherenceException;
+
 public class LiquidData {
 
     /// Nome do liquido
@@ -13,7 +18,65 @@ public class LiquidData {
         density,        //Densidade do liquido, irá determinar o quão fácil ou difícil é para um objeto boiar
         drag;     //Resistencia de movimento, o quão difícil é para acelerar, e o quão fácil é para desacelerar
 
+    public static final float DEFAULT_WAVE_SPEED_PX = 180f;
+    public final float waveSpeedPx, waveDamping, waveImpactMultiplier;
+    public final float bottomColor, surfaceColor;
+
+    /** O RGB principal define a superfície. O gradiente define o fundo e as opacidades relativas. */
+    public static final class Gradient implements EmbeddedSaveData {
+        @SaveField public int red;
+        @SaveField public int green;
+        @SaveField public int blue;
+        @SaveField(value = "surface_opacity", required = false) public float surfaceOpacity = 1f;
+        @SaveField(value = "bottom_opacity", required = false) public float bottomOpacity = 1f;
+    }
+
+    private static float checkedOpacity(float value, String name) {
+        if (!Float.isFinite(value) || value < 0 || value > 1) {
+            throw new LocalToPersistenceDataCoherenceException("Opacidade fora de [0, 1] em " + name);
+        }
+        return value;
+    }
+
+    private static float pack(int red, int green, int blue, float alpha, String name) {
+        if (red < 0 || red > 255 || green < 0 || green > 255 || blue < 0 || blue > 255) {
+            throw new LocalToPersistenceDataCoherenceException("RGB fora de [0, 255] em " + name);
+        }
+        return Color.toFloatBits(red, green, blue, Math.round(alpha * 255));
+    }
+
     public LiquidData(String name, int id, float density, float drag) {
+        this(name, id, density, drag, DEFAULT_WAVE_SPEED_PX, -1f);
+    }
+
+    public LiquidData(String name, int id, float density, float drag, float waveSpeedPx, float waveDamping) {
+        this(name, id, density, drag, waveSpeedPx, waveDamping, 1f, 30, 128, 195);
+    }
+
+    public LiquidData(String name, int id, float density, float drag, float waveSpeedPx, float waveDamping,
+                      float waveImpactMultiplier, int red, int green, int blue) {
+        this(name, id, density, drag, waveSpeedPx, waveDamping, waveImpactMultiplier,
+            red, green, blue, 1f, null);
+    }
+
+    public LiquidData(String name, int id, float density, float drag, float waveSpeedPx, float waveDamping,
+                      float waveImpactMultiplier, int red, int green, int blue, float opacity, Gradient gradient) {
+        if (!Float.isFinite(waveImpactMultiplier) || waveImpactMultiplier < 0) {
+            throw new LocalToPersistenceDataCoherenceException("wave_impact_multiplier inválido em " + name);
+        }
+        this.waveImpactMultiplier = waveImpactMultiplier;
+        checkedOpacity(opacity, name);
+        if (gradient == null) {
+            // Preserva os alfas dos saves antigos.
+            bottomColor = pack(red, green, blue, opacity * (75f / 255f), name);
+            surfaceColor = pack(red, green, blue, opacity * (120f / 255f), name);
+        } else {
+            bottomColor = pack(gradient.red, gradient.green, gradient.blue,
+                opacity * checkedOpacity(gradient.bottomOpacity, name), name);
+            surfaceColor = pack(red, green, blue, opacity * checkedOpacity(gradient.surfaceOpacity, name), name);
+        }
+        this.waveSpeedPx = waveSpeedPx;
+        this.waveDamping = waveDamping < 0 ? Math.max(0.5f, drag) : waveDamping;
         this.name = name;
         this.id = id;
         this.density = density;

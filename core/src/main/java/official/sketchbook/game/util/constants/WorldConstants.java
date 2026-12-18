@@ -8,6 +8,11 @@ public class WorldConstants {
     public static final int PIXEL_CLUSTER_SIZE = 8;
     public static final int DEFAULT_ROOM_CLEANUP_TIME = 5;
 
+    public static final class Liquid {
+        public static final int WAVE_SPACING_PX = 4;
+        public static final float MAX_AMPLITUDE_PX = 16f;
+    }
+
     public static final class Docking {
         public static final float SETTLE_DISTANCE_PX = 3f;
         public static final float DEFAULT_BREAK_DISTANCE_PX = 15f;
