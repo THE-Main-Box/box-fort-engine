@@ -1,5 +1,6 @@
 package official.sketchbook.game.world_gen.serialization.vehicle.submarine;
 
+import official.sketchbook.engine.world_gen.blueprint.embedded.PaletteColor;
 import official.sketchbook.engine.dataSavingSys.SaveType;
 import official.sketchbook.engine.dataSavingSys.OnInstantiate;
 import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
@@ -23,6 +24,8 @@ public class SubmarineBlueprint implements EmbeddedSaveData {
     public static final String TYPE_KEY = "submarine_blueprint";
     @SaveField
     public String tag;
+    @SaveField(required = false)
+    public List<PaletteColor> palette = new ArrayList<>();
     @SaveField(required = false)
     public List<SubmarineNodeBlueprint> nodes = new ArrayList<>();
 
@@ -61,13 +64,17 @@ public class SubmarineBlueprint implements EmbeddedSaveData {
             nodes.add(new SubmarineNodeBlueprint(node,
                 toPixels(position.x - origin.x), toPixels(position.y - origin.y)));
         }
-        return new SubmarineBlueprint(submarine.getName(), nodes);
+        var result = new SubmarineBlueprint(submarine.getName(), nodes);
+        result.palette.addAll(submarine.palette);
+        return result;
     }
 
     @OnInstantiate
     public Submarine instantiate(PhysicalGameObjectDataManager manager, PlayableRoom room, Vector2 spawn) {
         List<SubmarineNode> sections = toSubmarineNodes(manager.getPhysicsWorld(), spawn.x, spawn.y);
         Submarine submarine = new Submarine(tag, manager, room, sections);
+        submarine.palette.addAll(palette);
+        for (var section : sections) section.drawing.applyPalette(palette);
         var byId = new HashMap<String, VehicleBaseComponent>();
         for (int i = 0; i < nodes.size(); i++) {
             SubmarineNode section = sections.get(i);

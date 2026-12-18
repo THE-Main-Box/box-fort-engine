@@ -1,6 +1,14 @@
 package official.sketchbook.game.serialization;
 
 import com.badlogic.gdx.Gdx;
+import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineBlueprint;
+import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineState;
+import java.util.UUID;
+import com.badlogic.gdx.math.Vector2;
+import official.sketchbook.game.gameObject_related.vehicle.Submarine;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDoor;
+import official.sketchbook.game.util.constants.WorldConstants.PlayerConstants;
+import static official.sketchbook.PhysicsConfiguration.toMeters;
 import official.sketchbook.game.world_gen.serialization.world.WorldSave;
 import official.sketchbook.engine.dataSavingSys.SaveMapper;
 import official.sketchbook.engine.util.serialization.persistance.SaveDataJson;
@@ -23,6 +31,8 @@ public class SaveFileLoader {
 
     private static final String DEFAULT_ROOM = "flooded_test_room.json";
 
+    private static final int SPAWN_X = 400, SPAWN_Y = 414;
+    private String sessionPath;
     private WorldSave world;
     private final GameObjectDataManager objectManager;
     private final SaveManager saveManager;
@@ -35,9 +45,41 @@ public class SaveFileLoader {
     }
 
     public void loadSaveFile() {
+        loadSaveFile(null,false);
+    }
+
+    public void loadSaveFile(SubmarineBlueprint blueprint, boolean test) {
         PlayableRoom room = loadCurrentRoom();
         loadPlayer(room);
-        loadVehicles(room);
+        if (blueprint==null) loadVehicles(room);
+        else {
+            sessionPath = (test ? "editor_tests/" : "blueprint_runs/") + UUID.randomUUID() + "/";
+            var instance=submarinePersistence.convertToSubmarine(blueprint,room,SPAWN_X,SPAWN_Y);
+            if (test) {
+                objectManager.followPreview(instance);
+                placeBesideEntrance(instance);
+            }
+            saveManager.save(sessionPath+"vehicles/",test ? "test_state.json" : "submarine_state.json",
+                SubmarineState.capture(instance));
+        }
+    }
+
+    // Só no teste: aproxima o jogador da primeira porta lateral, sem regravar seu estado.
+    private void placeBesideEntrance(Submarine instance) {
+        for (var node : instance.getSections()) {
+            for (var device : node.getVehicleComponentList()) {
+                if (!(device instanceof VehicleDoor door) || !door.canInteract()) continue;
+                var panel = door.fixData;
+                float x = panel.globalOffsetX + panel.offsetX;
+                float y = panel.globalOffsetY + panel.offsetY;
+                float distance = (PlayerConstants.WIDTH + panel.width)/2 + 3;
+                var local = new Vector2(toMeters(x + Math.copySign(distance,x)),toMeters(y));
+                var player = objectManager.mainPlayer.getBody();
+                player.setTransform(node.getBody().getWorldPoint(local),0);
+                player.setLinearVelocity(0,0);
+                return;
+            }
+        }
     }
 
     private PlayableRoom loadCurrentRoom() {
@@ -60,7 +102,7 @@ public class SaveFileLoader {
             throw new IllegalStateException("Nenhuma sala física ativa");
         }
         world.capture(room, objectManager);
-        saveManager.save(SerializationPaths.getCurrentSaveFilePath(), WORLD_FILE, world);
+        saveManager.save(sessionPath==null ? SerializationPaths.getCurrentSaveFilePath() : sessionPath, WORLD_FILE, world);
     }
 
     private void loadPlayer(PlayableRoom room) {
@@ -69,10 +111,10 @@ public class SaveFileLoader {
     }
 
     public void savePlayer() {
-        saveManager.save(SerializationPaths.SaveCategories.entities(), PLAYER_FILE, objectManager.mainPlayer.captureState());
+        saveManager.save(sessionPath==null ? SerializationPaths.SaveCategories.entities() : sessionPath+"entities/", PLAYER_FILE, objectManager.mainPlayer.captureState());
     }
 
     private void loadVehicles(PlayableRoom room) {
-        submarinePersistence.loadSubmarineWithFallback("walrus", room, 400, 414);
+        submarinePersistence.loadSubmarineWithFallback("walrus", room, SPAWN_X, SPAWN_Y);
     }
 }

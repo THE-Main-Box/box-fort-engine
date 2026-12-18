@@ -88,6 +88,9 @@ public class RenderableObjectManager {
         buckets[idx].remove(obj);
         if (buckets[idx].isEmpty()) removeBucketAt(idx);
 
+        if (obj instanceof CompositeRenderableObjectII composite) {
+            for (var child : composite.getRenderableObjList()) boundsBuffers.remove(child);
+        }
         if (obj instanceof OptmizedRenderableObjectII) {
             boundsBuffers.remove(obj);
         }
@@ -320,7 +323,8 @@ public class RenderableObjectManager {
                 RenderableObjectII obj = items[i];
 
                 if (!(obj instanceof OptmizedRenderableObjectII)) {
-
+                    // O composto pode não ter Transform próprio. Seus filhos ainda precisam da visibilidade.
+                    if (obj instanceof CompositeRenderableObjectII composite) isInBounds(composite,bounds);
                     if (obj.canRender())
                         action.accept(obj);
 

@@ -28,6 +28,12 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
      */
     private static final float MIN_FRACTION_TO_APPLY_FORCE = 0.001f;
 
+    private boolean clipDisplacedArea;
+
+    public void setClipDisplacedArea(boolean enabled) {
+        clipDisplacedArea = enabled;
+    }
+
     private static final int MAX_POLYGON_VERTICES = 8;
     private static final int MAX_CLIPPED_POLYGON_VERTICES = MAX_POLYGON_VERTICES * 2;
 
@@ -566,6 +572,20 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         float fraction = calculateSubmersionFraction(minY, maxY, surfaceY);
         if (fraction < MIN_FRACTION_TO_APPLY_FORCE) return 0f;
 
+        // Em cascos triangulados, a fração de altura não representa a área de cada triângulo.
+        if (clipDisplacedArea) {
+            float submerged;
+            if (fraction >= 1f) {
+                submerged = cache.area;
+                if (canRotate) computePolygonCentroid(worldVertexX,worldVertexY,count,outPoint);
+            } else {
+                int n = buildClippedPolygon(count,surfaceY,clippedX,clippedY);
+                if (n < 3) return 0;
+                submerged = computePolygonCentroid(clippedX,clippedY,n,outPoint);
+            }
+            return liquidDensity * submerged * volumeScale * gravity;
+        }
+
         // Cálculo normal; volumeScale é 1 no modo automático e (volume manual / geometria) no manual
         float area = cache.area * volumeScale;
         if (area <= 0f) return 0f;
@@ -580,7 +600,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         }
 
         int clippedCount = buildClippedPolygon(count, surfaceY, clippedX, clippedY);
-        boolean found = clippedCount >= 3 && computePolygonCentroid(clippedX, clippedY, clippedCount, outPoint);
+        boolean found = clippedCount >= 3 && computePolygonCentroid(clippedX, clippedY, clippedCount, outPoint)>0;
 
         if (!found) {
             outPoint.set((worldVertexX[0] + worldVertexX[count - 1]) * 0.5f, (minY + maxY) * 0.5f);
@@ -655,7 +675,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         return written;
     }
 
-    private boolean computePolygonCentroid(float[] xs, float[] ys, int count, Vector2 out) {
+    private float computePolygonCentroid(float[] xs, float[] ys, int count, Vector2 out) {
         float signedAreaSum = 0f;
         float cxSum = 0f;
         float cySum = 0f;
@@ -670,11 +690,11 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         }
 
         float area = signedAreaSum * 0.5f;
-        if (Math.abs(area) < 1e-6f) return false;
+        if (Math.abs(area) < 1e-6f) return 0;
 
         float factor = 1f / (6f * area);
         out.set(cxSum * factor, cySum * factor);
-        return true;
+        return Math.abs(area);
     }
 
     // ============================================================

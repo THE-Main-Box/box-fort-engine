@@ -78,28 +78,22 @@ public class VehicleDoor extends VehicleInteractableComponent
         super.initObject();
         this.tangibleComponent = new TangibleSwitchComponent(
             fixList.get(0).getFilterData().maskBits,
-            open,
+            !open,
             fixList
         );
+        tangibleComponent.updateTangibleState();
     }
 
     @Override
     protected void executeUpdate(float delta) {
-        updateClosingState();
-
-        closeTimer.update(delta);
-    }
-
-    private void updateClosingState() {
-        if (isNear() || !open) return;
-
-        if (closeTimer.isFinished()) {
-            this.updateDoorOpenState(false);
-        } else {
+        if (!open || isNear() || closeTimer.getTargetTime() <= 0) {
+            closeTimer.stop();
             closeTimer.reset();
-            closeTimer.start();
+            return;
         }
-
+        if (!closeTimer.isRunning()) closeTimer.start();
+        closeTimer.update(delta);
+        if (closeTimer.isFinished()) updateDoorOpenState(false);
     }
 
     @Override

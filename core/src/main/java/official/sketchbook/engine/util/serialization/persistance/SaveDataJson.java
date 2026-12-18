@@ -23,6 +23,14 @@ public final class SaveDataJson {
     private SaveDataJson() {
     }
 
+    public static JsonValue toTree(SaveData data) {
+        return unwrapToJsonValue(data);
+    }
+
+    public static SaveData fromTree(JsonValue root) {
+        return SaveData.of(wrapObject(root));
+    }
+
     public static String toJson(SaveData data) {
         JsonValue root = unwrapToJsonValue(data);
         return root.prettyPrint(JsonWriter.OutputType.json, 120);
@@ -32,31 +40,16 @@ public final class SaveDataJson {
         if (value instanceof SaveData) {
             JsonValue obj = new JsonValue(JsonValue.ValueType.object);
             Map<String, Object> raw = ((SaveData) value).raw();
-            JsonValue prev = null;
-            for (Map.Entry<String, Object> entry : raw.entrySet()) {
-                JsonValue child = unwrapToJsonValue(entry.getValue());
-                child.setName(entry.getKey());
-                if (prev == null) obj.child = child;
-                else prev.next = child;
-                child.parent = obj;
-                prev = child;
+            for (var entry : raw.entrySet()) {
+                obj.addChild(entry.getKey(), unwrapToJsonValue(entry.getValue()));
             }
-            obj.size = raw.size();
             return obj;
         }
 
         if (value instanceof List) {
             JsonValue arr = new JsonValue(JsonValue.ValueType.array);
             List<?> list = (List<?>) value;
-            JsonValue prev = null;
-            for (Object item : list) {
-                JsonValue child = unwrapToJsonValue(item);
-                if (prev == null) arr.child = child;
-                else prev.next = child;
-                child.parent = arr;
-                prev = child;
-            }
-            arr.size = list.size();
+            for (Object item : list) arr.addChild(unwrapToJsonValue(item));
             return arr;
         }
 

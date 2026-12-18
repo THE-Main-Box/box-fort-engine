@@ -1,6 +1,9 @@
 package official.sketchbook.game.dataManager_related;
 
 import com.badlogic.gdx.physics.box2d.World;
+import official.sketchbook.game.gameObject_related.vehicle.Submarine;
+import static official.sketchbook.PhysicsConfiguration.toPixels;
+import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineBlueprint;
 import official.sketchbook.engine.camera_related.OrthographicCameraManager;
 import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
 import official.sketchbook.engine.util.contact_listener.ContactUtils;
@@ -51,7 +54,19 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
         int velIterations,
         int posIterations
     ) {
+        this(physicsWorld,velIterations,posIterations,null,false);
+    }
+
+    public GameObjectDataManager(World physicsWorld,int velIterations,int posIterations,SubmarineBlueprint blueprint, boolean test) {
         super(physicsWorld, velIterations, posIterations);
+        try {
+            SFLoader.loadSaveFile(blueprint, test);
+        } catch (RuntimeException error) {
+            disposeGraphics();
+            dispose();
+            throw error;
+        }
+
     }
 
     private void initPools() {
@@ -75,15 +90,6 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
         roomManager = new PlayableRoomManager();
         roomRetentionPool = new RoomRetentionPool(DEFAULT_ROOM_CLEANUP_TIME);
         SFLoader = new SaveFileLoader(this);
-
-        try {
-            SFLoader.loadSaveFile();
-        } catch (RuntimeException error) {
-            disposeGraphics();
-            dispose();
-            throw error;
-        }
-
     }
 
     @Override
@@ -124,9 +130,24 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
         );
     }
 
-    /// Atualiza o tracking da câmera baseado no jogador
-    /// Chamado durante o update do mundo
+    private Submarine preview;
+    private int previewNode;
+
+    public void followPreview(Submarine instance) {
+        preview=instance;
+    }
+
+    public void cyclePreviewCamera() {
+        if (preview!=null) previewNode=(previewNode+1)%(preview.getSections().size()+1);
+    }
+
     protected void updateCameraTracking() {
+        if (gameCamera!=null && preview!=null && previewNode<preview.getSections().size()) {
+            var position=preview.getSections().get(previewNode).getBody().getPosition();
+            gameCamera.trackObjectDirectly(toPixels(position.x),toPixels(position.y));
+            updateCameraBoundsCache();
+            return;
+        }
         //Se não temos câmera ou jogador, não fazemos nada
         if (gameCamera == null || mainPlayer == null || mainPlayer.getTransform() == null) return;
 

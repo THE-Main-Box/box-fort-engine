@@ -35,63 +35,29 @@ public class SubmarinePartBodyCreateHelper {
 
         Body external = world.createBody(bodyDef);
 
-        //Para cada parte existente
-        for (int i = 0; i < parts.size(); i++) {
-            SubmarinePart part = parts.get(i);
-            if (!part.isBoundsCalculated()) continue;
-
-            //A partir das dimensões internas definimos os dados da composição da body
-            float width = part.getWidth();            //Largura
-            float height = part.getHeight();           //Altura
-            float centerX = part.getCenterX();   //Centro no eixo x
-            float centerY = part.getCenterY();   //Centro no eixo y
-
-            //Criamos o shape do corpo, sempre o mais simples possível
-            Shape externalShape = BodyCreatorHelper.createBoxShape(
-                toPixels(width),
-                toPixels(height),
-                toPixels(centerX),
-                toPixels(centerY)
-            );
-
-            //Determinamo algumas coisas importantes para o bom funcionamento da body externa
-            FixtureDef externalDef = new FixtureDef();      //Determinamos sua existencia
-            externalDef.shape = externalShape;              //Aplicamos seu formato
-
-            /*Como é um corpo que irá interagir com o mundo físico,
-             * não pode ser um sensor*/
-            externalDef.isSensor = false;
-
-            //O que este é
-            externalDef.filter.categoryBits = (short) (
-                VEHICLE.bit()
-                    |
-                    LIQUID_SUBMERGEABLE.bit()
-            );
-
-            //Com o que pode interagir
-            externalDef.filter.maskBits = (short) (
-                VEHICLE.bit()
-                    |
-                    ENVIRONMENT.bit()
-                    |
-                    PROJECTILES.bit()
-                    |
-                    LIQUID.bit()
-            );
-
-            //Adicionamos ao rastreamento de fixture externa a fixture que acabamos de criar
-            Fixture externalFix = external.createFixture(externalDef);
-
-            externalFix.setUserData(
-                new GameObjectTag(
-                    ObjectType.VEHICLE,
-                    part
-                )
-            );
-
-            //Liberamos o uso da shape
-            externalShape.dispose();
+        FixtureDef def = new FixtureDef();
+        def.filter.categoryBits = (short)(VEHICLE.bit() | LIQUID_SUBMERGEABLE.bit());
+        def.filter.maskBits = (short)(VEHICLE.bit() | ENVIRONMENT.bit() | PROJECTILES.bit() | LIQUID.bit());
+        if (!node.exterior.isEmpty()) {
+            PolygonShape shape = new PolygonShape();
+            try {
+                def.shape = shape;
+                for (float[] polygon : HullFixtures.polygons(node.exterior)) {
+                    shape.set(polygon);
+                    external.createFixture(def).setUserData(new GameObjectTag(ObjectType.VEHICLE,node));
+                }
+            } finally {
+                shape.dispose();
+            }
+        } else {
+            // Compatibilidade com blueprints anteriores ao desenho do casco.
+            for (SubmarinePart part : parts) {
+                if (!part.isBoundsCalculated()) continue;
+                def.shape = BodyCreatorHelper.createBoxShape(toPixels(part.getWidth()),toPixels(part.getHeight()),
+                    toPixels(part.getCenterX()),toPixels(part.getCenterY()));
+                external.createFixture(def).setUserData(new GameObjectTag(ObjectType.VEHICLE,part));
+                def.shape.dispose();
+            }
         }
 
         //Setamos os dados do corpo com os dados do node, o objeto a quem esta body pertence
@@ -159,7 +125,16 @@ public class SubmarinePartBodyCreateHelper {
     /// Criamos o sensor que determina qual é a area interna do sub
     public static void createInternalAreaSensor(Body body, SubmarinePart part) {
 
-        float toInteriorMargin = 2f;
+        if (!part.interiors.isEmpty()) {
+            var origin = part.fixtureDataList.get(0);
+            for (var room : part.interiors) {
+                addSensor(body, part, room.width, room.height,
+                    origin.globalOffsetX + room.x, origin.globalOffsetY + room.y);
+            }
+            return;
+        }
+
+        float toInteriorMargin = official.sketchbook.engine.world_gen.blueprint.embedded.InteriorBlueprint.DEFAULT_INSET;
 
         // fallback seguro: usa bounds já calculado (independente do formato original)
         float marginLeft = (toInteriorMargin + part.getInternalMarginLeft()) / PPM;
@@ -177,12 +152,12 @@ public class SubmarinePartBodyCreateHelper {
         float centerX = (minX + maxX) / 2f;
         float centerY = (minY + maxY) / 2f;
 
-        Shape shape = BodyCreatorHelper.createBoxShape(
-            width * PPM,
-            height * PPM,
-            centerX * PPM,
-            centerY * PPM
-        );
+        addSensor(body, part, width * PPM, height * PPM, centerX * PPM, centerY * PPM);
+    }
+
+    private static void addSensor(Body body, SubmarinePart part, float width, float height, float x, float y) {
+        if (width <= 0 || height <= 0) return;
+        Shape shape = BodyCreatorHelper.createBoxShape(width, height, x, y);
 
         FixtureDef def = new FixtureDef();
         def.shape = shape;

@@ -1,5 +1,7 @@
 package official.sketchbook.game.world_gen.serialization.vehicle.submarine;
 
+import com.badlogic.gdx.math.Vector2;
+import official.sketchbook.engine.util.serialization.persistance.SaveDataJson;
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.physics.box2d.World;
@@ -16,6 +18,10 @@ import java.util.List;
 import java.util.Map;
 
 public class SubmarineNodeBlueprint implements EmbeddedSaveData {
+
+    @SaveField(required = false) public String id;
+    @SaveField(required = false) public SaveData colors = new SaveData();
+    @SaveField(required = false) public List<Vector2> exterior = new ArrayList<>();
 
     @SaveField(value = "offset_x", required = false) public float offsetX;
     @SaveField(value = "offset_y", required = false) public float offsetY;
@@ -35,6 +41,9 @@ public class SubmarineNodeBlueprint implements EmbeddedSaveData {
     }
 
     public SubmarineNodeBlueprint(SubmarineNode node, float relativeOffsetX, float relativeOffsetY) {
+        this.id = node.blueprintId;
+        this.colors = node.drawing.colors;
+        for (var vertex : node.exterior) exterior.add(vertex.cpy());
         this.offsetX = relativeOffsetX;
         this.offsetY = relativeOffsetY;
         this.rotation = node.getBody().getAngle() * MathUtils.radiansToDegrees;
@@ -64,7 +73,7 @@ public class SubmarineNodeBlueprint implements EmbeddedSaveData {
         }
 
 
-        return new SubmarineNode(
+        var node = new SubmarineNode(
             physicsWorld,
             parts,
             originX + offsetX,
@@ -74,6 +83,10 @@ public class SubmarineNodeBlueprint implements EmbeddedSaveData {
             false,
             false
         );
+        node.blueprintId = id;
+        for (var vertex : exterior) node.exterior.add(vertex.cpy());
+        node.drawing.build(SaveDataJson.toTree(toSaveData()));
+        return node;
     }
 
     public void attachComponentsToNode(SubmarineNode node) {
@@ -92,6 +105,8 @@ public class SubmarineNodeBlueprint implements EmbeddedSaveData {
             component.initObject();
 
             node.addVehicleComponent(component);
+            if (component instanceof official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDoor door)
+                node.drawing.bindDoor(door.getId(), door::isOpen);
             byId.put(component.getId(), component);
         }
 

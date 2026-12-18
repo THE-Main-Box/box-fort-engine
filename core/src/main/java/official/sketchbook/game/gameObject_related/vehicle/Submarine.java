@@ -1,6 +1,7 @@
 package official.sketchbook.game.gameObject_related.vehicle;
 
 
+import official.sketchbook.engine.world_gen.blueprint.embedded.PaletteColor;
 import official.sketchbook.game.components_related.interfaces.liquid.MultiLiquidInteractableObjectII;
 import official.sketchbook.engine.components.interfaces.render.CompositeRenderableObjectII;
 import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
@@ -19,7 +20,8 @@ public class Submarine extends BaseRoomGameObject implements
 
     private final String name;
 
-    public int renderIndex;
+    public final List<PaletteColor> palette = new java.util.ArrayList<>();
+    public int renderIndex = -1;
 
     public boolean disposed = false;
 

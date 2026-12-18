@@ -1,5 +1,6 @@
 package official.sketchbook.game.gameObject_related.vehicle;
 
+import official.sketchbook.engine.world_gen.blueprint.embedded.InteriorBlueprint;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.physics.box2d.CircleShape;
@@ -18,6 +19,7 @@ import static official.sketchbook.PhysicsConfiguration.toMeters;
 public class SubmarinePart implements Disposable {
 
     /// Id de identificação
+    public List<InteriorBlueprint> interiors = List.of();
     public final int id;
     /// Tag para facilitar leitura e identificação
     public final String tag;

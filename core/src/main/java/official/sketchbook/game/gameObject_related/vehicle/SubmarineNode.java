@@ -1,6 +1,7 @@
 package official.sketchbook.game.gameObject_related.vehicle;
 
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import official.sketchbook.engine.world_gen.blueprint.NodeDrawing;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.physics.box2d.Body;
@@ -54,6 +55,9 @@ public class SubmarineNode
 
     /// Referência ao veículo dono desse node
     private Submarine submarine;
+    public String blueprintId;
+    public final List<Vector2> exterior = new ArrayList<>();
+    public final NodeDrawing drawing = new NodeDrawing();
 
     /// Lista de partes físicas
     private final List<SubmarinePart> physicalParts;
@@ -279,7 +283,7 @@ public class SubmarineNode
         }
 
         cachedHullMass = totalMass;
-        cachedHullVolume = totalVolume;
+        cachedHullVolume = exterior.isEmpty() ? totalVolume : liquidInteractionC.getGeometryArea();
         cachedHullWeightedX = weightedX;
         cachedHullWeightedY = weightedY;
         cachedHullValid = valid;
@@ -395,6 +399,11 @@ public class SubmarineNode
         float worldWidth = toPixels(maxX - minX);
         float worldHeight = toPixels(maxY - minY);
 
+        // O centro do corpo é a origem do desenho, inclusive em cascos assimétricos.
+        for (var point : exterior) {
+            worldWidth = Math.max(worldWidth, 2 * Math.abs(point.x));
+            worldHeight = Math.max(worldHeight, 2 * Math.abs(point.y));
+        }
         transform.dimensions.x = worldWidth;
         transform.dimensions.y = worldHeight;
     }
@@ -442,6 +451,7 @@ public class SubmarineNode
         physicsC.enableManualMass(true);
 
         liquidInteractionC = new PhysicalLiquidInteractionComponent(this);
+        liquidInteractionC.setClipDisplacedArea(!exterior.isEmpty());
 
         interactableObjectManagerC = new InteractableObjectManagerComponent(internalBody);
 
@@ -646,6 +656,8 @@ public class SubmarineNode
 
     @Override
     public void render(SpriteBatch batch) {
+        var position = body.getPosition();
+        drawing.drawGame(batch, toPixels(position.x), toPixels(position.y), body.getAngle());
         this.componentManager.render(batch);
     }
 
@@ -728,6 +740,7 @@ public class SubmarineNode
     public void disposeGraphics() {
         if (graphicsDisposed) return;
 
+        drawing.dispose();
         componentManager.disposeGraphics();
 
         graphicsDisposed = true;
