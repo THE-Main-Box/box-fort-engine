@@ -107,7 +107,7 @@ public abstract class PhysicalGameObjectDataManager extends BaseGameObjectDataMa
 
     @Override
     protected void disposeGeneralData() {
-//        if (RayCastPool.getInstance() != null) RayCastPool.getInstance().dispose();
+        if (physicsWorldExists) physicsWorld.setContactListener(null);
     }
 
     @Override

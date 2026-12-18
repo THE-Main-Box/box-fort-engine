@@ -1,81 +1,83 @@
 package official.sketchbook;
 
 import com.badlogic.gdx.Game;
+import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
-import official.sketchbook.engine.screen_related.BaseScreen;
 import official.sketchbook.game.screen_related.MenuScreen;
+import official.sketchbook.game.screen_related.MenuStyle;
 import official.sketchbook.game.screen_related.PlayScreen;
 
-import java.util.HashMap;
-
-/**
- * {@link com.badlogic.gdx.ApplicationListener} implementation shared by all platforms.
- */
 public class Main extends Game {
     public SpriteBatch gameBatch;
     public SpriteBatch uiBatch;
-
-    private final HashMap<GameState, BaseScreen> game_state_map = new HashMap<>();
+    public MenuStyle menuStyle;
+    private MenuScreen menu;
+    private PlayScreen play;
 
     @Override
     public void create() {
         gameBatch = new SpriteBatch();
         uiBatch = new SpriteBatch();
-
-        //Adiciona o estado de jogando
-        game_state_map.put(
-            GameState.PLAYING,
-            new PlayScreen(this)
-        );
-
-        //Adiciona o estado de menu
-        game_state_map.put(
-            GameState.MAIN_MENU,
-            new MenuScreen(this)
-        );
-
+        menuStyle = new MenuStyle();
+        menu = new MenuScreen(this);
+        GameState.currentState = GameState.MAIN_MENU;
         updateToCurrentScreen();
     }
 
-    public void setCurrentScreenByGameState(GameState state){
-        if(state == GameState.currentState) return;
-
+    public void setCurrentScreenByGameState(GameState state) {
+        if (state == GameState.currentState || state == GameState.CONFIG) return;
+        if (state == GameState.PAUSED && play == null) return;
         GameState.currentState = state;
         updateToCurrentScreen();
     }
 
-    public void updateToCurrentScreen(){
-        //Set do estado de gameplay atual
-        this.setScreen(
-            game_state_map.get(GameState.currentState)
-        );
+    public void updateToCurrentScreen() {
+        switch (GameState.currentState) {
+            case MAIN_MENU, EDITING -> {
+                closeSession();
+                setScreen(menu);
+            }
+            case PLAYING -> {
+                if (play == null) {
+                    try {
+                        play = new PlayScreen(this);
+                    } catch (RuntimeException error) {
+                        Gdx.app.error("Deep Waters", "Falha ao carregar o save", error);
+                        setCurrentScreenByGameState(GameState.MAIN_MENU);
+                        menu.showLoadError();
+                        return;
+                    }
+                    setScreen(play);
+                }
+            }
+            case PAUSED, CONFIG -> { /* Mantém a tela atual. */ }
+        }
     }
 
-    @Override
-    public void render() {
-        super.render();
+    public void resetGame() {
+        closeSession();
+        GameState.currentState = GameState.PLAYING;
+        updateToCurrentScreen();
+    }
+
+    private void closeSession() {
+        if (play == null) return;
+        setScreen(null);
+        play.dispose();
+        play = null;
     }
 
     @Override
     public void dispose() {
+        closeSession();
+        menu.dispose();
+        menuStyle.dispose();
         gameBatch.dispose();
         uiBatch.dispose();
-
-        for(BaseScreen baseScreen : game_state_map.values()){
-            baseScreen.dispose();
-        }
-        game_state_map.clear();
-
-        if (screen != null) {
-            screen.dispose();
-        }
     }
 
     public enum GameState {
-        PLAYING,
-        CONFIG,
-        MAIN_MENU,
-        PAUSED;
+        PLAYING, CONFIG, MAIN_MENU, PAUSED, EDITING;
 
         public static GameState currentState = MAIN_MENU;
     }
