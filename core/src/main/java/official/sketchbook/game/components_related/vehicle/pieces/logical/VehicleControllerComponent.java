@@ -1,4 +1,4 @@
-package official.sketchbook.game.components_related.vehicle;
+package official.sketchbook.game.components_related.vehicle.pieces.logical;
 
 
 import official.sketchbook.engine.dataSavingSys.SaveField;

@@ -1,4 +1,4 @@
-package official.sketchbook.game.components_related.vehicle;
+package official.sketchbook.game.components_related.vehicle.pieces.physical;
 
 import official.sketchbook.game.util.constants.WorldConstants.Docking;
 import official.sketchbook.engine.util.exceptions.LocalToPersistenceDataCoherenceException;

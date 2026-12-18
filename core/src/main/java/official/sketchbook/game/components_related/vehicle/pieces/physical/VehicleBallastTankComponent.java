@@ -1,4 +1,4 @@
-package official.sketchbook.game.components_related.vehicle;
+package official.sketchbook.game.components_related.vehicle.pieces.physical;
 
 import com.badlogic.gdx.math.Vector2;
 import official.sketchbook.engine.dataSavingSys.SaveField;

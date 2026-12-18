@@ -2,7 +2,7 @@ package official.sketchbook.game.components_related.player;
 
 import com.badlogic.gdx.Input;
 import official.sketchbook.engine.components.base.KeyBoundControllerComponent;
-import official.sketchbook.game.components_related.vehicle.VehicleControllerComponent;
+import official.sketchbook.game.components_related.vehicle.pieces.logical.VehicleControllerComponent;
 import official.sketchbook.game.gameObject_related.player.Player;
 import official.sketchbook.game.util.values.ControlKeys;
 
@@ -40,7 +40,7 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
     }
 
     public void up(boolean pressed) {
-        this.upPressed = pressed;
+//        this.upPressed = pressed;
     }
 
     public void down(boolean pressed) {

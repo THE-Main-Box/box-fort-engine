@@ -1,4 +1,4 @@
-package official.sketchbook.game.components_related.vehicle.propulsion;
+package official.sketchbook.game.components_related.vehicle.pieces.physical;
 
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.dataSavingSys.SaveType;
@@ -10,6 +10,7 @@ import official.sketchbook.game.components_related.interfaces.interaction.Serial
 import official.sketchbook.game.components_related.interfaces.interaction.WirableObjectII;
 import official.sketchbook.game.components_related.interfaces.interaction.WiringConfig;
 import official.sketchbook.game.components_related.vehicle.base.VehicleBaseComponent;
+import official.sketchbook.game.components_related.vehicle.pieces.logical.VehicleEngineConfig;
 import official.sketchbook.game.util.enumerators.VehicleComponentType;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 

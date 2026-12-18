@@ -1,97 +1,118 @@
 package official.sketchbook.engine.simulation.liquid;
 
+import official.sketchbook.engine.components.sys_utils.system_utilitary.UpdateRateLimiter;
+
 import java.util.Arrays;
 
-/** Alturas em pixels do mundo. Só a velocidade vertical varia em cada coluna. */
+import static com.badlogic.gdx.math.MathUtils.clamp;
+import static official.sketchbook.PhysicsConfiguration.Waves.*;
+
+/** Grade em pixels do mundo. Cada coluna só se desloca no eixo vertical. */
 public final class WaveSurface {
-    private static final float STEP = 1f / 120f;
-    private static final float RESTORING = 24f;
-    private final float origin, level, spacing, limit, coupling, damping;
+    private static final float IMPACT_FALLOFF = 1f / (IMPACT_RADIUS + 1);
+    private final UpdateRateLimiter clock = new UpdateRateLimiter(UPDATES_PER_SECOND, true);
+    private final float dt = clock.getInterval();
+    private final float origin, level, spacing, limit, maxSpeed, coupling, damping;
     private final float[] height, velocity, pending;
-    private float accumulator;
-    private boolean active;
+    private final int last;
+    private int firstActive, lastActive;
 
     public WaveSurface(float x, float y, float width, int spacingPx, float amplitude,
-                       float speedPx, float damping) {
-        if (!(width > 0 && spacingPx > 0 && amplitude > 0 && speedPx > 0 && damping >= 0)
-            || !Float.isFinite(width + amplitude + speedPx + damping)) {
+                       float propagationSpeed, float damping) {
+        if (!(width > 0 && spacingPx > 0 && amplitude > 0 && propagationSpeed > 0 && damping >= 0)
+            || !Float.isFinite(width + amplitude + propagationSpeed + damping)) {
             throw new IllegalArgumentException("Parâmetros de onda inválidos");
         }
         origin = x;
         level = y;
         limit = amplitude;
-        int segments = (int) Math.ceil(width / spacingPx);
-        spacing = width / segments;
-        // Mantém a propagação abaixo do limite de estabilidade ao refinar a grade.
-        float frequency = Math.min(speedPx / spacing, 0.85f / STEP);
+        maxSpeed = limit * MAX_SPEED_PER_AMPLITUDE;
+        last = (int) Math.ceil(width / spacingPx);
+        spacing = width / last;
+        float frequency = Math.min(propagationSpeed / spacing, MAX_COURANT / dt);
         coupling = frequency * frequency;
-        this.damping = 1f / (1f + damping * STEP);
-        height = new float[segments + 1];
+        this.damping = 1f / (1f + damping * dt);
+        height = new float[last + 1];
         velocity = new float[height.length];
         pending = new float[height.length];
+        firstActive = height.length;
+        lastActive = -1;
     }
 
-    public boolean isActive() { return active; }
+    public boolean isActive() { return firstActive <= lastActive; }
     public int size() { return height.length; }
     public float x(int i) { return origin + i * spacing; }
     public float y(int i) { return level + height[i]; }
     public float amplitude() { return limit; }
 
     public int segmentAt(float worldX) {
-        return Math.max(0, Math.min(height.length - 2, (int) ((worldX - origin) / spacing)));
+        return clamp((int) ((worldX - origin) / spacing), 0, last - 1);
     }
 
     public float getSurfaceY(float worldX) {
-        float index = Math.max(0, Math.min(height.length - 1, (worldX - origin) / spacing));
-        int i = Math.min((int) index, height.length - 2);
-        return level + height[i] + (height[i + 1] - height[i]) * (index - i);
+        if (!isActive()) return level;
+        float index = clamp((worldX - origin) / spacing, 0f, last);
+        int i = Math.min((int) index, last - 1);
+        return y(i) + (height[i + 1] - height[i]) * (index - i);
     }
 
-    /** Acumula impactos sem alterar a superfície consultada pelos demais corpos. */
+    /** Os impactos só alteram as alturas no próximo passo físico. */
     public void disturb(float worldX, float speedPx) {
         if (!Float.isFinite(worldX) || !Float.isFinite(speedPx) || speedPx == 0) return;
         int center = Math.round((worldX - origin) / spacing);
-        if (center < 0 || center >= height.length) return;
-        for (int i = Math.max(0, center - 3); i <= Math.min(height.length - 1, center + 3); i++) {
-            pending[i] += speedPx * (1f - Math.abs(i - center) * 0.25f);
+        if (center < 0 || center > last) return;
+        int from = Math.max(0, center - IMPACT_RADIUS);
+        int to = Math.min(last, center + IMPACT_RADIUS);
+        firstActive = Math.min(firstActive, from);
+        lastActive = Math.max(lastActive, to);
+        for (int i = from; i <= to; i++) {
+            pending[i] += speedPx * (1f - Math.abs(i - center) * IMPACT_FALLOFF);
         }
-        active = true;
+    }
+
+    /** A velocidade assinada inverte a crista e o vale ao trocar de direção. */
+    public void addWake(float left, float right, float speedPx, float response, float delta) {
+        if (Math.abs(speedPx) < MIN_WAKE_SPEED_PX || !(delta > 0) || right <= left) return;
+        float impulse = speedPx * response * WAKE_STRENGTH * Math.min(delta, MAX_DELTA_SECONDS);
+        disturb(left, -impulse);
+        disturb(right, impulse);
     }
 
     public void update(float delta) {
-        if (!active || !(delta > 0)) return;
-        accumulator += Math.min(delta, 0.1f);
-        while (active && accumulator >= STEP) {
-            accumulator -= STEP;
-            step();
-        }
+        if (!isActive()) return;
+        int steps = clock.consumeFixedSteps(delta, MAX_DELTA_SECONDS);
+        for (int i = 0; i < steps && isActive(); i++) step();
     }
 
     private void step() {
-        int last = height.length - 1;
-        float maxSpeed = limit * 16f;
-        // Todas as velocidades consultam as alturas do mesmo instante.
-        for (int i = 0; i <= last; i++) {
+        // A influência alcança no máximo uma coluna vizinha por passo.
+        int from = Math.max(0, firstActive - 1);
+        int to = Math.min(last, lastActive + 1);
+        float left = height[Math.max(0, from - 1)];
+        boolean moving = false;
+        for (int i = from; i <= to; i++) {
+            // Guarda a altura anterior para que a ordem de escrita não afete a propagação.
             float h = height[i];
-            float laplacian = height[Math.max(0, i - 1)] + height[Math.min(last, i + 1)] - 2 * h;
-            float v = (velocity[i] + pending[i] + STEP * (coupling * laplacian - RESTORING * h)) * damping;
-            velocity[i] = Math.max(-maxSpeed, Math.min(maxSpeed, v));
+            float right = height[Math.min(last, i + 1)];
+            float acceleration = coupling * (left + right - 2 * h) - RESTORING * h;
+            left = h;
+            float v = clamp((velocity[i] + pending[i] + dt * acceleration) * damping, -maxSpeed, maxSpeed);
             pending[i] = 0;
-        }
-        active = false;
-        for (int i = 0; i <= last; i++) {
-            float h = height[i] + velocity[i] * STEP;
+            h += v * dt;
             if (Math.abs(h) > limit) {
                 h = Math.copySign(limit, h);
-                velocity[i] = 0;
+                v = 0;
             }
             height[i] = h;
-            if (Math.abs(h) > 0.01f || Math.abs(velocity[i]) > 0.05f) active = true;
+            velocity[i] = v;
+            if (Math.abs(h) > SLEEP_HEIGHT_PX || Math.abs(v) > SLEEP_SPEED_PX) moving = true;
         }
-        if (!active) {
-            Arrays.fill(height, 0);
-            Arrays.fill(velocity, 0);
-            accumulator = 0;
+        if (!moving) {
+            Arrays.fill(height, from, to + 1, 0);
+            Arrays.fill(velocity, from, to + 1, 0);
+            clock.reset();
         }
+        firstActive = moving ? from : height.length;
+        lastActive = moving ? to : -1;
     }
 }

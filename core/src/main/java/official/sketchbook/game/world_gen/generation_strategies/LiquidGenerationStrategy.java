@@ -107,7 +107,7 @@ public class LiquidGenerationStrategy implements LayerGenerationResolver {
                 i++;
             }
             var wave = new WaveSurface(first.getX(), level, end - first.getX(), WAVE_SPACING_PX,
-                limit, liquidData.waveSpeedPx, liquidData.waveDamping);
+                limit, liquidData.propagationSpeed, liquidData.waveDamping);
             for (int j = start; j < i; j++) regions.get(j).setSurface(wave);
         }
     }

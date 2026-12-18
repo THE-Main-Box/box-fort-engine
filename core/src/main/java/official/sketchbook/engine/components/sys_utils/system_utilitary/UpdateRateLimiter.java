@@ -31,13 +31,30 @@ public class UpdateRateLimiter {
         return true;
     }
 
+    /** Consome intervalos completos e guarda a fração restante para a próxima atualização. */
+    public int consumeFixedSteps(float delta, float maxDelta) {
+        if (!(delta > 0) || !(maxDelta > 0) || !Float.isFinite(maxDelta)) return 0;
+        if (!active) {
+            lastElapsed = delta;
+            return 1;
+        }
+        timer += Math.min(delta, maxDelta);
+        int steps = 0;
+        while (timer >= interval) {
+            timer -= interval;
+            steps++;
+        }
+        lastElapsed = steps * interval;
+        return steps;
+    }
+
     /// Tempo decorrido desde o último update — use como delta na simulação
     public float getElapsed() {
         return lastElapsed;
     }
 
     public void setRate(float updatesPerSecond) {
-        if (updatesPerSecond <= 0f)
+        if (!Float.isFinite(updatesPerSecond) || updatesPerSecond <= 0f)
             throw new IllegalArgumentException("updatesPerSecond deve ser maior que 0");
         this.interval = 1f / updatesPerSecond;
         this.timer = 0f;

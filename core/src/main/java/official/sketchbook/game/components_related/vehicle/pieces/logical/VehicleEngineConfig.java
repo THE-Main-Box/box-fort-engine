@@ -1,4 +1,4 @@
-package official.sketchbook.game.components_related.vehicle.propulsion;
+package official.sketchbook.game.components_related.vehicle.pieces.logical;
 
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import official.sketchbook.game.components_related.interfaces.interaction.WiringConfig;

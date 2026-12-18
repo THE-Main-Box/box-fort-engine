@@ -1,4 +1,4 @@
-package official.sketchbook.game.components_related.vehicle;
+package official.sketchbook.game.components_related.vehicle.pieces.physical;
 
 
 import official.sketchbook.engine.dataSavingSys.SaveField;
@@ -8,8 +8,6 @@ import official.sketchbook.game.components_related.interfaces.interaction.*;
 import official.sketchbook.engine.components.objects.TangibleSwitchComponent;
 import official.sketchbook.engine.components.objects.TimerComponent;
 import official.sketchbook.game.components_related.vehicle.base.VehicleInteractableComponent;
-import official.sketchbook.game.gameObject_related.vehicle.SubmarineNode;
-import official.sketchbook.game.util.enumerators.VehicleComponentType;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 
