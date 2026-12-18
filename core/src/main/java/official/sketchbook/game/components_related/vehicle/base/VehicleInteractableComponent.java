@@ -81,12 +81,9 @@ public abstract class VehicleInteractableComponent extends VehicleBaseComponent 
     }
 
     public Vector2 getCoordinatesInMeters() {
-        buffedPosInMeters.set(ownerSection.getBody().getPosition());
-
-        buffedPosInMeters.x += toMeters(triggerFixData.globalOffsetX + triggerFixData.offsetX);
-        buffedPosInMeters.y += toMeters(triggerFixData.globalOffsetY + triggerFixData.offsetY);
-
-        return buffedPosInMeters;
+        buffedPosInMeters.set(toMeters(triggerFixData.globalOffsetX + triggerFixData.offsetX),
+            toMeters(triggerFixData.globalOffsetY + triggerFixData.offsetY));
+        return buffedPosInMeters.set(ownerSection.getBody().getWorldPoint(buffedPosInMeters));
     }
 
     @Override

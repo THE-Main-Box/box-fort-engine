@@ -32,13 +32,9 @@ public class TangibleSwitchComponent {
         for (int i = 0; i < fixList.size(); i++) {
             Fixture fix = fixList.get(i);
 
-            if (tangible) {
-                fix.getFilterData().maskBits = originalMaskBit;
-            } else {
-                fix.getFilterData().maskBits = CollisionLayers.NONE.bit();
-            }
-
-            fix.refilter();
+            var filter = fix.getFilterData();
+            filter.maskBits = tangible ? originalMaskBit : CollisionLayers.NONE.bit();
+            fix.setFilterData(filter);
         }
     }
 

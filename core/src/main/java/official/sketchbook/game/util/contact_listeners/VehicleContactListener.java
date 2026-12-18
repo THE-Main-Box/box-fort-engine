@@ -12,7 +12,7 @@ import official.sketchbook.engine.util.contact_listener.MultiContactListener;
 import official.sketchbook.game.util.enumerators.ObjectType;
 import official.sketchbook.engine.util.helper.object.GameObjectTag;
 
-import static official.sketchbook.engine.util.helper.body.BodyTagHelper.getFixtureTagFromContact;
+import static official.sketchbook.engine.util.helper.body.BodyTagHelper.getFromFixtureTag;
 
 public class VehicleContactListener implements MultiContactListener.SubContactListener {
 
@@ -56,7 +56,9 @@ public class VehicleContactListener implements MultiContactListener.SubContactLi
         if (!(passengerTag.owner instanceof VehiclePassenger)) return false;
 
         // Verificamos se a fixture que colidiu é o sensor de área seca
-        GameObjectTag fixtureTag = getFixtureTagFromContact(contact);
+        GameObjectTag fixtureTag = getFromFixtureTag(contact.getFixtureA());
+        if (fixtureTag == null || fixtureTag.type != ObjectType.DYNAMIC_INTERNAL_AREA)
+            fixtureTag = getFromFixtureTag(contact.getFixtureB());
         if (fixtureTag == null || fixtureTag.type != ObjectType.DYNAMIC_INTERNAL_AREA) return false;
 
         VehiclePassenger passenger = (VehiclePassenger) passengerTag.owner;
@@ -143,7 +145,9 @@ public class VehicleContactListener implements MultiContactListener.SubContactLi
     /// do veículo informado e qualquer outro corpo (o passageiro, presumidamente, já
     /// que estamos iterando a partir do Body dele).
     private boolean belongsToSameVehicleInternalArea(Contact contact, Vehicle vehicle) {
-        GameObjectTag fixtureTag = getFixtureTagFromContact(contact);
+        GameObjectTag fixtureTag = getFromFixtureTag(contact.getFixtureA());
+        if (fixtureTag == null || fixtureTag.type != ObjectType.DYNAMIC_INTERNAL_AREA)
+            fixtureTag = getFromFixtureTag(contact.getFixtureB());
         if (fixtureTag == null || fixtureTag.type != ObjectType.DYNAMIC_INTERNAL_AREA) return false;
 
         Object fixtureBodyTagAOwner = contact.getFixtureA().getBody().getUserData();

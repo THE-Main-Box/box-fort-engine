@@ -1,6 +1,7 @@
 package official.sketchbook.game.world_gen.serialization.vehicle.submarine;
 
 
+import official.sketchbook.engine.world_gen.blueprint.embedded.InteriorBlueprint;
 import official.sketchbook.engine.dataSavingSys.SaveType;
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.game.gameObject_related.vehicle.SubmarinePart;
@@ -16,6 +17,8 @@ public class SubmarinePartBlueprint implements EmbeddedSaveData {
     public static final String TYPE_KEY = "submarine_part_blueprint";
     @SaveField
     public int id;
+    @SaveField(required = false)
+    public List<InteriorBlueprint> interiors = new ArrayList<>();
     @SaveField
     public String tag;
     @SaveField(value = "base_mass")
@@ -75,6 +78,7 @@ public class SubmarinePartBlueprint implements EmbeddedSaveData {
             part.getInternalMarginDown()
         );
 
+        this.interiors.addAll(part.interiors);
         updateOffsets(offsetX, offsetY);
         for (var fixture : part.fixtureDataList) {
             fixtures.add(FixtureDataBlueprint.toBlueprint(fixture));
@@ -109,7 +113,7 @@ public class SubmarinePartBlueprint implements EmbeddedSaveData {
             fixtureDataList.add(fixtures.get(i).toFixtureData(offsetX, offsetY));
         }
 
-        return new SubmarinePart(
+        var part = new SubmarinePart(
             id,
             tag,
             baseMass,
@@ -119,5 +123,7 @@ public class SubmarinePartBlueprint implements EmbeddedSaveData {
             marginDown,
             fixtureDataList
         );
+        part.interiors = interiors;
+        return part;
     }
 }

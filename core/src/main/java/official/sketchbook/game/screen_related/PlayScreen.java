@@ -57,13 +57,13 @@ public class PlayScreen extends BaseScreen {
                 true
             ),
             VELOCITY_ITERATIONS,
-            POSITION_ITERATIONS
+            POSITION_ITERATIONS, app.sessionBlueprint(), app.testingBlueprint()
         );
 
         this.font = new BitmapFont();
         this.font.getRegion().getTexture().setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
 
-        pauseMenu = new MenuPanel(app.menuStyle, uiCameraManager, "Paused", "Resume", "Reset", "Return to Menu");
+        pauseMenu = new MenuPanel(app.menuStyle, uiCameraManager, "Paused", "Resume", "Reset", !app.testingBlueprint()?"Return to Menu":"Return to Editor");
 
         //AGORA passa a câmera ao manager (que já tem seus limites configurados)
         worldManager.setGameCamera(gameCameraManager);
@@ -118,6 +118,8 @@ public class PlayScreen extends BaseScreen {
 
     @Override
     public void render(float delta) {
+        if (app.testingBlueprint() && currentState==PLAYING && Gdx.input.isKeyJustPressed(Input.Keys.C))
+            worldManager.cyclePreviewCamera();
         if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
             pauseMenu.reset();
             app.setCurrentScreenByGameState(currentState == PAUSED ? PLAYING : PAUSED);
@@ -125,7 +127,7 @@ public class PlayScreen extends BaseScreen {
             switch (pauseMenu.input()) {
                 case 0 -> app.setCurrentScreenByGameState(PLAYING);
                 case 1 -> { app.resetGame(); return; }
-                case 2 -> { app.setCurrentScreenByGameState(MAIN_MENU); return; }
+                case 2 -> { app.setCurrentScreenByGameState(!app.testingBlueprint()?MAIN_MENU:EDITING); return; }
             }
         }
         if (currentState == PAUSED) renderSystem.draw(0);
@@ -171,6 +173,11 @@ public class PlayScreen extends BaseScreen {
         if (currentState == PAUSED) {
             pauseMenu.draw(batch, true, "Esc para continuar");
             return;
+        }
+        if (worldManager.mainPlayer.getTriggerC().getNearestInteractable()
+            instanceof official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDoor door) {
+            String key = Input.Keys.toString(official.sketchbook.game.util.values.ControlKeys.interact);
+            font.draw(batch, "["+key+"] "+(door.isOpen()?"Fechar porta":"Abrir porta"), 16, 32);
         }
         if (show_fps_ups_metrics) {
             font.draw(                              //Mostra o fps

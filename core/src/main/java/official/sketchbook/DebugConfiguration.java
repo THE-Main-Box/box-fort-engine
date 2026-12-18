@@ -6,7 +6,7 @@ public class DebugConfiguration {
 
     public static boolean show_projectile_pool_metrics = true;
 
-    public static boolean show_hit_boxes = true;
+    public static boolean show_hit_boxes = false;
     public static boolean show_ray_cast = true;
 
     public static boolean change_of_zoom_allowed = true;

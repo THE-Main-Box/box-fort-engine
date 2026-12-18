@@ -233,7 +233,7 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
 
         super.executeUpdate(delta);
 
-        door.update(delta);
+        if (!isDocked()) door.update(delta);
 
     }
 

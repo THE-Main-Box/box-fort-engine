@@ -1,0 +1,17 @@
+package official.sketchbook.engine.world_gen.blueprint.embedded;
+
+import com.badlogic.gdx.graphics.Color;
+import official.sketchbook.engine.dataSavingSys.SaveField;
+import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveData;
+
+public final class PaletteColor implements EmbeddedSaveData {
+    @SaveField public String id;
+    @SaveField public String name;
+    @SaveField public int r;
+    @SaveField public int g;
+    @SaveField public int b;
+
+    public Color color() {
+        return new Color(r/255f,g/255f,b/255f,1);
+    }
+}

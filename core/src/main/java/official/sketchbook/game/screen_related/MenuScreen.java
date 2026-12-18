@@ -1,7 +1,6 @@
 package official.sketchbook.game.screen_related;
 
 import com.badlogic.gdx.Gdx;
-import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
@@ -17,7 +16,7 @@ public class MenuScreen extends BaseScreen {
     private static final int SEABED_LAYERS = 3;
     private static final int SCENERY_SEED = 42;
     private OrthographicCameraManager camera;
-    private MenuPanel mainMenu, editor;
+    private MenuPanel mainMenu;
     private boolean loadError;
     private Texture background;
 
@@ -30,8 +29,7 @@ public class MenuScreen extends BaseScreen {
         super.initSystems();
         camera = OrthographicCameraManager.createUiCamera();
         background = createBackground();
-        mainMenu = new MenuPanel(app.menuStyle, camera, "Deep Waters", "Play", "Edit");
-        editor = new MenuPanel(app.menuStyle, camera, "Editor", "Return to Menu");
+        mainMenu = new MenuPanel(app.menuStyle, camera, "Deep Waters", "Play", "Edit", "Quit");
 
         updateSystem = new GameUpdateSystem(null, this);
         renderSystem = new GameRenderSystem(this, null, null, null, app.uiBatch, camera.getCamera());
@@ -74,14 +72,10 @@ public class MenuScreen extends BaseScreen {
 
     @Override
     public void render(float delta) {
-        if (currentState == EDITING) {
-            if (editor.input() == 0 || Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
-                app.setCurrentScreenByGameState(MAIN_MENU);
-            }
-        } else {
-            int choice = mainMenu.input();
-            if (choice == 0) app.setCurrentScreenByGameState(PLAYING);
-            if (choice == 1) app.setCurrentScreenByGameState(EDITING);
+        switch (mainMenu.input()) {
+            case 0 -> app.setCurrentScreenByGameState(PLAYING);
+            case 1 -> app.setCurrentScreenByGameState(EDITING);
+            case 2 -> Gdx.app.exit();
         }
         if (app.getScreen() == this) super.render(delta);
     }
@@ -89,11 +83,7 @@ public class MenuScreen extends BaseScreen {
     @Override
     public void drawUI(SpriteBatch batch) {
         batch.draw(background, 0, 0, screenWidthInPx, screenHeightInPx);
-        if (currentState == EDITING) {
-            editor.draw(batch, false, "Editor em desenvolvimento");
-        } else {
-            mainMenu.draw(batch, false, loadError ? "Falha ao carregar o save. Corrija o arquivo e tente Play." : null);
-        }
+        mainMenu.draw(batch, false, loadError ? "Falha ao carregar o save. Corrija o arquivo e tente Play." : null);
     }
 
     public void showLoadError() { loadError = true; }
@@ -102,7 +92,6 @@ public class MenuScreen extends BaseScreen {
     public void show() {
         loadError = false;
         mainMenu.reset();
-        editor.reset();
     }
 
     @Override public void updateVisuals(float delta) {}
@@ -112,7 +101,6 @@ public class MenuScreen extends BaseScreen {
     public void resize(int width, int height) {
         resizeUiCamera(camera, width, height);
         mainMenu.resize();
-        editor.resize();
     }
 
     @Override
