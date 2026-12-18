@@ -90,12 +90,22 @@ public abstract class GenerationStyle {
         @SaveField public String name;
         @SaveField public float density;
         @SaveField public float drag;
+        @SaveField(value = "dynamic_surface", required = false) public boolean dynamicSurface;
+        @SaveField(value = "wave_speed_px", required = false) public float waveSpeedPx = LiquidData.DEFAULT_WAVE_SPEED_PX;
+        @SaveField(value = "wave_impact_multiplier", required = false) public float waveImpactMultiplier = 1f;
+        @SaveField(required = false) public int red = 30;
+        @SaveField(required = false) public int green = 128;
+        @SaveField(required = false) public int blue = 195;
+        @SaveField(required = false) public float opacity = 1f;
+        @SaveField(required = false) public LiquidData.Gradient gradient;
+        @SaveField(value = "wave_damping", required = false) public float waveDamping = -1f;
 
         @Override
         public Bound bind(PhysicalGameObjectDataManager manager, int pixels) {
             if (tileId == 0) throw new LocalToPersistenceDataCoherenceException("Tile 0 reservada para vazio");
-            var liquid = new LiquidData(name, id, density, drag);
-            return new Bound(new LiquidGenerationStrategy(manager, liquid, tileId, pixels), Set.of(tileId));
+            var liquid = new LiquidData(name, id, density, drag, waveSpeedPx, waveDamping,
+                waveImpactMultiplier, red, green, blue, opacity, gradient);
+            return new Bound(new LiquidGenerationStrategy(manager, liquid, tileId, pixels, dynamicSurface), Set.of(tileId));
         }
     }
 }

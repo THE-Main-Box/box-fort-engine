@@ -1,10 +1,20 @@
 package official.sketchbook.game.gameObject_related.liquid.model;
 
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.physics.box2d.Body;
 import com.badlogic.gdx.physics.box2d.BodyDef;
 import com.badlogic.gdx.physics.box2d.Fixture;
 import com.badlogic.gdx.physics.box2d.World;
+import com.badlogic.gdx.physics.box2d.QueryCallback;
+import com.badlogic.gdx.utils.Array;
+import official.sketchbook.engine.util.helper.body.BodyTagHelper;
+import official.sketchbook.game.components_related.interfaces.liquid.LIOBase;
+import official.sketchbook.game.components_related.interfaces.liquid.MultiLiquidInteractableObjectII;
+import official.sketchbook.game.components_related.physics.liquid.LiquidInteractionComponent;
+import static official.sketchbook.PhysicsConfiguration.toMeters;
 import official.sketchbook.engine.components.coordinates.Transform;
 import official.sketchbook.engine.components.interfaces.render.CompositeRenderableObjectII;
 import official.sketchbook.engine.components.interfaces.render.OptmizedRenderableObjectII;
@@ -21,6 +31,8 @@ import official.sketchbook.engine.world_gen.model.PlayableRoom;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import official.sketchbook.engine.simulation.liquid.WaveSurface;
 
 import static official.sketchbook.DebugConfiguration.show_hit_boxes;
 import static official.sketchbook.game.util.enumerators.CollisionLayers.LIQUID;
@@ -32,6 +44,9 @@ public class RoomLiquid extends BaseRoomGameObject implements Liquid, CompositeR
     public final List<LiquidRegion> regionList;
     public final List<Fixture> fixtureList;
 
+    private final HashSet<WaveSurface> surfaces = new HashSet<>();
+    private Texture whitePixel;
+    private float[] strip;
     private LiquidData liquidData;
     private Body liquidBody;
 
@@ -76,6 +91,10 @@ public class RoomLiquid extends BaseRoomGameObject implements Liquid, CompositeR
         for (int i = 0; i < regionList.size(); i++) {
             //Obtemos a região que iremos gerar
             LiquidRegion region = regionList.get(i);
+
+            var surface = region.getSurface();
+            if (surface != null && surfaces.add(surface)) getPhysicalManager().registerSurface(surface);
+            if (surface != null) crests.add(new CrestContacts(region));
 
             //Geramos uma fixdata para podermos criar a body
             FixtureData data = new FixtureData(
@@ -142,107 +161,68 @@ public class RoomLiquid extends BaseRoomGameObject implements Liquid, CompositeR
 
     }
 
+    private final List<CrestContacts> crests = new ArrayList<>();
+
     @Override
-    protected void executeUpdate(float delta) {
-//        checkRoomObjectLiquidInteraction();
-    }
+    protected void executeUpdate(float delta) {}
 
     @Override
     protected void executePostUpdate() {
-
+        for (int i = 0; i < crests.size(); i++) crests.get(i).refresh();
     }
 
-    //    private void checkRoomObjectLiquidInteraction(){
-//        List<BaseRoomGameObject> objList = ownerRoom.roomGameObjectList;
-//        currentInsideBuffer.clear();
-//
-//        // Coleta quem está dentro AGORA
-//        for (int i = 0; i < objList.size(); i++) {
-//            BaseRoomGameObject obj = objList.get(i);
-//
-//            // evita dupla detecção no mesmo frame
-//            if (obj instanceof MultiLiquidInteractableObjectII) {
-//                processCompositeObject((MultiLiquidInteractableObjectII) obj, currentInsideBuffer);
-//            } else if (obj instanceof SimpleLiquidInteractableObjectII) {
-//                processSimpleObject((SimpleLiquidInteractableObjectII) obj, currentInsideBuffer);
-//            }
-//        }
-//
-//        // Detecta ENTRADAS
-//        for (SimpleLiquidInteractableObjectII obj : currentInsideBuffer) {
-//            if (!insideSet.contains(obj)) {
-//                obj.getLiquidInteractionC().addLiquid(liquidData);
-//            }
-//        }
-//
-//        // Detecta SAÍDAS
-//        for (SimpleLiquidInteractableObjectII obj : insideSet) {
-//            if (!currentInsideBuffer.contains(obj)) {
-//                obj.getLiquidInteractionC().removeLiquid(liquidData);
-//            }
-//        }
-//
-//        // Replace: insideSet vira cópia de currentInsideBuffer
-//        insideSet.clear();
-//        insideSet.addAll(currentInsideBuffer);
-//    }
+    // O sensor termina na tile. Consulta só a faixa acima dele, sem criar outra fixture.
+    private final class CrestContacts implements QueryCallback {
+        private final LiquidRegion region;
+        private Array<LiquidInteractionComponent> previous = new Array<>();
+        private Array<LiquidInteractionComponent> current = new Array<>();
 
-    // Processa objeto simples (implementa LiquidInteractableObjectII)
-//    private void processSimpleObject(SimpleLiquidInteractableObjectII obj, Set<SimpleLiquidInteractableObjectII> currentInside) {
-//        TransformComponent t = obj.getTransformC();
-//        if (t == null) return;
-//
-//        if (isInsideLiquid(t)) {
-//            currentInside.add(obj);
-//        }
-//    }
-//
-//    /// Processa objeto composto (implementa MultiLiquidInteractableObject)
-//    private void processCompositeObject(
-//        MultiLiquidInteractableObjectII composite,
-//        Set<SimpleLiquidInteractableObjectII> currentInside
-//    ) {
-//        List<? extends SimpleLiquidInteractableObjectII> liquidObjs = composite.getLiquidIObj();
-//
-//        for (int i = 0; i < liquidObjs.size(); i++) {
-//            SimpleLiquidInteractableObjectII obj = liquidObjs.get(i);
-//            TransformComponent t = obj.getTransformC();
-//            if (t == null) continue;
-//
-//            if (isInsideLiquid(t)) {
-//                currentInside.add(obj);
-//            }
-//        }
-//    }
+        CrestContacts(LiquidRegion region) {
+            this.region = region;
+        }
 
-    // AABB simples: detecta overlap entre objeto e qualquer região do líquido
-//    private boolean isInsideLiquid(TransformComponent t) {
-//        float x = t.x;
-//        float y = t.y;
-//        float w = t.width;
-//        float h = t.height;
-//
-//        // early reject (ganho grande)
-//        if (x + w < minX || x > maxX || y + h < minY || y > maxY) {
-//            return false;
-//        }
-//
-//        for (int i = 0; i < regionList.size(); i++) {
-//            LiquidRegion r = regionList.get(i);
-//
-//            // ← Copia locais pra evitar múltiplas chamadas de getter
-//            float rx = r.getX();
-//            float ry = r.getY();
-//            float rw = r.getWidth();
-//            float rh = r.getHeight();
-//
-//            if (x < rx + rw && x + w > rx && y < ry + rh && y + h > ry) {
-//                return true;
-//            }
-//        }
-//
-//        return false;
-//    }
+        void refresh() {
+            float top = region.getY() + region.getHeight();
+            liquidBody.getWorld().QueryAABB(this, toMeters(region.getX()), toMeters(top),
+                toMeters(region.getX() + region.getWidth()), toMeters(top + region.getSurface().amplitude()));
+            releaseMissing();
+            var buffer = previous;
+            previous = current;
+            current = buffer;
+        }
+
+        @Override
+        public boolean reportFixture(Fixture fixture) {
+            if (fixture.isSensor() || (fixture.getFilterData().categoryBits & LIQUID_SUBMERGEABLE.bit()) == 0
+                || (fixture.getFilterData().maskBits & LIQUID.bit()) == 0) return true;
+            var tag = BodyTagHelper.getFromBodyTag(fixture);
+            if (tag == null) return true;
+            if (tag.owner instanceof LIOBase object) track(object);
+            else if (tag.owner instanceof MultiLiquidInteractableObjectII multi) {
+                var objects = multi.getLiquidIObj();
+                for (int i = 0; i < objects.size(); i++) track(objects.get(i));
+            }
+            return true;
+        }
+
+        private void track(LIOBase object) {
+            var component = object.getLiquidInteractionC();
+            if (component == null || component.isDisposed() || !component.isCanInteract()
+                || current.contains(component, true)) return;
+            current.add(component);
+            if (!previous.contains(component, true)) component.addLiquid(liquidData, region);
+        }
+
+        void releaseMissing() {
+            for (int i = 0; i < previous.size; i++) {
+                var component = previous.get(i);
+                if (!component.isDisposed() && !current.contains(component, true)) {
+                    component.removeLiquid(liquidData, region);
+                }
+            }
+            previous.clear();
+        }
+    }
 
     @Override
     public void nullifyReferences() {
@@ -256,6 +236,11 @@ public class RoomLiquid extends BaseRoomGameObject implements Liquid, CompositeR
     public void executeDispose() {
         super.executeDispose();
 
+        for (var surface : surfaces) getPhysicalManager().unregisterSurface(surface);
+        surfaces.clear();
+        for (var crest : crests) crest.releaseMissing();
+        crests.clear();
+        disposeGraphics();
         regionList.clear();
         fixtureList.clear();
 
@@ -292,13 +277,58 @@ public class RoomLiquid extends BaseRoomGameObject implements Liquid, CompositeR
     @Override
     public void render(SpriteBatch batch) {
         for (int i = 0; i < regionList.size(); i++){
-            regionList.get(i).render(batch);
+            LiquidRegion region = regionList.get(i);
+            if (!region.isInScreen()) continue;
+            drawWater(batch, region);
+            region.render(batch);
 
-            if(!show_hit_boxes) return;
+            if (!show_hit_boxes) continue;
             BaseGameObjectDataManager.toRender.add(
                 regionList.get(i).getTransform()
             );
         }
+    }
+
+    // Um quad por intervalo, usando o SpriteBatch já aberto pelo GameRenderSystem.
+    private void drawWater(SpriteBatch batch, LiquidRegion region) {
+        if (whitePixel == null) {
+            Pixmap pixel = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+            pixel.setColor(Color.WHITE);
+            pixel.fill();
+            whitePixel = new Texture(pixel);
+            pixel.dispose();
+        }
+        WaveSurface surface = region.getSurface();
+        float left = region.getX();
+        float right = left + region.getWidth();
+        boolean flat = surface == null || !surface.isActive();
+        int start = flat ? 0 : surface.segmentAt(left);
+        int end = flat ? 1 : surface.segmentAt(right) + 1;
+        int capacity = (end - start) * 20;
+        if (strip == null || strip.length < capacity) strip = new float[capacity];
+        float bottom = region.getY();
+        float color = liquidData.bottomColor;
+        float crest = liquidData.surfaceColor;
+        int n = 0;
+        float x = left, y = region.getSurfaceY(left);
+        for (int i = start; i < end && x < right; i++) {
+            float nextX = flat ? right : Math.min(right, surface.x(i + 1));
+            float nextY = region.getSurfaceY(nextX);
+            n = vertex(n, x, bottom, color);
+            n = vertex(n, x, y, crest);
+            n = vertex(n, nextX, nextY, crest);
+            n = vertex(n, nextX, bottom, color);
+            x = nextX;
+            y = nextY;
+        }
+        batch.draw(whitePixel, strip, 0, n);
+    }
+
+    private int vertex(int index, float x, float y, float color) {
+        strip[index] = x;
+        strip[index + 1] = y;
+        strip[index + 2] = color;
+        return index + 5; // UV constantes em (0, 0)
     }
 
     @Override
@@ -323,7 +353,9 @@ public class RoomLiquid extends BaseRoomGameObject implements Liquid, CompositeR
 
     @Override
     public void disposeGraphics() {
-
+        if (whitePixel != null) whitePixel.dispose();
+        whitePixel = null;
+        strip = null;
     }
 
     @Override

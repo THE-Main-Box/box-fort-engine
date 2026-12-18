@@ -1,5 +1,6 @@
 package official.sketchbook.game.gameObject_related.liquid.util;
 
+import official.sketchbook.engine.simulation.liquid.WaveSurface;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import official.sketchbook.engine.components.coordinates.AxisData;
 import official.sketchbook.engine.components.coordinates.Transform;
@@ -12,6 +13,15 @@ public class LiquidRegion implements OptmizedRenderableObjectII {
 
     /// Condensação de dados de coordenadas de dimensões
     private final Transform transform;
+    private WaveSurface surface;
+
+    public void setSurface(WaveSurface surface) {
+        this.surface = surface;
+    }
+    public WaveSurface getSurface() { return surface; }
+    public float getSurfaceY(float worldX) {
+        return surface == null ? getY() + getHeight() : surface.getSurfaceY(worldX);
+    }
 
     public LiquidRegion(float x, float y, float width, float height) {
         transform = new Transform(

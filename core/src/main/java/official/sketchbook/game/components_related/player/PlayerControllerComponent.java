@@ -8,6 +8,8 @@ import official.sketchbook.game.util.values.ControlKeys;
 
 public class PlayerControllerComponent extends KeyBoundControllerComponent {
 
+    private static final float MIN_SWIM_UP_SUBMERSION = 0.1f;
+
     public Player player;
 
     private boolean upPressed, downPressed, leftPressed, rightPressed;
@@ -67,7 +69,22 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
         int x = leftPressed && rightPressed ? lastHorizontal : direction(leftPressed, rightPressed);
         if (x != 0) player.getTransform().mirrorX = x < 0;
 
-        player.applyMovementInput(x, direction(downPressed, upPressed));
+        int y = direction(downPressed, upPressed);
+        if (player.getLiquidInteractionC().isInLiquid() && !canSwimUp()) {
+            y = Math.min(y, 0);
+            var axis = player.getMoveC().dataComponent.yAxis;
+            if (axis.velocity > 0) {
+                axis.resetMovement();
+                var body = player.getBody();
+                var velocity = body.getLinearVelocity();
+                if (velocity.y > 0) body.setLinearVelocity(velocity.x, 0);
+            }
+        }
+        player.applyMovementInput(x, y);
+    }
+
+    public boolean canSwimUp() {
+        return player.getLiquidInteractionC().isSubmergedAtLeast(MIN_SWIM_UP_SUBMERSION);
     }
 
     private static int direction(boolean negative, boolean positive) {
