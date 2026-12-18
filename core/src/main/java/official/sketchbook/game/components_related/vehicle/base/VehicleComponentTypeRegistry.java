@@ -2,12 +2,12 @@ package official.sketchbook.game.components_related.vehicle.base;
 
 import official.sketchbook.engine.dataSavingSys.SaveMapper;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
-import official.sketchbook.game.components_related.vehicle.VehicleControllerComponent;
-import official.sketchbook.game.components_related.vehicle.VehicleBallastTankComponent;
-import official.sketchbook.game.components_related.vehicle.VehicleDockComponent;
-import official.sketchbook.game.components_related.vehicle.VehicleDockDoorComponent;
-import official.sketchbook.game.components_related.vehicle.VehicleDoor;
-import official.sketchbook.game.components_related.vehicle.propulsion.VehicleEngineComponent;
+import official.sketchbook.game.components_related.vehicle.pieces.logical.VehicleControllerComponent;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleBallastTankComponent;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDockComponent;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDockDoorComponent;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDoor;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleEngineComponent;
 
 import java.util.List;
 import java.util.Map;

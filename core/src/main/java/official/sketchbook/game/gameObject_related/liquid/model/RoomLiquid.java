@@ -312,8 +312,9 @@ public class RoomLiquid extends BaseRoomGameObject implements Liquid, CompositeR
         int n = 0;
         float x = left, y = region.getSurfaceY(left);
         for (int i = start; i < end && x < right; i++) {
+            // Só a extremidade recortada da região precisa interpolar a altura.
             float nextX = flat ? right : Math.min(right, surface.x(i + 1));
-            float nextY = region.getSurfaceY(nextX);
+            float nextY = nextX == right ? region.getSurfaceY(right) : surface.y(i + 1);
             n = vertex(n, x, bottom, color);
             n = vertex(n, x, y, crest);
             n = vertex(n, nextX, nextY, crest);

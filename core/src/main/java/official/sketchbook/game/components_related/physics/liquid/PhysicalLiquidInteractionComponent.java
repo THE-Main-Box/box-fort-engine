@@ -64,6 +64,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         int count = 1;
         boolean wet;
         float sampleX;
+        float left, right;
         boolean intersectsSurface;
 
         WaveContact(LiquidData liquid, LiquidRegion region) {
@@ -108,28 +109,36 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         }
     }
 
-    private void updateWaveContacts() {
+    private void updateWaveContacts(float delta) {
         Body body = physicsC.getObject().getBody();
+        Vector2 velocity = body.getLinearVelocity();
         for (int i = 0; i < waveContacts.size(); i++) {
             WaveContact contact = waveContacts.get(i);
             boolean wet = touchesSurface(body, contact);
-            if (contact.wet == wet) continue;
-            contact.wet = wet;
-            if (wet) super.addLiquid(contact.liquid, contact.region);
-            else super.removeLiquid(contact.liquid, contact.region);
-
-            float vy = body.getLinearVelocity().y;
-            if (wet ? contact.intersectsSurface && vy < -0.1f : vy > 0.1f) {
-                float mass = body.getMass();
-                float response = mass / (mass + Math.max(0.01f, contact.liquid.density) * 0.1f);
-                contact.region.getSurface().disturb(contact.sampleX,
-                    toPixels(vy) * response * contact.liquid.waveImpactMultiplier);
+            boolean changed = contact.wet != wet;
+            if (changed) {
+                contact.wet = wet;
+                if (wet) super.addLiquid(contact.liquid, contact.region);
+                else super.removeLiquid(contact.liquid, contact.region);
             }
+
+            boolean impact = changed && (wet ? contact.intersectsSurface && velocity.y < -0.1f : velocity.y > 0.1f);
+            boolean wake = wet && contact.intersectsSurface && velocity.x != 0;
+            if (!impact && !wake) continue;
+
+            float mass = body.getMass();
+            float response = mass / (mass + Math.max(0.01f, contact.liquid.density) * 0.1f);
+            response *= contact.liquid.waveImpactMultiplier;
+            var surface = contact.region.getSurface();
+            if (impact) surface.disturb(contact.sampleX, toPixels(velocity.y) * response);
+            if (wake) surface.addWake(contact.left, contact.right, toPixels(velocity.x), response, delta);
         }
     }
 
     private boolean touchesSurface(Body body, WaveContact contact) {
         LiquidRegion region = contact.region;
+        boolean wet = false;
+        contact.intersectsSurface = false;
         Vector2 pos = body.getPosition();
         float cos = (float) Math.cos(body.getAngle());
         float sin = (float) Math.sin(body.getAngle());
@@ -161,13 +170,19 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
                 || toPixels(top) < region.getY()) continue;
             float x = toPixels((left + right) * 0.5f);
             float depth = region.getSurfaceY(x) - toPixels(bottom);
-            if (depth > (contact.wet ? -0.1f : 0f)) {
-                contact.sampleX = x;
-                contact.intersectsSurface = toPixels(top - bottom) >= depth;
-                return true;
-            }
+            if (depth <= (contact.wet ? -0.1f : 0f)) continue;
+            wet = true;
+            if (depth <= 0 || depth > toPixels(top - bottom)) continue;
+
+            // Uma única esteira por corpo na região, mesmo com várias fixtures no casco.
+            float start = Math.max(region.getX(), toPixels(left));
+            float end = Math.min(region.getX() + region.getWidth(), toPixels(right));
+            contact.left = contact.intersectsSurface ? Math.min(contact.left, start) : start;
+            contact.right = contact.intersectsSurface ? Math.max(contact.right, end) : end;
+            contact.intersectsSurface = true;
+            contact.sampleX = (contact.left + contact.right) * 0.5f;
         }
-        return false;
+        return wet;
     }
 
     private final IdentityHashMap<Fixture, FixtureCache>
@@ -242,7 +257,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
 
     @Override
     public void update(float delta) {
-        if (canInteract && !waveContacts.isEmpty()) updateWaveContacts();
+        if (canInteract && !waveContacts.isEmpty()) updateWaveContacts(delta);
         updateLiquidState();
         updateSimulation(delta);
     }

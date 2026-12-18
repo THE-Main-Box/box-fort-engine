@@ -1,12 +1,10 @@
-package official.sketchbook.game.components_related.vehicle;
+package official.sketchbook.game.components_related.vehicle.pieces.physical;
 
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.dataSavingSys.SaveType;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.physics.box2d.Fixture;
-import official.sketchbook.engine.components.objects.TangibleSwitchComponent;
 import official.sketchbook.engine.util.helper.body.BodyCreatorHelper;
-import official.sketchbook.engine.util.helper.body.BodyTagHelper;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.util.helper.object.GameObjectTag;
 import official.sketchbook.game.components_related.interfaces.dock.DockingPart;

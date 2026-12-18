@@ -313,8 +313,7 @@ public class Player extends AnimatedRenderableRoomGameObject
 
     @Override
     public boolean canJump() {
-        return jumpC.isCoyoteJumpAvailable() || isOnGround();
-
+        return liquidInteractionC.isInLiquid() || jumpC.isCoyoteJumpAvailable() || isOnGround();
     }
 
     @Override

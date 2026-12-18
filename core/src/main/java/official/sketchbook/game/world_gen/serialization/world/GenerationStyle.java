@@ -34,6 +34,11 @@ public abstract class GenerationStyle {
     public abstract Bound bind(PhysicalGameObjectDataManager manager, int pixels);
 
     static GenerationStyle read(SaveData data) {
+        // Normaliza saves antigos antes de ler e persistir o gerador novamente.
+        if ("liquid".equals(data.getTypeKey()) && data.has("wave_speed_px")) {
+            if (!data.has("propagation_speed")) data.put("propagation_speed", data.getFloatRequired("wave_speed_px"));
+            data.raw().remove("wave_speed_px");
+        }
         for (var type : TYPES) {
             if (SaveMapper.key(type).equals(data.getTypeKey())) return SaveMapper.document(data, type);
         }
@@ -91,7 +96,7 @@ public abstract class GenerationStyle {
         @SaveField public float density;
         @SaveField public float drag;
         @SaveField(value = "dynamic_surface", required = false) public boolean dynamicSurface;
-        @SaveField(value = "wave_speed_px", required = false) public float waveSpeedPx = LiquidData.DEFAULT_WAVE_SPEED_PX;
+        @SaveField(value = "propagation_speed", required = false) public float propagationSpeed = LiquidData.DEFAULT_PROPAGATION_SPEED;
         @SaveField(value = "wave_impact_multiplier", required = false) public float waveImpactMultiplier = 1f;
         @SaveField(required = false) public int red = 30;
         @SaveField(required = false) public int green = 128;
@@ -103,7 +108,7 @@ public abstract class GenerationStyle {
         @Override
         public Bound bind(PhysicalGameObjectDataManager manager, int pixels) {
             if (tileId == 0) throw new LocalToPersistenceDataCoherenceException("Tile 0 reservada para vazio");
-            var liquid = new LiquidData(name, id, density, drag, waveSpeedPx, waveDamping,
+            var liquid = new LiquidData(name, id, density, drag, propagationSpeed, waveDamping,
                 waveImpactMultiplier, red, green, blue, opacity, gradient);
             return new Bound(new LiquidGenerationStrategy(manager, liquid, tileId, pixels, dynamicSurface), Set.of(tileId));
         }

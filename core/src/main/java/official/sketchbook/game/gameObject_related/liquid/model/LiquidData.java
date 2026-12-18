@@ -18,8 +18,8 @@ public class LiquidData {
         density,        //Densidade do liquido, irá determinar o quão fácil ou difícil é para um objeto boiar
         drag;     //Resistencia de movimento, o quão difícil é para acelerar, e o quão fácil é para desacelerar
 
-    public static final float DEFAULT_WAVE_SPEED_PX = 180f;
-    public final float waveSpeedPx, waveDamping, waveImpactMultiplier;
+    public static final float DEFAULT_PROPAGATION_SPEED = 180f;
+    public final float propagationSpeed, waveDamping, waveImpactMultiplier;
     public final float bottomColor, surfaceColor;
 
     /** O RGB principal define a superfície. O gradiente define o fundo e as opacidades relativas. */
@@ -46,20 +46,20 @@ public class LiquidData {
     }
 
     public LiquidData(String name, int id, float density, float drag) {
-        this(name, id, density, drag, DEFAULT_WAVE_SPEED_PX, -1f);
+        this(name, id, density, drag, DEFAULT_PROPAGATION_SPEED, -1f);
     }
 
-    public LiquidData(String name, int id, float density, float drag, float waveSpeedPx, float waveDamping) {
-        this(name, id, density, drag, waveSpeedPx, waveDamping, 1f, 30, 128, 195);
+    public LiquidData(String name, int id, float density, float drag, float propagationSpeed, float waveDamping) {
+        this(name, id, density, drag, propagationSpeed, waveDamping, 1f, 30, 128, 195);
     }
 
-    public LiquidData(String name, int id, float density, float drag, float waveSpeedPx, float waveDamping,
+    public LiquidData(String name, int id, float density, float drag, float propagationSpeed, float waveDamping,
                       float waveImpactMultiplier, int red, int green, int blue) {
-        this(name, id, density, drag, waveSpeedPx, waveDamping, waveImpactMultiplier,
+        this(name, id, density, drag, propagationSpeed, waveDamping, waveImpactMultiplier,
             red, green, blue, 1f, null);
     }
 
-    public LiquidData(String name, int id, float density, float drag, float waveSpeedPx, float waveDamping,
+    public LiquidData(String name, int id, float density, float drag, float propagationSpeed, float waveDamping,
                       float waveImpactMultiplier, int red, int green, int blue, float opacity, Gradient gradient) {
         if (!Float.isFinite(waveImpactMultiplier) || waveImpactMultiplier < 0) {
             throw new LocalToPersistenceDataCoherenceException("wave_impact_multiplier inválido em " + name);
@@ -75,7 +75,7 @@ public class LiquidData {
                 opacity * checkedOpacity(gradient.bottomOpacity, name), name);
             surfaceColor = pack(red, green, blue, opacity * checkedOpacity(gradient.surfaceOpacity, name), name);
         }
-        this.waveSpeedPx = waveSpeedPx;
+        this.propagationSpeed = propagationSpeed;
         this.waveDamping = waveDamping < 0 ? Math.max(0.5f, drag) : waveDamping;
         this.name = name;
         this.id = id;
