@@ -20,6 +20,7 @@ import java.util.Map;
 public class SubmarineNodeBlueprint implements EmbeddedSaveData {
 
     @SaveField(required = false) public String id;
+    @SaveField(required = false) public List<SaveData> images = new ArrayList<>();
     @SaveField(required = false) public SaveData colors = new SaveData();
     @SaveField(required = false) public List<Vector2> exterior = new ArrayList<>();
 
@@ -43,6 +44,8 @@ public class SubmarineNodeBlueprint implements EmbeddedSaveData {
     public SubmarineNodeBlueprint(SubmarineNode node, float relativeOffsetX, float relativeOffsetY) {
         this.id = node.blueprintId;
         this.colors = node.drawing.colors;
+        if (node.drawing.images!=null)
+            for (var image:node.drawing.images) images.add(SaveDataJson.fromTree(image));
         for (var vertex : node.exterior) exterior.add(vertex.cpy());
         this.offsetX = relativeOffsetX;
         this.offsetY = relativeOffsetY;

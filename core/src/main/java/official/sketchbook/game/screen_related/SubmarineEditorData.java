@@ -7,6 +7,10 @@ import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBluepr
 import official.sketchbook.game.world_gen.serialization.vehicle.submarine.*;
 
 import java.util.UUID;
+import official.sketchbook.game.serialization.SaveFileLoader;
+import official.sketchbook.engine.util.serialization.persistance.SaveManager;
+import official.sketchbook.engine.world_gen.blueprint.room.GridChunks;
+import official.sketchbook.game.util.path.SerializationPaths;
 import official.sketchbook.game.util.helper.body.HullFixtures;
 import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDoor;
 
@@ -95,8 +99,42 @@ final class SubmarineEditorData {
             trigger.toFixtureData(0,0),3f,false).toSaveData());
     }
 
+    // O fundo serve de guia. Só a camada de imagens é gravada.
+    private static JsonValue terrain() {
+        var world=SaveFileLoader.readWorld(new SaveManager());
+        var root=new JsonValue(JsonValue.ValueType.object);
+        root.addChild("__type",new JsonValue("terrain"));
+        root.addChild("room_id",new JsonValue(world.id));
+        root.addChild("tag",new JsonValue("Terreno "+world.id));
+        root.addChild("path",new JsonValue(SerializationPaths.Blueprints.TERRAIN+world.id+".json"));
+        var nodes=new JsonValue(JsonValue.ValueType.array);
+        var node=new JsonValue(JsonValue.ValueType.object);
+        node.addChild("images",new JsonValue(JsonValue.ValueType.array));
+        nodes.addChild(node);
+        root.addChild("nodes",nodes);
+        var preview=new JsonValue(JsonValue.ValueType.array);
+        var grid=world.grid.decompress();
+        int size=world.tileSize;
+        for (int z=0;z<grid.length;z++) {
+            int style=world.styles[z];
+            if (world.generators.stream().noneMatch(g->"structure".equals(g.getTypeKey())
+                && g.getInt("style",-1)==style)) continue;
+            for (var rect:GridChunks.clusters(grid[z])) {
+                var r=new JsonValue(JsonValue.ValueType.object);
+                r.addChild("offset_x",new JsonValue((rect.x+rect.width*.5)*size));
+                r.addChild("offset_y",new JsonValue((rect.y+rect.height*.5)*size));
+                r.addChild("width",new JsonValue(rect.width*size));
+                r.addChild("height",new JsonValue(rect.height*size));
+                preview.addChild(r);
+            }
+        }
+        root.addChild("preview",preview);
+        return root;
+    }
+
     static JsonValue create(String type, int index) {
         return switch (type) {
+            case "terrain" -> terrain();
             case "door" -> door();
             case "node" -> node(index);
             case "part" -> SaveDataJson.toTree(part(index, (index-1)*PART_WIDTH).toSaveData());

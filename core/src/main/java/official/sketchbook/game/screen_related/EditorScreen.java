@@ -18,18 +18,24 @@ public final class EditorScreen extends ScreenAdapter {
     private final Stage stage;
     private final EditorTheme theme;
     private InputProcessor previous;
+    private final EditorWorkspace workspace;
 
     public EditorScreen(Main app) {
         var camera = OrthographicCameraManager.createUiCamera();
         stage = new Stage(camera.getViewport(), app.uiBatch);
         theme = new EditorTheme(Gdx.files.internal(GameAssetsPaths.MENU_FONT), FONT_SIZE);
-        stage.addActor(new EditorWorkspace(theme,
+        workspace=new EditorWorkspace(theme,
             Gdx.files.external(SerializationPaths.ROOT + SerializationPaths.Blueprints.BP_ROOT),
             Gdx.files.internal("assets.txt").readString("UTF-8").lines()
                 .filter(path -> path.startsWith(AssetsPaths.BasePath.TEXTURES)).toArray(String[]::new),
             () -> app.setCurrentScreenByGameState(Main.GameState.MAIN_MENU),
             SubmarineEditorData::create,SubmarineEditorData::read,
-            root -> app.testBlueprint(SubmarineEditorData.read(root))));
+            root -> app.testBlueprint(SubmarineEditorData.read(root)));
+        stage.addActor(workspace);
+    }
+
+    public void filesDropped(String[] paths) {
+        for (var path:paths) workspace.open(Gdx.files.absolute(path));
     }
 
     @Override public void show() {

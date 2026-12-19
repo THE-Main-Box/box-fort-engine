@@ -1,6 +1,7 @@
 package official.sketchbook.engine.editor;
 
 import com.badlogic.gdx.Gdx;
+import official.sketchbook.engine.world_gen.blueprint.BlueprintImages;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.ui.*;
@@ -58,7 +59,7 @@ final class ProjectBrowser extends Table {
         });
         header.add(refresh).pad(GAP);
         add(header).growX().padLeft(PAD).row();
-        search.setMessageText("Nome, ID ou caminho JSON");
+        search.setMessageText("Nome, ID ou caminho de arquivo");
         search.setFocusTraversal(false);
         add(search).height(ROW).minWidth(0).growX().pad(GAP).row();
         scroll=new ScrollPane(items,theme);
@@ -69,6 +70,12 @@ final class ProjectBrowser extends Table {
         search.addListener(new ChangeListener() {
             @Override public void changed(ChangeEvent event, Actor actor) { filter(); }
         });
+    }
+
+    void focusImages() {
+        textures.setChecked(true);
+        search.setText("");
+        getStage().setKeyboardFocus(search);
     }
 
     void focusSearch() {
@@ -82,10 +89,10 @@ final class ProjectBrowser extends Table {
     void openSearch() {
         String path=search.getText().trim();
         if (path.isEmpty()) return;
-        if (path.endsWith(".json")) {
+        if (path.endsWith(".json") || BlueprintImages.supported(new FileHandle(path))) {
             var file=path.startsWith("~/") ? Gdx.files.external(path.substring(2))
                 : new java.io.File(path).isAbsolute() ? Gdx.files.absolute(path) : root.child(path);
-            if (file.exists() || firstMatch==null) {
+            if (file.exists() || firstMatch==null || path.contains("/")) {
                 open.accept(file);
                 return;
             }
@@ -96,7 +103,12 @@ final class ProjectBrowser extends Table {
     void refresh() {
         entries.clear();
         scan(root);
-        for (String path:assets)
+        for (var file:BlueprintImages.files()) {
+            if (!BlueprintImages.supported(file)) continue;
+            String key="library/"+file.name();
+            addEntry(file.nameWithoutExtension().replaceFirst("-[a-f0-9-]{36}$",""),"Biblioteca",key,()->asset.accept(key),true);
+        }
+        for (String path:assets) if (BlueprintImages.supported(new FileHandle(path)))
             addEntry(path.substring(path.lastIndexOf('/')+1),path,"",()->asset.accept(path),true);
         filter();
     }
@@ -116,6 +128,7 @@ final class ProjectBrowser extends Table {
             var ids=new StringBuilder();
             try {
                 var data=new JsonReader().parse(file);
+                if ("terrain".equals(data.getString("__type",""))) continue;
                 if (!data.has("nodes") || !data.get("nodes").isArray()) continue;
                 String tag=data.getString("tag",file.nameWithoutExtension());
                 String id=data.getString("id",tag);

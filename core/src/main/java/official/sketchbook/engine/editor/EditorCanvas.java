@@ -23,6 +23,7 @@ public final class EditorCanvas extends Widget {
     private float cursorX, cursorY;
     private final Vector2 start = new Vector2(), pointer = new Vector2(), temp = new Vector2();
     private JsonValue moving;
+    private float[] movingImage;
     private float originalX, originalY;
     private boolean pan, drawing;
     private String keyX, keyY;
@@ -66,9 +67,16 @@ public final class EditorCanvas extends Widget {
                     if (moving != null) {
                         float nx=snap(originalX+pointer.x-start.x), ny=snap(originalY+pointer.y-start.y);
                         if (nx==moving.getFloat(keyX,0) && ny==moving.getFloat(keyY,0)) return;
+                        if (movingImage!=null) {
+                            float dx=nx-moving.getFloat(keyX), dy=ny-moving.getFloat(keyY);
+                            for (int i=0;i<movingImage.length;i+=2) {
+                                movingImage[i]+=dx;
+                                movingImage[i+1]+=dy;
+                            }
+                        }
                         put(moving,keyX,nx);
                         put(moving,keyY,ny);
-                        if (moving!=document.geometry.node) document.geometry.rebuild();
+                        if (movingImage==null && moving!=document.geometry.node) document.geometry.rebuild();
                     }
                 }
                 mouseMoved(event,x,y);
@@ -97,6 +105,7 @@ public final class EditorCanvas extends Widget {
                     inspect.accept(document.selection);
                 }
                 moving=null;
+                movingImage=null;
                 drawing=pan=false;
             }
 
@@ -110,6 +119,24 @@ public final class EditorCanvas extends Widget {
     private void local(float x,float y,JsonValue node,Vector2 result) {
         result.set(worldX(x),worldY(y));
         if (!document.geometry.isolated) result.sub(x(node),y(node)).rotateDeg(-node.getFloat("rotation",0));
+    }
+
+    void addImage(String asset,int width,int height) {
+        var g=document.geometry;
+        local(getWidth()/2,getHeight()/2,g.node,temp);
+        var item=new JsonValue(JsonValue.ValueType.object);
+        item.addChild("asset",new JsonValue(asset));
+        put(item,"offset_x",snap(temp.x));
+        put(item,"offset_y",snap(temp.y));
+        put(item,"width",width);
+        put(item,"height",height);
+        put(item,"rotation",0);
+        list(g.node,"images").addChild(item);
+        g.layer=null;
+        g.rebuild();
+        tool=Tool.SELECT;
+        document.commit();
+        inspect.accept(item);
     }
 
     private boolean editingHull(JsonValue hull) {
@@ -145,11 +172,20 @@ public final class EditorCanvas extends Widget {
                     return move(vertex,"x","y");
             }
         }
+        if (pick(mx,my,true) || pick(mx,my,false)) return true;
+        inspect.accept(g.node);
+        return true;
+    }
+
+    private boolean pick(float mx,float my,boolean images) {
+        var g=document.geometry;
         for (int n=g.drawings.size()-1;n>=0;n--) {
             if (g.isolated && n!=g.index) continue;
             local(mx,my,g.nodes.get(n),start);
-            var shapes=g.drawings.get(n).shapes;
-            for (int i=shapes.size()-1;i>=0;i--) {
+            var drawing=g.drawings.get(n);
+            var shapes=drawing.shapes;
+            int end=images?shapes.size():drawing.imageStart;
+            for (int i=end-1;i>=(images?drawing.imageStart:0);i--) {
                 var shape=shapes.get(i);
                 if (g.layer!=null && g.layer!=shape.layer()) continue;
                 if (!Intersector.isPointInPolygon(shape.points(),0,shape.points().length,start.x,start.y)) continue;
@@ -159,6 +195,7 @@ public final class EditorCanvas extends Widget {
                     return move(g.node,"offset_x","offset_y");
                 }
                 var source=shape.source();
+                if (images) movingImage=shape.points();
                 if (source.has("trigger_fix_data")) {
                     inspect.accept(source);
                     return true;
@@ -169,8 +206,7 @@ public final class EditorCanvas extends Widget {
                 return true;
             }
         }
-        inspect.accept(g.node);
-        return true;
+        return false;
     }
 
     private boolean move(JsonValue item,String kx,String ky) {
@@ -221,6 +257,7 @@ public final class EditorCanvas extends Widget {
 
     public void show(EditorDocument next) {
         moving=null;
+        movingImage=null;
         drawing=pan=false;
         if (document!=null) document.drawingHull = tool==Tool.POLYGON;
         document=next;
@@ -241,7 +278,7 @@ public final class EditorCanvas extends Widget {
         document.framed=true;
         camera.position.setZero();
         camera.zoom=1;
-        Rectangle box=null;
+        Rectangle box=document.blocks.isEmpty()?null:new Rectangle(document.terrainBounds);
         for (int i=0;i<g.drawings.size();i++) {
             if (g.isolated && i!=g.index) continue;
             var node=g.nodes.get(i);
@@ -306,6 +343,13 @@ public final class EditorCanvas extends Widget {
             batch.setPackedColor(previous);
             return;
         }
+        if (document.geometry.terrain && document.geometry.layer==null) {
+            batch.setColor(.33f,.42f,.51f,1);
+            for (int i=0;i<document.blocks.size();i++) {
+                var block=document.blocks.get(i);
+                batch.draw(theme.pixel,screenX(block.x),screenY(block.y),block.width/camera.zoom,block.height/camera.zoom);
+            }
+        }
         renderNodes(batch);
         batch.flush();
         clipEnd();
@@ -345,7 +389,16 @@ public final class EditorCanvas extends Widget {
         return getY() + getHeight() / 2 + (y - document.camera.position.y) / document.camera.zoom;
     }
 
+    private enum Pass { BACKGROUND, IMAGES, OUTLINES }
+
     private void renderNodes(Batch batch) {
+        var layer=document.geometry.layer;
+        if (layer!=NodeDrawing.Layer.IMAGE) renderPass(batch,Pass.BACKGROUND);
+        if (layer==null || layer==NodeDrawing.Layer.IMAGE) renderPass(batch,Pass.IMAGES);
+        renderPass(batch,Pass.OUTLINES);
+    }
+
+    private void renderPass(Batch batch,Pass pass) {
         var g=document.geometry;
         float scale=1/document.camera.zoom;
         for(int i=0;i<g.drawings.size();i++) {
@@ -353,7 +406,16 @@ public final class EditorCanvas extends Widget {
             var node=g.nodes.get(i);
             float angle=g.isolated?0:node.getFloat("rotation",0)*MathUtils.degreesToRadians;
             float cx=screenX(g.isolated?0:x(node)), cy=screenY(g.isolated?0:y(node));
-            g.drawings.get(i).draw(batch,theme.pixel,cx,cy,angle,scale,document.selection,g.layer);
+            var drawingData=g.drawings.get(i);
+            if (pass==Pass.BACKGROUND) {
+                drawingData.draw(batch,theme.pixel,cx,cy,angle,scale,g.layer);
+                continue;
+            }
+            if (pass==Pass.IMAGES) {
+                drawingData.drawImages(batch,cx,cy,angle,scale);
+                continue;
+            }
+            drawingData.drawOutlines(batch,theme.pixel,cx,cy,angle,scale,document.selection,g.layer);
             if (i!=g.index) continue;
             var poly=node.get("exterior");
             if (editingHull(poly) && (g.layer==null || g.layer==NodeDrawing.Layer.EXTERIOR)) {

@@ -10,6 +10,7 @@ import official.sketchbook.engine.util.enumerators.RoomObjectScope;
 import official.sketchbook.engine.world_gen.model.PlayableRoom;
 
 import java.util.List;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 
 public class Submarine extends BaseRoomGameObject implements
     MultiLiquidInteractableObjectII,
@@ -91,6 +92,16 @@ public class Submarine extends BaseRoomGameObject implements
         super.executeDispose();
         for (int i = 0; i < submarineNodeList.size(); i++) {
             submarineNodeList.get(i).dispose();
+        }
+    }
+
+    @Override
+    public void render(SpriteBatch batch) {
+        CompositeRenderableObjectII.super.render(batch);
+        // Uma imagem pode atravessar a junção entre duas seções.
+        for (int i=0;i<submarineNodeList.size();i++) {
+            var node=submarineNodeList.get(i);
+            if (node.canRender()) node.drawImages(batch);
         }
     }
 
