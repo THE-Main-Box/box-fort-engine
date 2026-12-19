@@ -29,7 +29,7 @@ public final class EditorScreen extends ScreenAdapter {
                 .filter(path -> path.startsWith(AssetsPaths.BasePath.TEXTURES)).toArray(String[]::new),
             () -> app.setCurrentScreenByGameState(Main.GameState.MAIN_MENU),
             SubmarineEditorData::create,SubmarineEditorData::read,
-            (root, test) -> app.playBlueprint(SubmarineEditorData.read(root), test)));
+            root -> app.testBlueprint(SubmarineEditorData.read(root))));
     }
 
     @Override public void show() {

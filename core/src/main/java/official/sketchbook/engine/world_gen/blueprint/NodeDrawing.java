@@ -19,14 +19,9 @@ import static official.sketchbook.engine.world_gen.blueprint.embedded.InteriorBl
 /** Malha local compartilhada pela prévia e pelo jogo. Triangulação apenas quando a forma muda. */
 public final class NodeDrawing {
     public enum Layer {
-        EXTERIOR("245671D8","63CBE4"), INTERIOR("122A3CF5","408599"),
-        WALL("73869D","D0DFEC"), DEVICE("D7924560","FFBE65");
+        EXTERIOR("245671D8"), INTERIOR("122A3CF5"), WALL("73869D"), DEVICE("D7924560");
         public final Color fill;
-        final Color edge;
-        Layer(String fill, String edge) {
-            this.fill = Color.valueOf(fill);
-            this.edge = Color.valueOf(edge);
-        }
+        Layer(String fill) { this.fill = Color.valueOf(fill); }
     }
 
     public record Shape(JsonValue source, Layer layer, float[] points, short[] indices) {}
@@ -64,10 +59,20 @@ public final class NodeDrawing {
         return new float[]{x-w,y-h, x+w,y-h, x+w,y+h, x-w,y+h};
     }
 
+    private static final short[] QUAD = {0,1,2,3};
+
+    private void polygon(JsonValue source, Layer layer, float[] points) {
+        add(source,layer,points,triangulator.computeTriangles(points).toArray());
+    }
+
     private void add(JsonValue source, Layer layer, float[] points) {
+        add(source,layer,points,QUAD);
+    }
+
+    private void add(JsonValue source, Layer layer, float[] points, short[] indices) {
         if (shapes.isEmpty()) bounds.set(points[0], points[1], 0, 0);
         for (int i = 0; i < points.length; i += 2) bounds.merge(points[i], points[i+1]);
-        shapes.add(new Shape(source, layer, points, triangulator.computeTriangles(points).toArray()));
+        shapes.add(new Shape(source, layer, points, indices));
     }
 
     public static float[] vertices(JsonValue polygon) {
@@ -86,7 +91,7 @@ public final class NodeDrawing {
         bounds.set(0,0,0,0);
         JsonValue exterior = node.get("exterior");
         boolean custom = exterior != null && exterior.size >= 3;
-        if (custom) add(exterior, Layer.EXTERIOR, vertices(exterior));
+        if (custom) polygon(exterior, Layer.EXTERIOR, vertices(exterior));
         var parts = node.get("part_list");
         if (parts != null) for (var part : parts) {
             float x = part.getFloat("offset_x",0), y = part.getFloat("offset_y",0);
@@ -115,6 +120,7 @@ public final class NodeDrawing {
                 if (w>0 && h>0) add(part,Layer.INTERIOR,box(left+w/2,bottom+h/2,w,h));
             }
             for (var f : fixtures) {
+                if (f.getBoolean("is_sensor",false)) continue;
                 float cx=x+f.getFloat("offset_x"), cy=y+f.getFloat("offset_y");
                 if (f.getBoolean("is_circle", false)) {
                     float[] points = new float[64];
@@ -123,33 +129,20 @@ public final class NodeDrawing {
                         points[i]=cx+MathUtils.cos(angle)*f.getFloat("radius");
                         points[i+1]=cy+MathUtils.sin(angle)*f.getFloat("radius");
                     }
-                    add(f, Layer.WALL, points);
+                    polygon(f, Layer.WALL, points);
                 } else add(f,Layer.WALL,box(cx,cy,f.getFloat("width"),f.getFloat("height")));
             }
         }
         var devices = node.get("component_list");
         if (devices != null) for (var device : devices) {
-            if ("vehicle_door".equals(device.getString("__type",""))) {
-                var door = device.get("fix_data");
-                if (door!=null) add(device,Layer.DEVICE,box(door.getFloat("offset_x"),door.getFloat("offset_y"),
+            var door = switch (device.getString("__type","")) {
+                case "vehicle_door" -> device.get("fix_data");
+                case "vehicle_dock_door" -> device.get("door_fix_data");
+                default -> null;
+            };
+            if (door != null && !door.getBoolean("is_sensor",false))
+                add(device,Layer.DEVICE,box(door.getFloat("offset_x"),door.getFloat("offset_y"),
                     door.getFloat("width"),door.getFloat("height")));
-                continue;
-            }
-            var trigger = device.get("trigger_fix_data");
-            var pos = trigger == null ? device : trigger;
-            float w=pos.getFloat("width",8), h=pos.getFloat("height",8);
-            add(device,Layer.DEVICE,box(pos.getFloat("offset_x",0),pos.getFloat("offset_y",0),
-                w>0?w:8,h>0?h:8));
-            for (String key : new String[]{"fix_data","door_fix_data"}) {
-                var fixture=device.get(key);
-                if (fixture!=null && fixture.getFloat("width",0)>0 && fixture.getFloat("height",0)>0)
-                    add(device,Layer.DEVICE,box(fixture.getFloat("offset_x",0),fixture.getFloat("offset_y",0),
-                        fixture.getFloat("width"),fixture.getFloat("height")));
-            }
-            var anchors=device.get("weld_points");
-            if (anchors!=null) for (var anchor : anchors)
-                add(device,Layer.DEVICE,box(official.sketchbook.PhysicsConfiguration.toPixels(anchor.getFloat("x")),
-                    official.sketchbook.PhysicsConfiguration.toPixels(anchor.getFloat("y")),3,3));
         }
         shapes.sort(java.util.Comparator.comparing(Shape::layer));
     }
@@ -177,26 +170,31 @@ public final class NodeDrawing {
         for (int n=0;n<shapes.size();n++) {
             Shape shape=shapes.get(n);
             if (filter!=null && shape.layer!=filter) continue;
-            boolean door = shape.layer == Layer.DEVICE && "vehicle_door".equals(shape.source.getString("__type",""));
-            if (door) {
+            if (shape.layer == Layer.DEVICE && !doors.isEmpty()) {
                 var open = doors.get(shape.source.getString("id",""));
                 if (open!=null && open.getAsBoolean()) continue;
             }
             float packed = fills.getOrDefault(shape.layer,shape.layer.fill).toFloatBits();
             float[] p=shape.points;
             short[] indices=shape.indices;
-            for(int i=0;i<indices.length;i+=3) {
+            int stride=indices==QUAD ? 4 : 3;
+            for(int i=0;i<indices.length;i+=stride) {
                 for(int k=0;k<4;k++) {
-                    int v=indices[i+Math.min(k,2)]*2;
+                    int v=indices[i+Math.min(k,stride-1)]*2;
                     quad[5*k]=x+p[v]*cos-p[v+1]*sin;
                     quad[5*k+1]=y+p[v]*sin+p[v+1]*cos;
                     quad[5*k+2]=packed;
                 }
                 batch.draw(texture,quad,0,20);
             }
-            boolean highlight=selected==shape.source;
-            batch.setColor(highlight?Color.YELLOW:shape.layer.edge);
-            float line=highlight?2:1;
+        }
+        if (selected == null) return;
+        batch.setColor(Color.YELLOW);
+        final float line=2;
+        for (Shape shape : shapes) {
+            if (filter!=null && shape.layer!=filter) continue;
+            if (shape.source!=selected && !(shape.source.isArray() && shape.source==selected.parent)) continue;
+            float[] p=shape.points;
             for(int i=0;i<p.length;i+=2) {
                 int j=(i+2)%p.length;
                 float dx=p[j]-p[i],dy=p[j+1]-p[i+1];

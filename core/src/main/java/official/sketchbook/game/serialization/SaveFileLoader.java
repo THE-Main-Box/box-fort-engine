@@ -2,8 +2,6 @@ package official.sketchbook.game.serialization;
 
 import com.badlogic.gdx.Gdx;
 import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineBlueprint;
-import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineState;
-import java.util.UUID;
 import com.badlogic.gdx.math.Vector2;
 import official.sketchbook.game.gameObject_related.vehicle.Submarine;
 import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDoor;
@@ -32,7 +30,7 @@ public class SaveFileLoader {
     private static final String DEFAULT_ROOM = "flooded_test_room.json";
 
     private static final int SPAWN_X = 400, SPAWN_Y = 414;
-    private String sessionPath;
+    private boolean testing;
     private WorldSave world;
     private final GameObjectDataManager objectManager;
     private final SaveManager saveManager;
@@ -45,22 +43,18 @@ public class SaveFileLoader {
     }
 
     public void loadSaveFile() {
-        loadSaveFile(null,false);
+        loadSaveFile(null);
     }
 
-    public void loadSaveFile(SubmarineBlueprint blueprint, boolean test) {
+    public void loadSaveFile(SubmarineBlueprint blueprint) {
+        testing = blueprint != null;
         PlayableRoom room = loadCurrentRoom();
         loadPlayer(room);
         if (blueprint==null) loadVehicles(room);
         else {
-            sessionPath = (test ? "editor_tests/" : "blueprint_runs/") + UUID.randomUUID() + "/";
             var instance=submarinePersistence.convertToSubmarine(blueprint,room,SPAWN_X,SPAWN_Y);
-            if (test) {
-                objectManager.followPreview(instance);
-                placeBesideEntrance(instance);
-            }
-            saveManager.save(sessionPath+"vehicles/",test ? "test_state.json" : "submarine_state.json",
-                SubmarineState.capture(instance));
+            objectManager.followPreview(instance);
+            placeBesideEntrance(instance);
         }
     }
 
@@ -98,11 +92,12 @@ public class SaveFileLoader {
     }
 
     public void saveWorld() {
+        if (testing) return;
         if (!(objectManager.getCurrentRoom() instanceof PhysicalPlayableRoom room)) {
             throw new IllegalStateException("Nenhuma sala física ativa");
         }
         world.capture(room, objectManager);
-        saveManager.save(sessionPath==null ? SerializationPaths.getCurrentSaveFilePath() : sessionPath, WORLD_FILE, world);
+        saveManager.save(SerializationPaths.getCurrentSaveFilePath(), WORLD_FILE, world);
     }
 
     private void loadPlayer(PlayableRoom room) {
@@ -111,7 +106,8 @@ public class SaveFileLoader {
     }
 
     public void savePlayer() {
-        saveManager.save(sessionPath==null ? SerializationPaths.SaveCategories.entities() : sessionPath+"entities/", PLAYER_FILE, objectManager.mainPlayer.captureState());
+        if (testing) return;
+        saveManager.save(SerializationPaths.SaveCategories.entities(), PLAYER_FILE, objectManager.mainPlayer.captureState());
     }
 
     private void loadVehicles(PlayableRoom room) {

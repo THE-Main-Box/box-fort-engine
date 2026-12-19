@@ -57,7 +57,7 @@ public class PlayScreen extends BaseScreen {
                 true
             ),
             VELOCITY_ITERATIONS,
-            POSITION_ITERATIONS, app.sessionBlueprint(), app.testingBlueprint()
+            POSITION_ITERATIONS, app.sessionBlueprint()
         );
 
         this.font = new BitmapFont();
