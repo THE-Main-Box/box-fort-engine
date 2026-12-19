@@ -1,5 +1,6 @@
 package official.sketchbook.engine.editor;
 
+import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.ui.*;
@@ -12,7 +13,9 @@ import static official.sketchbook.engine.editor.EditorTheme.*;
 
 /** O filtro trabalha sobre o índice, sem reler o disco durante a digitação. */
 final class ProjectBrowser extends Table {
-    private record Entry(String name, String detail, String ids, Runnable open) {}
+    private record Entry(String key, Button row, Runnable action, boolean asset) {}
+    private Entry firstMatch;
+    private final TextButton blueprints, textures;
     private final ArrayList<Entry> entries = new ArrayList<>();
     private final Table items = new Table().top().left();
     private final EditorTheme theme;
@@ -32,7 +35,30 @@ final class ProjectBrowser extends Table {
         this.asset=asset;
         setBackground(theme.panel);
         search=new TextField("",theme);
-        search.setMessageText("Buscar nome, ID ou arquivo");
+        search.setName("bpSearch");
+        search.setProgrammaticChangeEvents(true);
+        var header=new Table();
+        var tabStyle=new TextButton.TextButtonStyle(theme.get(TextButton.TextButtonStyle.class));
+        tabStyle.checked=theme.active;
+        tabStyle.checkedFontColor=ACCENT;
+        blueprints=new TextButton("Blueprints",tabStyle);
+        textures=new TextButton("Assets",tabStyle);
+        new ButtonGroup<>(blueprints,textures);
+        blueprints.setChecked(true);
+        header.add(blueprints).padRight(GAP);
+        header.add(textures).expandX().left();
+        header.addListener(new ChangeListener() {
+            @Override public void changed(ChangeEvent event,Actor actor) {
+                if ((actor==blueprints || actor==textures) && ((Button)actor).isChecked()) filter();
+            }
+        });
+        var refresh=new TextButton("Atualizar",theme);
+        refresh.addListener(new ChangeListener() {
+            @Override public void changed(ChangeEvent event,Actor actor) { refresh(); }
+        });
+        header.add(refresh).pad(GAP);
+        add(header).growX().padLeft(PAD).row();
+        search.setMessageText("Nome, ID ou caminho JSON");
         search.setFocusTraversal(false);
         add(search).height(ROW).minWidth(0).growX().pad(GAP).row();
         scroll=new ScrollPane(items,theme);
@@ -46,15 +72,32 @@ final class ProjectBrowser extends Table {
     }
 
     void focusSearch() {
+        blueprints.setChecked(true);
         getStage().setKeyboardFocus(search);
         search.selectAll();
+    }
+
+    boolean isSearch(Actor actor) { return actor==search; }
+
+    void openSearch() {
+        String path=search.getText().trim();
+        if (path.isEmpty()) return;
+        if (path.endsWith(".json")) {
+            var file=path.startsWith("~/") ? Gdx.files.external(path.substring(2))
+                : new java.io.File(path).isAbsolute() ? Gdx.files.absolute(path) : root.child(path);
+            if (file.exists() || firstMatch==null) {
+                open.accept(file);
+                return;
+            }
+        }
+        if (firstMatch!=null) firstMatch.action.run();
     }
 
     void refresh() {
         entries.clear();
         scan(root);
         for (String path:assets)
-            entries.add(new Entry(path.substring(path.lastIndexOf('/')+1),path,"",()->asset.accept(path)));
+            addEntry(path.substring(path.lastIndexOf('/')+1),path,"",()->asset.accept(path),true);
         filter();
     }
 
@@ -73,15 +116,14 @@ final class ProjectBrowser extends Table {
             var ids=new StringBuilder();
             try {
                 var data=new JsonReader().parse(file);
+                if (!data.has("nodes") || !data.get("nodes").isArray()) continue;
                 String tag=data.getString("tag",file.nameWithoutExtension());
                 String id=data.getString("id",tag);
                 name=data.getString("name",tag);
                 if (!name.equals(id)) name+="  #"+id;
                 collectIds(data,ids);
-                if (data.has("nodes")) {
-                    int count=data.get("nodes").size;
-                    kind=count+(count==1?" node":" nodes");
-                } else kind=data.getString("__type","JSON");
+                int count=data.get("nodes").size;
+                kind=count+(count==1?" node":" nodes");
                 if (file.nameWithoutExtension().matches(".+-[0-9]{13}")) {
                     var filename=file.nameWithoutExtension();
                     name+="  #"+filename.substring(filename.length()-6);
@@ -90,7 +132,7 @@ final class ProjectBrowser extends Table {
                 name=file.name();
                 kind="JSON inválido";
             }
-            entries.add(new Entry(name,kind+"   "+path,ids.toString(),()->open.accept(file)));
+            addEntry(name,kind+"   "+path,ids.toString(),()->open.accept(file),false);
         }
     }
 
@@ -101,38 +143,36 @@ final class ProjectBrowser extends Table {
         }
     }
 
+    private void addEntry(String name,String detailText,String ids,Runnable action,boolean asset) {
+        Button row=new Button(new Button.ButtonStyle(null,theme.active,null));
+        row.getStyle().over=theme.strip;
+        row.pad(GAP,PAD,GAP,PAD);
+        Label title=new Label(name,theme);
+        title.setColor(ACCENT);
+        title.setWrap(true);
+        Label detail=new Label(detailText.replace("/","/ "),theme);
+        detail.setColor(MUTED);
+        detail.setWrap(true);
+        row.add(title).minWidth(0).growX().row();
+        row.add(detail).minWidth(0).growX();
+        row.addListener(new ChangeListener() {
+            @Override public void changed(ChangeEvent event,Actor actor) {
+                event.cancel();
+                action.run();
+            }
+        });
+        String key=(name+" "+detailText+ids).toLowerCase(Locale.ROOT);
+        entries.add(new Entry(key,row,action,asset));
+    }
+
     private void filter() {
+        firstMatch=null;
         items.clearChildren();
         String query=search.getText().trim().toLowerCase(Locale.ROOT);
-        boolean files=false, textures=false;
         for (var entry:entries) {
-            if (!(entry.name+" "+entry.detail+entry.ids).toLowerCase(Locale.ROOT).contains(query)) continue;
-            boolean texture = entry.detail.startsWith("textures/");
-            if (texture ? !textures : !files) {
-                var group=new Label(texture?"ASSETS":"BLUEPRINTS",theme);
-                group.setColor(MUTED);
-                items.add(group).left().pad(PAD).row();
-                if (texture) textures=true;
-                else files=true;
-            }
-            Button row=new Button(new Button.ButtonStyle(null,theme.active,null));
-            row.getStyle().over=theme.strip;
-            row.pad(GAP,PAD,GAP,PAD);
-            Label title=new Label(entry.name,theme);
-            title.setColor(ACCENT);
-            title.setWrap(true);
-            Label detail=new Label(entry.detail.replace("/","/ "),theme);
-            detail.setColor(MUTED);
-            detail.setWrap(true);
-            row.add(title).minWidth(0).growX().row();
-            row.add(detail).minWidth(0).growX();
-            row.addListener(new ChangeListener() {
-                @Override public void changed(ChangeEvent event,Actor actor) {
-                    event.cancel();
-                    entry.open.run();
-                }
-            });
-            items.add(row).growX().minWidth(0).row();
+            if (entry.asset!=textures.isChecked() || !entry.key.contains(query)) continue;
+            if (firstMatch==null) firstMatch=entry;
+            items.add(entry.row).growX().minWidth(0).row();
         }
         if (items.getChildren().size==0) items.add(new Label("Sem resultados",theme));
         scroll.setScrollY(0);

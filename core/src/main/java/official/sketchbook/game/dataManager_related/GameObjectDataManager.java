@@ -54,13 +54,13 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
         int velIterations,
         int posIterations
     ) {
-        this(physicsWorld,velIterations,posIterations,null,false);
+        this(physicsWorld,velIterations,posIterations,null);
     }
 
-    public GameObjectDataManager(World physicsWorld,int velIterations,int posIterations,SubmarineBlueprint blueprint, boolean test) {
+    public GameObjectDataManager(World physicsWorld,int velIterations,int posIterations,SubmarineBlueprint blueprint) {
         super(physicsWorld, velIterations, posIterations);
         try {
-            SFLoader.loadSaveFile(blueprint, test);
+            SFLoader.loadSaveFile(blueprint);
         } catch (RuntimeException error) {
             disposeGraphics();
             dispose();

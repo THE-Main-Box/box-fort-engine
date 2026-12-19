@@ -17,14 +17,12 @@ public class Main extends Game {
     private EditorScreen editor;
     private PlayScreen play;
     private SubmarineBlueprint sessionBlueprint;
-    private boolean testing;
 
     public SubmarineBlueprint sessionBlueprint() { return sessionBlueprint; }
-    public boolean testingBlueprint() { return testing; }
+    public boolean testingBlueprint() { return sessionBlueprint != null; }
 
-    public void playBlueprint(SubmarineBlueprint bp, boolean test) {
+    public void testBlueprint(SubmarineBlueprint bp) {
         sessionBlueprint = bp;
-        testing = test;
         setCurrentScreenByGameState(GameState.PLAYING);
         if (play==null) throw new IllegalStateException("Could not start test. See log.");
     }
@@ -51,13 +49,11 @@ public class Main extends Game {
             case MAIN_MENU -> {
                 closeSession();
                 sessionBlueprint = null;
-                testing = false;
                 setScreen(menu);
             }
             case EDITING -> {
                 closeSession();
                 sessionBlueprint = null;
-                testing = false;
                 if (editor == null) editor = new EditorScreen(this);
                 setScreen(editor);
             }

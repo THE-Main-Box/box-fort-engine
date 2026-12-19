@@ -64,9 +64,11 @@ public final class EditorCanvas extends Widget {
                     else local(x,y,document.geometry.node,pointer);
                     if (tool==Tool.POLYGON) draft.drag(snap(pointer.x),snap(pointer.y));
                     if (moving != null) {
-                        put(moving,keyX,snap(originalX+pointer.x-start.x));
-                        put(moving,keyY,snap(originalY+pointer.y-start.y));
-                        document.geometry.rebuild();
+                        float nx=snap(originalX+pointer.x-start.x), ny=snap(originalY+pointer.y-start.y);
+                        if (nx==moving.getFloat(keyX,0) && ny==moving.getFloat(keyY,0)) return;
+                        put(moving,keyX,nx);
+                        put(moving,keyY,ny);
+                        if (moving!=document.geometry.node) document.geometry.rebuild();
                     }
                 }
                 mouseMoved(event,x,y);
@@ -110,6 +112,11 @@ public final class EditorCanvas extends Widget {
         if (!document.geometry.isolated) result.sub(x(node),y(node)).rotateDeg(-node.getFloat("rotation",0));
     }
 
+    private boolean editingHull(JsonValue hull) {
+        var selected=document.selection;
+        return tool==Tool.SELECT && hull!=null && selected!=null && (selected==hull || selected.parent==hull);
+    }
+
     private boolean begin(float mx,float my) {
         var g=document.geometry;
         local(mx,my,g.node,start);
@@ -132,7 +139,7 @@ public final class EditorCanvas extends Widget {
             return true;
         }
         var exterior=g.node.get("exterior");
-        if (tool==Tool.SELECT && exterior!=null && (g.layer==null || g.layer==NodeDrawing.Layer.EXTERIOR)) {
+        if (editingHull(exterior) && (g.layer==null || g.layer==NodeDrawing.Layer.EXTERIOR)) {
             for (var vertex : exterior) {
                 if (start.dst(vertex.getFloat("x"),vertex.getFloat("y")) < HANDLE*document.camera.zoom)
                     return move(vertex,"x","y");
@@ -349,7 +356,7 @@ public final class EditorCanvas extends Widget {
             g.drawings.get(i).draw(batch,theme.pixel,cx,cy,angle,scale,document.selection,g.layer);
             if (i!=g.index) continue;
             var poly=node.get("exterior");
-            if (tool!=Tool.POLYGON && poly!=null && (g.layer==null || g.layer==NodeDrawing.Layer.EXTERIOR)) {
+            if (editingHull(poly) && (g.layer==null || g.layer==NodeDrawing.Layer.EXTERIOR)) {
                 batch.setColor(EditorTheme.ACCENT);
                 for(JsonValue v=poly.child; v!=null; v=v.next) {
                     temp.set(v.getFloat("x"),v.getFloat("y")).rotateRad(angle).scl(scale);

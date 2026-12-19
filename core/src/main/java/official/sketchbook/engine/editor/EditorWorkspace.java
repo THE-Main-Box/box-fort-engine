@@ -34,7 +34,7 @@ public final class EditorWorkspace extends Table {
     private EditorDocument current;
     private int untitled;
     private final BiFunction<String,Integer,JsonValue> factory;
-    private final BiConsumer<JsonValue,Boolean> run;
+    private final Consumer<JsonValue> run;
     private final Consumer<JsonValue> validate;
     private final Table nodeBar = new Table().left();
     private final TextButton layer;
@@ -44,9 +44,14 @@ public final class EditorWorkspace extends Table {
     private TextField editing;
     private Runnable apply;
     private boolean advanced;
+    private final Table build = new Table().left();
+    private EditorCanvas.Tool shownTool;
+    private BlueprintGeometry shownGeometry;
+    private int shownCount, shownIndex;
+    private boolean shownIsolated;
 
     public EditorWorkspace(EditorTheme theme, FileHandle blueprints, String[] assets, Runnable exit,
-                           BiFunction<String,Integer,JsonValue> factory, Consumer<JsonValue> validate, BiConsumer<JsonValue,Boolean> run) {
+                           BiFunction<String,Integer,JsonValue> factory, Consumer<JsonValue> validate, Consumer<JsonValue> run) {
         this.factory=factory;
         this.validate=validate;
         this.run=run;
@@ -65,13 +70,17 @@ public final class EditorWorkspace extends Table {
 
         Table menu = bar();
         menu.add(label("DEEP WATERS", ACCENT)).pad(PAD);
-        menu.add(label("Editor", MUTED)).expandX().left();
-        menu.add(button("Usar no Play", () -> launch(false)));
-        menu.add(button("Testar", () -> launch(true)));
         menu.add(button("Novo", this::newDocument));
+        menu.add(button("Abrir", browser::focusSearch));
         menu.add(button("Salvar", () -> save(false)));
         menu.add(button("Cópia", () -> save(true)));
-        menu.add(button("Atualizar", this::refresh));
+        menu.add(button("Desfazer",()->history(false))).padLeft(PAD);
+        menu.add(button("Refazer",()->history(true)));
+        menu.add().expandX();
+        menu.add(button("Atalhos",this::shortcuts));
+        var test=button("Testar   F5", this::launch);
+        highlight(test);
+        menu.add(test).padLeft(GAP).padRight(GAP);
         menu.add(button("Menu", exit));
         add(scroll(menu)).growX().height(ROW+PAD).row();
 
@@ -81,34 +90,21 @@ public final class EditorWorkspace extends Table {
         tabBar = scroll(tabs);
         center.add(tabBar).growX().height(ROW + GAP).row();
         center.add(scroll(nodeBar)).growX().height(ROW + GAP).row();
-        Table build = bar();
-
-        build.add(button("Parede", () -> tool(EditorCanvas.Tool.WALL)));
-        build.add(button("Área seca", () -> tool(EditorCanvas.Tool.ROOM)));
-        build.add(button("Porta", () -> tool(EditorCanvas.Tool.DOOR)));
-        build.add(button("Casco", this::polygon));
-        build.add(button("Concluir", this::finishHull));
-        build.add(button("Espelhar X", () -> mirror(true)));
-        build.add(button("Espelhar Y", () -> mirror(false)));
+        build.setBackground(theme.panel);
         center.add(scroll(build)).growX().height(ROW + GAP).row();
+        center.add(canvas).grow().row();
         Table tools = bar();
         layer=button("Tudo",this::cycleLayer);
         tools.add(layer);
-        tools.add(button("Desfazer",()->history(false)));
-        tools.add(button("Refazer",()->history(true)));
         tools.add(button("Grade", canvas::toggleGrid));
         step = button("Step", canvas::cycleGrid);
         tools.add(step);
-        tools.add(button("-", () -> canvas.zoom(1)));
-        tools.add(button("+", () -> canvas.zoom(-1)));
         tools.add(button("Enquadrar", canvas::reset));
-        tools.add(button("Atalhos",this::shortcuts));
         tools.add(button("Avançado",()->{
             advanced=!advanced;
             inspect(current.selection);
         }));
         center.add(scroll(tools)).growX().height(ROW + GAP).row();
-        center.add(canvas).grow();
         var right = split(panel("PROPRIEDADES",properties),panel("PALETA RGB",palette),true,.61f);
         add(split(left, split(center, right, false, .73f), false, .22f)).grow().row();
 
@@ -129,7 +125,8 @@ public final class EditorWorkspace extends Table {
                         getStage().setKeyboardFocus(EditorWorkspace.this);
                         inspect(current.selection);
                     } else if (key==Input.Keys.ENTER) {
-                        finishEdit();
+                        if (browser.isSearch(event.getTarget())) browser.openSearch();
+                        else finishEdit();
                         getStage().setKeyboardFocus(EditorWorkspace.this);
                     } else if (ctrl && key==Input.Keys.S) {
                         finishEdit();
@@ -150,7 +147,6 @@ public final class EditorWorkspace extends Table {
                         case Input.Keys.C -> copySelected();
                         case Input.Keys.V -> paste();
                         case Input.Keys.D -> { if (copySelected()) paste(); }
-                        case Input.Keys.ENTER -> launch(false);
                         default -> { return false; }
                     }
                     return true;
@@ -180,7 +176,7 @@ public final class EditorWorkspace extends Table {
                         }
                     }
                     case Input.Keys.F1 -> shortcuts();
-                    case Input.Keys.F5 -> launch(true);
+                    case Input.Keys.F5 -> launch();
                     case Input.Keys.W -> tool(EditorCanvas.Tool.WALL);
                     case Input.Keys.R -> tool(EditorCanvas.Tool.ROOM);
                     case Input.Keys.D -> tool(EditorCanvas.Tool.DOOR);
@@ -258,13 +254,51 @@ public final class EditorWorkspace extends Table {
         return button;
     }
 
+    private void highlight(TextButton button) {
+        var style=new TextButton.TextButtonStyle(button.getStyle());
+        style.up=theme.active;
+        style.fontColor=ACCENT;
+        button.setStyle(style);
+    }
+
+    private void toolButton(String title, EditorCanvas.Tool mode, Runnable action) {
+        var button=button(title,action);
+        if (shownTool==mode) highlight(button);
+        build.add(button);
+    }
+
+    @Override public void act(float delta) {
+        if (shownTool!=canvas.tool) {
+            shownTool=canvas.tool;
+            build.clearChildren();
+            if (shownTool==EditorCanvas.Tool.POLYGON) {
+                toolButton("Concluir",shownTool,this::finishHull);
+                build.add(button("Espelhar X",()->mirror(true)));
+                build.add(button("Espelhar Y",()->mirror(false)));
+                build.add(button("Cancelar",this::selectTool));
+            } else {
+                toolButton("Selecionar",EditorCanvas.Tool.SELECT,this::selectTool);
+                toolButton("Casco",EditorCanvas.Tool.POLYGON,this::polygon);
+                toolButton("Parede",EditorCanvas.Tool.WALL,()->tool(EditorCanvas.Tool.WALL));
+                toolButton("Área seca",EditorCanvas.Tool.ROOM,()->tool(EditorCanvas.Tool.ROOM));
+                toolButton("Porta",EditorCanvas.Tool.DOOR,()->tool(EditorCanvas.Tool.DOOR));
+            }
+        }
+        super.act(delta);
+    }
+
+    private void selectTool() {
+        canvas.tool=EditorCanvas.Tool.SELECT;
+        message("Selecione uma forma ou um componente na hierarquia",false);
+    }
+
     private void shortcuts() {
         properties.clearChildren();
-        field("Arquivo","Ctrl+N  Novo\nCtrl+O  Buscar\nCtrl+S  Salvar\nCtrl+Shift+S  Cópia\nCtrl+Tab  Mudar aba\nCtrl+W  Fechar aba");
+        field("Arquivo","Ctrl+N  Novo\nCtrl+O  Abrir JSON\nCtrl+F  Buscar\nCtrl+S  Salvar\nCtrl+Shift+S  Cópia\nCtrl+Tab  Mudar aba\nCtrl+W  Fechar aba");
         field("Editar","Ctrl+Z  Desfazer\nCtrl+Y  Refazer\nCtrl+C / V  Copiar / colar\nCtrl+D  Duplicar\nDel  Apagar seleção");
         field("Casco","H  Desenhar\nArraste ou use setas\nShift+setas  Grade\nX / Y  Espelhar\nBackspace  Tirar último\nEnter  Concluir\nEsc  Cancelar");
         field("Ferramentas","V  Selecionar\nW  Parede\nR  Área seca\nD  Porta\nG  Grade\nF  Enquadrar\n+ / -  Zoom");
-        field("Jogar","F5  Testar\nCtrl+Enter  Usar no Play");
+        field("Jogar","F5  Testar em memória");
     }
 
     private void history(boolean forward) {
@@ -345,13 +379,15 @@ public final class EditorWorkspace extends Table {
 
     private void open(FileHandle file) {
         for (EditorDocument doc : documents) {
-            if (file.equals(doc.source)) {
+            if (doc.source!=null && file.file().equals(doc.source.file())) {
                 select(doc);
                 return;
             }
         }
         try {
             var doc = new EditorDocument(file.name(), file,null,factory);
+            if (!doc.root.has("nodes") || !doc.root.get("nodes").isArray())
+                throw new IllegalArgumentException("Escolha uma blueprint com nodes");
             documents.add(doc);
             select(doc);
         } catch (RuntimeException error) {
@@ -413,9 +449,15 @@ public final class EditorWorkspace extends Table {
     }
 
     private void refreshNodes() {
-        nodeBar.clearChildren();
         var g=current.geometry;
-        layer.setText(g.layer==null?"Tudo":displayKey(g.layer.name()));
+        layer.setText(g.layer==null?"Todas as camadas":displayKey(g.layer.name()));
+        int count=g.nodes==null?0:g.nodes.size;
+        if (shownGeometry==g && shownCount==count && shownIndex==g.index && shownIsolated==g.isolated) return;
+        shownGeometry=g;
+        shownCount=count;
+        shownIndex=g.index;
+        shownIsolated=g.isolated;
+        nodeBar.clearChildren();
         if (g.nodes==null) return;
         nodeBar.add(button("+ Node",this::addNode));
         nodeBar.add(button("+ Parte",this::addPart));
@@ -424,6 +466,7 @@ public final class EditorWorkspace extends Table {
             current.geometry.isolated=false;
             canvas.reset();
             canvas.tool=EditorCanvas.Tool.NODE;
+            refreshNodes();
             message("Arraste uma seção na montagem",false);
         }));
         nodeBar.add(button("Montagem",()->{
@@ -512,10 +555,10 @@ public final class EditorWorkspace extends Table {
         return canvas.tool!=EditorCanvas.Tool.POLYGON;
     }
 
-    private void launch(boolean test) {
+    private void launch() {
         if (!ready()) return;
         try {
-            run.accept(current.root,test);
+            run.accept(current.root);
         } catch (RuntimeException e) {
             message("Run: "+e.getMessage(),true);
             Gdx.app.error("Editor", "Test failed", e);
@@ -539,8 +582,16 @@ public final class EditorWorkspace extends Table {
                 message("Salvo "+path.getFileName(),false);
             } else {
                 var path=current.source.file().toPath();
+                if (Files.readString(path).equals(json)) {
+                    current.markSaved();
+                    updateStatus();
+                    message("Sem alterações",false);
+                    return;
+                }
                 var backup=Files.createDirectories(root.resolveSibling("blueprint_backups"));
-                Files.copy(path,backup.resolve(System.currentTimeMillis()+"-"+current.source.name()));
+                String key=java.util.UUID.nameUUIDFromBytes(path.toRealPath().toUri().toASCIIString()
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+                Files.copy(path,backup.resolve(key+".bak"),StandardCopyOption.REPLACE_EXISTING);
                 var temp=Files.createTempFile(path.getParent(),"blueprint-",".tmp");
                 try {
                     Files.writeString(temp,json);
@@ -633,6 +684,10 @@ public final class EditorWorkspace extends Table {
         if (g.node!=null && value.parent!=null && "exterior".equals(value.parent.name)) {
             properties.add(button("Dividir aresta",this::splitEdge)).left().row();
         }
+        if ("exterior".equals(value.name)) {
+            properties.add(button("Espelhar X",()->mirror(true))).left().row();
+            properties.add(button("Espelhar Y",()->mirror(false))).left().row();
+        }
         if (canRemove(value)) properties.add(button("Remover",this::removeSelected)).left().row();
         if (value==g.node || value==g.part) {
             for(String key:new String[]{"offset_x","offset_y","rotation"}) {
@@ -644,6 +699,7 @@ public final class EditorWorkspace extends Table {
         for (JsonValue child:value) {
             String key=value.isArray()?"[" + index++ + "]":child.name;
             if ("colors".equals(key) || "palette".equals(key)) continue;
+            if (!advanced && (key.endsWith("trigger_fix_data") || child.isObject() && child.getBoolean("is_sensor",false))) continue;
             if (!advanced && "exterior".equals(key) && child.size==0) continue;
             if (!advanced && switch(key) {
                 case "__type","category_bit","mask_bit","density","restitution","friction","is_circle",
