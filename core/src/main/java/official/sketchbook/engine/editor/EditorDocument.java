@@ -12,6 +12,8 @@ public final class EditorDocument {
     public JsonValue root;
     public JsonValue selection;
     BlueprintGeometry geometry;
+    final com.badlogic.gdx.math.Rectangle terrainBounds=new com.badlogic.gdx.math.Rectangle();
+    final java.util.ArrayList<com.badlogic.gdx.math.Rectangle> blocks=new java.util.ArrayList<>();
     private static final int HISTORY_LIMIT = 64;
     private final java.util.ArrayDeque<String> undo = new java.util.ArrayDeque<>();
     private final java.util.ArrayDeque<String> redo = new java.util.ArrayDeque<>();

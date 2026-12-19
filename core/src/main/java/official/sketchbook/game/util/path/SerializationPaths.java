@@ -6,6 +6,7 @@ public class SerializationPaths {
 
     public static class Blueprints {
         public static final String BP_ROOT = "blueprint_files/";
+        public static final String TERRAIN = "terrain/";
         public static final String BP_ROOMS = BP_ROOT + "def_rooms";
 
         public static class Vehicles {

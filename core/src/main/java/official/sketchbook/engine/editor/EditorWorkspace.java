@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.function.*;
 import java.nio.file.StandardCopyOption;
 import official.sketchbook.engine.world_gen.blueprint.NodeDrawing;
+import official.sketchbook.engine.world_gen.blueprint.BlueprintImages;
 
 
 import static official.sketchbook.engine.editor.EditorTheme.*;
@@ -57,10 +58,7 @@ public final class EditorWorkspace extends Table {
         this.run=run;
         this.theme = theme;
         this.blueprints = blueprints;
-        browser = new ProjectBrowser(theme,blueprints,assets,this::open,path->{
-            properties.clearChildren();
-            field("Asset",path);
-        });
+        browser = new ProjectBrowser(theme,blueprints,assets,this::open,this::addImage);
         canvas = new EditorCanvas(theme, this::updateStatus, this::inspect);
         status = label("", MUTED);
         output = label("", MUTED);
@@ -72,6 +70,7 @@ public final class EditorWorkspace extends Table {
         menu.add(label("DEEP WATERS", ACCENT)).pad(PAD);
         menu.add(button("Novo", this::newDocument));
         menu.add(button("Abrir", browser::focusSearch));
+        menu.add(button("Terreno",this::terrain));
         menu.add(button("Salvar", () -> save(false)));
         menu.add(button("Cópia", () -> save(true)));
         menu.add(button("Desfazer",()->history(false))).padLeft(PAD);
@@ -139,6 +138,7 @@ public final class EditorWorkspace extends Table {
                         case Input.Keys.Z -> history(shift);
                         case Input.Keys.Y -> history(true);
                         case Input.Keys.S -> save(shift);
+                        case Input.Keys.I -> importImage();
                         case Input.Keys.N -> newDocument();
                         case Input.Keys.W -> close(current);
                         case Input.Keys.O, Input.Keys.F -> browser.focusSearch();
@@ -278,10 +278,13 @@ public final class EditorWorkspace extends Table {
                 build.add(button("Cancelar",this::selectTool));
             } else {
                 toolButton("Selecionar",EditorCanvas.Tool.SELECT,this::selectTool);
-                toolButton("Casco",EditorCanvas.Tool.POLYGON,this::polygon);
-                toolButton("Parede",EditorCanvas.Tool.WALL,()->tool(EditorCanvas.Tool.WALL));
-                toolButton("Área seca",EditorCanvas.Tool.ROOM,()->tool(EditorCanvas.Tool.ROOM));
-                toolButton("Porta",EditorCanvas.Tool.DOOR,()->tool(EditorCanvas.Tool.DOOR));
+                build.add(button("+ Imagem",this::importImage));
+                if (!current.geometry.terrain) {
+                    toolButton("Casco",EditorCanvas.Tool.POLYGON,this::polygon);
+                    toolButton("Parede",EditorCanvas.Tool.WALL,()->tool(EditorCanvas.Tool.WALL));
+                    toolButton("Área seca",EditorCanvas.Tool.ROOM,()->tool(EditorCanvas.Tool.ROOM));
+                    toolButton("Porta",EditorCanvas.Tool.DOOR,()->tool(EditorCanvas.Tool.DOOR));
+                }
             }
         }
         super.act(delta);
@@ -294,7 +297,7 @@ public final class EditorWorkspace extends Table {
 
     private void shortcuts() {
         properties.clearChildren();
-        field("Arquivo","Ctrl+N  Novo\nCtrl+O  Abrir JSON\nCtrl+F  Buscar\nCtrl+S  Salvar\nCtrl+Shift+S  Cópia\nCtrl+Tab  Mudar aba\nCtrl+W  Fechar aba");
+        field("Arquivo","Ctrl+N  Novo\nCtrl+O  Abrir JSON\nCtrl+I  Imagem\nCtrl+F  Buscar\nCtrl+S  Salvar\nCtrl+Shift+S  Cópia\nCtrl+Tab  Mudar aba\nCtrl+W  Fechar aba");
         field("Editar","Ctrl+Z  Desfazer\nCtrl+Y  Refazer\nCtrl+C / V  Copiar / colar\nCtrl+D  Duplicar\nDel  Apagar seleção");
         field("Casco","H  Desenhar\nArraste ou use setas\nShift+setas  Grade\nX / Y  Espelhar\nBackspace  Tirar último\nEnter  Concluir\nEsc  Cancelar");
         field("Ferramentas","V  Selecionar\nW  Parede\nR  Área seca\nD  Porta\nG  Grade\nF  Enquadrar\n+ / -  Zoom");
@@ -320,7 +323,7 @@ public final class EditorWorkspace extends Table {
         if (value==current.geometry.node || (value.parent!=null && "exterior".equals(value.parent.name)))
             value=current.geometry.node.get("exterior");
         String kind=value==null?null:"exterior".equals(value.name)?"exterior":value.parent==null?null:value.parent.name;
-        if (kind==null || !java.util.Set.of("component_list","fixtures","interiors","exterior","part_list").contains(kind)
+        if (kind==null || !java.util.Set.of("component_list","fixtures","interiors","images","exterior","part_list").contains(kind)
             || value.size==0) {
             message("Selecione um casco, componente, parede, área ou parte",true);
             return false;
@@ -335,7 +338,12 @@ public final class EditorWorkspace extends Table {
         var g=current.geometry;
         if (g.node==null || copiedShape==null || canvas.tool==EditorCanvas.Tool.POLYGON) return;
         var item=new com.badlogic.gdx.utils.JsonReader().parse(copiedShape);
+        if (g.terrain && !"images".equals(clipboardKind)) return;
         switch (clipboardKind) {
+            case "images" -> {
+                BlueprintGeometry.put(item,"offset_x",BlueprintGeometry.x(item)+current.grid);
+                BlueprintGeometry.list(g.node,"images").addChild(item);
+            }
             case "component_list" -> {
                 item.get("id").set(java.util.UUID.randomUUID().toString());
                 item.remove("groups");
@@ -377,7 +385,50 @@ public final class EditorWorkspace extends Table {
         browser.refresh();
     }
 
-    private void open(FileHandle file) {
+    private void terrain() {
+        try {
+            var data=factory.apply("terrain",0);
+            var file=blueprints.child(data.remove("path").asString());
+            for (var doc:documents) if (file.equals(doc.source)) { select(doc); return; }
+            var preview=data.remove("preview");
+            var doc=new EditorDocument(data.getString("tag"),file.exists()?file:null,data,factory);
+            if (!doc.geometry.terrain || doc.root.getInt("room_id")!=data.getInt("room_id"))
+                throw new IllegalArgumentException("Sala incompatível");
+            doc.source=file;
+            for (var r:preview) {
+                float w=r.getFloat("width"),h=r.getFloat("height");
+                var rect=new com.badlogic.gdx.math.Rectangle(r.getFloat("offset_x")-w/2,r.getFloat("offset_y")-h/2,w,h);
+                doc.blocks.add(rect);
+                doc.terrainBounds.merge(rect);
+            }
+            documents.add(doc);
+            select(doc);
+        } catch (RuntimeException e) { message("Terreno - "+e.getMessage(),true); }
+    }
+
+    private void importImage() {
+        browser.focusImages();
+        message("Escolha um asset, arraste um arquivo ou cole o caminho e pressione Enter",false);
+    }
+
+    private void addImage(String key) {
+        if (current.geometry.node==null || !ready()) return;
+        var image=BlueprintImages.get(key);
+        if (image==null) { message("Imagem indisponível - "+key,true); return; }
+        canvas.addImage(key,image.getWidth(),image.getHeight());
+        message("Arraste a imagem ou ajuste posição, tamanho e rotação nas propriedades",false);
+    }
+
+    public void open(FileHandle file) {
+        if (BlueprintImages.supported(file)) {
+            try {
+                String key=BlueprintImages.importFile(file);
+                browser.refresh();
+                addImage(key);
+            } catch (RuntimeException error) { message("Imagem inválida - "+file.name(),true); }
+            return;
+        }
+        if (!file.extension().equalsIgnoreCase("json")) { message("Use PNG, JPG, BMP, TGA ou JSON",true); return; }
         for (EditorDocument doc : documents) {
             if (doc.source!=null && file.file().equals(doc.source.file())) {
                 select(doc);
@@ -386,6 +437,7 @@ public final class EditorWorkspace extends Table {
         }
         try {
             var doc = new EditorDocument(file.name(), file,null,factory);
+            if (doc.geometry.terrain) { terrain(); return; }
             if (!doc.root.has("nodes") || !doc.root.get("nodes").isArray())
                 throw new IllegalArgumentException("Escolha uma blueprint com nodes");
             documents.add(doc);
@@ -417,6 +469,7 @@ public final class EditorWorkspace extends Table {
     }
 
     private void select(EditorDocument doc) {
+        shownTool=null;
         current = doc;
         closing=null;
         canvas.show(doc);
@@ -445,7 +498,8 @@ public final class EditorWorkspace extends Table {
         tabBar.updateVisualScroll();
         refreshPalette();
         inspect(doc.selection);
-        message("Desenhe o casco ou transforme uma parede lateral em porta", false);
+        if (doc.geometry.terrain) message("Arraste imagens sobre o terreno. Salve para ver no Play ou no teste do sub.",false);
+        else message("Desenhe o casco ou transforme uma parede lateral em porta", false);
     }
 
     private void refreshNodes() {
@@ -459,6 +513,10 @@ public final class EditorWorkspace extends Table {
         shownIsolated=g.isolated;
         nodeBar.clearChildren();
         if (g.nodes==null) return;
+        if (g.terrain) {
+            nodeBar.add(label("Terreno   /   Imagens em pixels do mundo",ACCENT)).padLeft(PAD);
+            return;
+        }
         nodeBar.add(button("+ Node",this::addNode));
         nodeBar.add(button("+ Parte",this::addPart));
         nodeBar.add(button("Mover node", () -> {
@@ -496,6 +554,11 @@ public final class EditorWorkspace extends Table {
 
     private void cycleLayer() {
         var g=current.geometry;
+        if (g.terrain) {
+            g.layer=g.layer==null?NodeDrawing.Layer.IMAGE:null;
+            refreshNodes();
+            return;
+        }
         var layers=NodeDrawing.Layer.values();
         int next=g.layer==null?0:g.layer.ordinal()+1;
         g.layer=next==layers.length?null:layers[next];
@@ -536,6 +599,7 @@ public final class EditorWorkspace extends Table {
     }
 
     private void polygon() {
+        if (current.geometry.terrain) return;
         if (current.geometry.node==null) return;
         current.geometry.layer=null;
         refreshNodes();
@@ -556,6 +620,7 @@ public final class EditorWorkspace extends Table {
     }
 
     private void launch() {
+        if (current.geometry.terrain) { message("Salve o terreno e teste pela aba do submarino",false); return; }
         if (!ready()) return;
         try {
             run.accept(current.root);
@@ -568,13 +633,19 @@ public final class EditorWorkspace extends Table {
     private void save(boolean copy) {
         if (!ready()) return;
         try {
-            validate.accept(current.root);
+            if (current.geometry.terrain && copy) { message("Uma camada por sala. Use Salvar.",false); return; }
+            if (!current.geometry.terrain) validate.accept(current.root);
             var root=blueprints.file().toPath();
             var tag=current.root.getString("tag");
             if (tag.isBlank() || !tag.matches("[\\p{L}\\p{N} _-]+"))
                 throw new IllegalArgumentException("Use letras, números, espaço, hífen ou sublinhado");
             String json=current.root.prettyPrint(JsonWriter.OutputType.json,100);
-            if (copy || current.source==null) {
+            if (current.geometry.terrain && !current.source.exists()) {
+                var path=current.source.file().toPath();
+                Files.createDirectories(path.getParent());
+                Files.writeString(path,json,StandardOpenOption.CREATE_NEW);
+                message("Terreno salvo",false);
+            } else if (copy || current.source==null) {
                 var folder=Files.createDirectories(root.resolve("drafts"));
                 var path=folder.resolve(tag+"-"+System.currentTimeMillis()+".json");
                 Files.writeString(path,json,StandardOpenOption.CREATE_NEW);
@@ -631,6 +702,8 @@ public final class EditorWorkspace extends Table {
             case "fix_data" -> "Colisão";
             case "EXTERIOR" -> "Casco";
             case "INTERIOR" -> "Interior";
+            case "asset" -> "Arquivo";
+            case "images","IMAGE" -> "Imagens";
             case "DEVICE" -> "Equipamento";
             case "WALL" -> "Parede";
             default -> key;
@@ -638,6 +711,7 @@ public final class EditorWorkspace extends Table {
     }
 
     private String name(JsonValue value) {
+        if (value.has("asset")) return value.getString("asset").replaceFirst("^.*/","").replaceFirst("-[a-f0-9-]{36}\\.",".");
         if (value==current.root) return value.getString("tag",current.title);
         if (value.name!=null) return displayKey(value.name);
         String title=value.getString("name",value.getString("tag",value.getString("__type","Item"))).replace("vehicle_","");
@@ -661,18 +735,23 @@ public final class EditorWorkspace extends Table {
             if (v.parent!=null && "part_list".equals(v.parent.name)) g.part=v;
         current.selection=value;
         updateStatus();
-        if (value==g.node) message("Node "+(g.index+1)+(g.isolated?"   /   Local":"   /   Montagem"),false);
+        if (!g.terrain && value==g.node) message("Node "+(g.index+1)+(g.isolated?"   /   Local":"   /   Montagem"),false);
         refreshNodes();
         hierarchy.clearChildren();
         properties.clearChildren();
-        if (value.parent!=null) hierarchy.add(button("< "+name(value.parent),()->inspect(value.parent))).left().row();
-        hierarchy.add(label(value==g.node ? "Node "+(g.index+1) : name(value),ACCENT)).left().pad(GAP).row();
-        if (g.node!=null && value!=g.node) hierarchy.add(button("Node "+(g.index+1),()->inspect(g.node))).left().row();
+        if (value.parent!=null && !g.terrain) hierarchy.add(button("< "+name(value.parent),()->inspect(value.parent))).left().row();
+        String nodeName=g.terrain?"Terreno":"Node "+(g.index+1);
+        hierarchy.add(label(value==g.node ? nodeName : name(value),ACCENT)).left().pad(GAP).row();
+        if (g.node!=null && value!=g.node) hierarchy.add(button(nodeName,()->inspect(g.node))).left().row();
         if (g.node!=null && value.parent!=null && "component_list".equals(value.parent.name)) {
             properties.add(button("Copiar componente",this::copySelected)).left().row();
         }
         if ("vehicle_door".equals(value.getString("__type",""))) message("Porta selecionada. Use a tecla de interação no jogo",false);
 
+        if (value==g.node && value.has("images")) {
+            for (var image:value.get("images")) hierarchy.add(button(name(image),()->inspect(image))).left().row();
+        }
+        if (g.terrain && value==g.node) return;
         if (value==g.node) {
             if (current.root.has("tag")) input("Nome da blueprint",current.root.get("tag"));
             if ("component_list".equals(clipboardKind)) properties.add(button("Colar componente",this::paste)).left().row();
@@ -698,6 +777,8 @@ public final class EditorWorkspace extends Table {
         int index=0;
         for (JsonValue child:value) {
             String key=value.isArray()?"[" + index++ + "]":child.name;
+            if (value==g.node && "images".equals(key)) continue;
+            if ("asset".equals(key)) { field("Imagem",name(value)); continue; }
             if ("colors".equals(key) || "palette".equals(key)) continue;
             if (!advanced && (key.endsWith("trigger_fix_data") || child.isObject() && child.getBoolean("is_sensor",false))) continue;
             if (!advanced && "exterior".equals(key) && child.size==0) continue;
@@ -717,7 +798,7 @@ public final class EditorWorkspace extends Table {
             }
         }
         if (g.node!=null && value.parent!=null && "palette".equals(value.parent.name)) {
-            for (var layer:NodeDrawing.Layer.values())
+            for (var layer:NodeDrawing.Layer.values()) if (layer!=NodeDrawing.Layer.IMAGE)
                 properties.add(button("Aplicar em "+displayKey(layer.name()),()->assignColor(layer,value))).left().row();
         }
     }
@@ -730,7 +811,7 @@ public final class EditorWorkspace extends Table {
             case "component_list" -> !referenced(current.root,v,v.getString("id",""));
             case "palette" -> !java.util.Set.of("EXTERIOR","INTERIOR","WALL","DEVICE").contains(v.getString("id"))
                 && !referenced(current.root,v,v.getString("id"));
-            case "interiors" -> true;
+            case "interiors","images" -> true;
             case "exterior" -> v.parent.size>3;
             default -> false;
         };
@@ -789,6 +870,11 @@ public final class EditorWorkspace extends Table {
     private void refreshPalette() {
         palette.clearChildren();
         if (current.geometry.node==null) return;
+        if (current.geometry.terrain) {
+            palette.add(label("Use + Imagem para decorar",MUTED)).left().pad(GAP).row();
+            palette.add(label("a sala sem alterar as colisões.",MUTED)).left().pad(GAP).row();
+            return;
+        }
         current.geometry.updatePalette();
         for (var entry:current.root.get("palette")) {
             var swatch=new Image(theme.pixel);

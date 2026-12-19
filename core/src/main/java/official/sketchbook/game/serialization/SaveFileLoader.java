@@ -76,8 +76,8 @@ public class SaveFileLoader {
         }
     }
 
-    private PlayableRoom loadCurrentRoom() {
-        world = saveManager.loadOrNull(SerializationPaths.getCurrentSaveFilePath(), WORLD_FILE, WorldSave.class);
+    public static WorldSave readWorld(SaveManager saveManager) {
+        var world = saveManager.loadOrNull(SerializationPaths.getCurrentSaveFilePath(), WORLD_FILE, WorldSave.class);
         if (world == null) {
             // Slots antigos ainda podem ter uma sala editada no diretório externo.
             String json = Gdx.files.internal("world/" + DEFAULT_ROOM).readString("UTF-8");
@@ -85,6 +85,11 @@ public class SaveFileLoader {
             var legacy = saveManager.loadOrNull(SerializationPaths.Blueprints.BP_ROOMS, DEFAULT_ROOM, RoomBlueprint.class);
             if (legacy != null) world.setBlueprint(legacy);
         }
+        return world;
+    }
+
+    private PlayableRoom loadCurrentRoom() {
+        world=readWorld(saveManager);
         var prepared = world.prepare(objectManager);
         objectManager.setCurrentRoom(prepared.room());
         prepared.generate();

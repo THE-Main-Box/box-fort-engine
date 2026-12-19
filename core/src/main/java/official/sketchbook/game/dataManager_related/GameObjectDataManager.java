@@ -1,6 +1,11 @@
 package official.sketchbook.game.dataManager_related;
 
 import com.badlogic.gdx.physics.box2d.World;
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.utils.JsonReader;
+import official.sketchbook.engine.world_gen.blueprint.NodeDrawing;
+import official.sketchbook.game.util.path.SerializationPaths;
 import official.sketchbook.game.gameObject_related.vehicle.Submarine;
 import static official.sketchbook.PhysicsConfiguration.toPixels;
 import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineBlueprint;
@@ -42,6 +47,29 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
     private RoomRetentionPool roomRetentionPool;
 
     private SaveFileLoader SFLoader;
+    private NodeDrawing terrain;
+
+    @Override protected void drawRenderableObjects(SpriteBatch batch) {
+        if (terrain!=null) terrain.drawImages(batch,currentRoom.getRoomXPos(),currentRoom.getRoomYPos(),0,1);
+        super.drawRenderableObjects(batch);
+    }
+
+    private void loadTerrain(int id) {
+        if (terrain!=null) terrain.dispose();
+        terrain=null;
+        var file=Gdx.files.external(SerializationPaths.ROOT+SerializationPaths.Blueprints.BP_ROOT
+            +SerializationPaths.Blueprints.TERRAIN+id+".json");
+        if (!file.exists()) return;
+        try {
+            var data=new JsonReader().parse(file);
+            if (!"terrain".equals(data.getString("__type")) || data.getInt("room_id")!=id) return;
+            var layer=new NodeDrawing();
+            layer.build(data.get("nodes").get(0));
+            terrain=layer;
+        } catch (RuntimeException error) {
+            Gdx.app.error("Terrain",file.path(),error);
+        }
+    }
 
     /// Câmera do jogo (referência, não é owned)
     private OrthographicCameraManager gameCamera;
@@ -219,6 +247,7 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
 
     @Override
     protected void disposeGeneralData() {
+        if (terrain!=null) terrain.dispose();
         super.disposeGeneralData();
 
         roomRetentionPool.disposeAllRetained();
@@ -263,6 +292,7 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
         }
 
         this.currentRoom = newRoom;
+        loadTerrain(newRoom.getRoomId());
 
         //passamos todos os objetos ainda ativos que s�o de sala para uma valida��o,
         // assim decidindo e agindo,

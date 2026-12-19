@@ -16,7 +16,15 @@ public class Lwjgl3Launcher {
     }
 
     private static Lwjgl3Application createApplication() {
-        return new Lwjgl3Application(new Main(), getDefaultConfiguration());
+        var app=new Main();
+        var config=getDefaultConfiguration();
+        config.setWindowListener(new com.badlogic.gdx.backends.lwjgl3.Lwjgl3WindowAdapter() {
+            @Override public void filesDropped(String[] paths) {
+                if (app.getScreen() instanceof official.sketchbook.game.screen_related.EditorScreen editor)
+                    editor.filesDropped(paths);
+            }
+        });
+        return new Lwjgl3Application(app,config);
     }
 
     private static Lwjgl3ApplicationConfiguration getDefaultConfiguration() {

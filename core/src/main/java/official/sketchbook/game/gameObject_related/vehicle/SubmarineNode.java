@@ -661,6 +661,11 @@ public class SubmarineNode
         this.componentManager.render(batch);
     }
 
+    public void drawImages(SpriteBatch batch) {
+        var position=body.getPosition();
+        drawing.drawImages(batch,toPixels(position.x),toPixels(position.y),body.getAngle(),1);
+    }
+
     public void addVehicleComponent(
         VehicleBaseComponent component
     ) {

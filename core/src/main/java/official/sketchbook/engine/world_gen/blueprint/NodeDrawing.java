@@ -19,17 +19,19 @@ import static official.sketchbook.engine.world_gen.blueprint.embedded.InteriorBl
 /** Malha local compartilhada pela prévia e pelo jogo. Triangulação apenas quando a forma muda. */
 public final class NodeDrawing {
     public enum Layer {
-        EXTERIOR("245671D8"), INTERIOR("122A3CF5"), WALL("73869D"), DEVICE("D7924560");
+        EXTERIOR("245671D8"), INTERIOR("122A3CF5"), WALL("73869D"), DEVICE("D7924560"), IMAGE("FFFFFF");
         public final Color fill;
         Layer(String fill) { this.fill = Color.valueOf(fill); }
     }
 
-    public record Shape(JsonValue source, Layer layer, float[] points, short[] indices) {}
+    public record Shape(JsonValue source, Layer layer, float[] points, short[] indices, Texture image) {}
     public final ArrayList<Shape> shapes = new ArrayList<>();
     public final Rectangle bounds = new Rectangle();
     private final EarClippingTriangulator triangulator = new EarClippingTriangulator();
     private final float[] quad = new float[20];
     private Texture pixel;
+    public JsonValue images;
+    public int imageStart;
     public SaveData colors = new SaveData();
     private final EnumMap<Layer,Color> fills = new EnumMap<>(Layer.class);
     private final HashMap<String,BooleanSupplier> doors = new HashMap<>();
@@ -72,7 +74,7 @@ public final class NodeDrawing {
     private void add(JsonValue source, Layer layer, float[] points, short[] indices) {
         if (shapes.isEmpty()) bounds.set(points[0], points[1], 0, 0);
         for (int i = 0; i < points.length; i += 2) bounds.merge(points[i], points[i+1]);
-        shapes.add(new Shape(source, layer, points, indices));
+        shapes.add(new Shape(source, layer, points, indices, null));
     }
 
     public static float[] vertices(JsonValue polygon) {
@@ -145,6 +147,20 @@ public final class NodeDrawing {
                     door.getFloat("width"),door.getFloat("height")));
         }
         shapes.sort(java.util.Comparator.comparing(Shape::layer));
+        imageStart=shapes.size();
+        images=node.get("images");
+        if (images!=null) for (var image:images) {
+            float cx=image.getFloat("offset_x",0), cy=image.getFloat("offset_y",0);
+            float[] corners=box(0,0,image.getFloat("width"),image.getFloat("height"));
+            float angle=image.getFloat("rotation",0);
+            float cos=MathUtils.cosDeg(angle), sin=MathUtils.sinDeg(angle);
+            for (int i=0;i<8;i+=2) {
+                float x=corners[i], y=corners[i+1];
+                corners[i]=cx+x*cos-y*sin;
+                corners[i+1]=cy+x*sin+y*cos;
+            }
+            shapes.add(new Shape(image,Layer.IMAGE,corners,QUAD,BlueprintImages.get(image.getString("asset",""))));
+        }
     }
 
     public void drawGame(Batch batch, float x, float y, float radians) {
@@ -155,7 +171,7 @@ public final class NodeDrawing {
             pixel = new Texture(image);
             image.dispose();
         }
-        draw(batch, pixel, x, y, radians, 1, null, null);
+        draw(batch, pixel, x, y, radians, 1, null);
     }
 
     public void dispose() {
@@ -164,17 +180,19 @@ public final class NodeDrawing {
     }
 
     public void draw(Batch batch, Texture texture, float x, float y, float radians, float scale,
-                     JsonValue selected, Layer filter) {
-        float previous = batch.getPackedColor();
+                     Layer filter) {
         float cos=MathUtils.cos(radians)*scale, sin=MathUtils.sin(radians)*scale;
-        for (int n=0;n<shapes.size();n++) {
+        boolean art=filter==Layer.IMAGE;
+        int end=art?shapes.size():imageStart;
+        for (int n=art?imageStart:0;n<end;n++) {
             Shape shape=shapes.get(n);
             if (filter!=null && shape.layer!=filter) continue;
             if (shape.layer == Layer.DEVICE && !doors.isEmpty()) {
                 var open = doors.get(shape.source.getString("id",""));
                 if (open!=null && open.getAsBoolean()) continue;
             }
-            float packed = fills.getOrDefault(shape.layer,shape.layer.fill).toFloatBits();
+            if (shape.layer==Layer.IMAGE && shape.image==null) continue;
+            float packed = shape.image!=null ? Color.WHITE_FLOAT_BITS : fills.getOrDefault(shape.layer,shape.layer.fill).toFloatBits();
             float[] p=shape.points;
             short[] indices=shape.indices;
             int stride=indices==QUAD ? 4 : 3;
@@ -184,16 +202,30 @@ public final class NodeDrawing {
                     quad[5*k]=x+p[v]*cos-p[v+1]*sin;
                     quad[5*k+1]=y+p[v]*sin+p[v+1]*cos;
                     quad[5*k+2]=packed;
+                    quad[5*k+3]=(k==1 || k==2)?1:0;
+                    quad[5*k+4]=k<2?1:0;
                 }
-                batch.draw(texture,quad,0,20);
+                batch.draw(shape.image==null?texture:shape.image,quad,0,20);
             }
         }
-        if (selected == null) return;
-        batch.setColor(Color.YELLOW);
-        final float line=2;
+    }
+
+    public void drawImages(Batch batch,float x,float y,float radians,float scale) {
+        if (imageStart<shapes.size()) draw(batch,null,x,y,radians,scale,Layer.IMAGE);
+    }
+
+    public void drawOutlines(Batch batch,Texture texture,float x,float y,float radians,float scale,
+                             JsonValue selected,Layer filter) {
+        float previous=batch.getPackedColor();
+        float cos=MathUtils.cos(radians)*scale, sin=MathUtils.sin(radians)*scale;
         for (Shape shape : shapes) {
             if (filter!=null && shape.layer!=filter) continue;
-            if (shape.source!=selected && !(shape.source.isArray() && shape.source==selected.parent)) continue;
+            boolean active=shape.source==selected || (shape.source.isArray() && shape.source==selected.parent);
+            if (!active && shape.layer==Layer.IMAGE && shape.image!=null) continue;
+            float line=active?2:1;
+            if (active) batch.setColor(Color.YELLOW);
+            else if (shape.layer==Layer.IMAGE) batch.setColor(Color.RED);
+            else batch.setColor(.45f,.8f,1f,.65f);
             float[] p=shape.points;
             for(int i=0;i<p.length;i+=2) {
                 int j=(i+2)%p.length;

@@ -12,6 +12,7 @@ import java.util.function.BiFunction;
 final class BlueprintGeometry {
     final ArrayList<NodeDrawing> drawings = new ArrayList<>();
     final JsonValue nodes;
+    final boolean terrain;
     private final JsonValue root;
     private java.util.List<PaletteColor> palette = java.util.List.of();
     final BiFunction<String,Integer,JsonValue> factory;
@@ -23,6 +24,7 @@ final class BlueprintGeometry {
     BlueprintGeometry(JsonValue root, BiFunction<String,Integer,JsonValue> factory) {
         this.factory = factory;
         this.root = root;
+        terrain="terrain".equals(root.getString("__type",""));
         if (root.has("hex_hull") && !root.has("nodes")) {
             var template = factory.apply("root", 1);
             root.addChild("nodes", template.remove("nodes"));
@@ -44,8 +46,10 @@ final class BlueprintGeometry {
                     h.getFloat("width"),h.getFloat("height"),h.getFloat("tip"));
             }
         }
+        if (terrain) return;
         var colors = list(root,"palette");
         if (colors.size==0) for (var layer:NodeDrawing.Layer.values()) {
+            if (layer==NodeDrawing.Layer.IMAGE) continue;
             var entry = new JsonValue(JsonValue.ValueType.object);
             entry.addChild("id",new JsonValue(layer.name()));
             entry.addChild("name",new JsonValue(layer.name().toLowerCase(java.util.Locale.ROOT)));
@@ -70,7 +74,7 @@ final class BlueprintGeometry {
     void activate(int i) {
         index = i;
         node = nodes.get(i);
-        part = node.get("part_list").get(0);
+        part = terrain ? null : node.get("part_list").get(0);
     }
 
     void addNode() {

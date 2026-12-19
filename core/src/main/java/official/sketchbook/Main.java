@@ -1,6 +1,8 @@
 package official.sketchbook;
 
 import com.badlogic.gdx.Game;
+import official.sketchbook.engine.world_gen.blueprint.BlueprintImages;
+import official.sketchbook.game.util.path.SerializationPaths;
 import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineBlueprint;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
@@ -29,6 +31,7 @@ public class Main extends Game {
 
     @Override
     public void create() {
+        BlueprintImages.init(Gdx.files.external(SerializationPaths.ROOT+"images"));
         gameBatch = new SpriteBatch();
         uiBatch = new SpriteBatch();
         menuStyle = new MenuStyle();
@@ -97,6 +100,7 @@ public class Main extends Game {
         if (editor != null) editor.dispose();
         menu.dispose();
         menuStyle.dispose();
+        BlueprintImages.dispose();
         gameBatch.dispose();
         uiBatch.dispose();
     }
