@@ -13,35 +13,25 @@ import com.badlogic.gdx.scenes.scene2d.ui.TextButton;
 import com.badlogic.gdx.utils.viewport.ScreenViewport;
 import official.sketchbook.Main;
 import official.sketchbook.engine.dataSavingSys.Editable;
-import official.sketchbook.game.screen_related.windows.InspectorWindow;
-import com.badlogic.gdx.scenes.scene2d.ui.SplitPane;
-import com.badlogic.gdx.scenes.scene2d.ui.Container;
+import official.sketchbook.game.screen_related.utils.JsonPreview;
 import official.sketchbook.game.screen_related.utils.WindowPanel;
 import official.sketchbook.game.screen_related.windows.ProjectFilesWindow;
 import official.sketchbook.game.screen_related.windows.ProjectFileTypes;
-import official.sketchbook.game.world_gen.serialization.world.WorldSave;
 
 public final class EditorScreen extends WindowPanel {
     private final Main app;
-    private boolean returningFromTest;
-    private boolean compact, showDetails;
     private final ProjectFilesWindow project;
-    private final InspectorWindow inspector;
-    private final ProjectFileTypes types = ProjectFileTypes.defaults();
-    private final Table bar = new Table();
-    private SplitPane left, right;
-    private float leftSize, rightSize;
+    private final JsonPreview preview;
     private final Label title;
     private final TextButton exitButton;
 
     public EditorScreen(Main app) {
         super(app, new ScreenViewport(), 14);
         this.app = app;
-        inspector = new InspectorWindow(skin, style.font);
+        preview = new JsonPreview(skin, style.font);
         title = new Label("", new Label.LabelStyle(style.font, Color.valueOf("CDD0D4")));
         title.setEllipsis(true);
-        project = new ProjectFilesWindow(skin, types, this::canSwitch, this::showFile, this::testSave);
-        inspector.onSaved(project::refreshHierarchy);
+        project = new ProjectFilesWindow(skin, ProjectFileTypes.defaults(), this::showFile);
         exitButton = createButton("Exit Editor", this::exit);
         initObject();
     }
@@ -56,30 +46,21 @@ public final class EditorScreen extends WindowPanel {
         style.checkedFontColor = Color.valueOf("A9D7FF");
         exitButton.setProgrammaticChangeEvents(false);
 
+        var bar = new Table();
         bar.setBackground(skin.newDrawable("pixel", Color.valueOf("212225")));
-        bar.add(createButton("Project", this::toggleProject)).size(86, 30);
         bar.add(title).growX().minWidth(0).padLeft(10);
-        bar.add(createButton("Inspector", this::toggleInspector)).size(96, 30);
-        bar.add(exitButton).size(96, 30).padLeft(1);
+        bar.add(exitButton).size(100, 30);
 
         var workspace = new Table();
         workspace.setBackground(skin.newDrawable("pixel", Color.valueOf("242529")));
-        workspace.add(project.details()).grow().minSize(0);
-        var handle = skin.newDrawable("pixel", Color.valueOf("191A1D"));
-        handle.setMinWidth(6);
-        var splitStyle = new SplitPane.SplitPaneStyle(handle);
-        right = new SplitPane(workspace, new Container<>(inspector).fill().minWidth(0), false, splitStyle);
-        left = new SplitPane(new Container<>(project).fill().minWidth(0), right, false, splitStyle);
-        float width = Math.max(1, Gdx.graphics.getWidth());
-        leftSize = Math.min(.42f, 280 / width);
-        compact = width < 960;
-        rightSize = compact ? .5f : 1 - 370 / (width * (1 - leftSize));
-        left.setSplitAmount(leftSize);
-        right.setSplitAmount(compact ? 0 : rightSize);
+        workspace.add(bar).growX().row();
+        workspace.add(preview).grow().minSize(0).pad(8);
+
         var panel = new Table();
         panel.setFillParent(true);
-        panel.add(bar).growX().row();
-        panel.add(left).grow().minSize(0);
+        panel.setBackground(skin.newDrawable("pixel", Color.valueOf("191A1D")));
+        panel.add(project).width(280).growY();
+        panel.add(workspace).grow().minWidth(0).padLeft(2);
         stage.addActor(panel);
         panel.addCaptureListener(new InputListener() {
             @Override
@@ -95,87 +76,37 @@ public final class EditorScreen extends WindowPanel {
         });
     }
 
-    private void toggleProject() {
-        if (left.getSplitAmount() <= .01f) left.setSplitAmount(leftSize);
-        else {
-            leftSize = left.getSplitAmount();
-            left.setSplitAmount(0);
-        }
-    }
-
-    private void toggleInspector() {
-        if (compact) {
-            right.setSplitAmount(right.getSplitAmount() >= .99f ? 0 : 1);
-            return;
-        }
-        if (right.getSplitAmount() >= .99f) right.setSplitAmount(rightSize);
-        else {
-            rightSize = right.getSplitAmount();
-            right.setSplitAmount(1);
-        }
-    }
-
-    private boolean canSwitch() {
-        if (inspector.canLeave()) return true;
-        if (right.getSplitAmount() >= .99f) toggleInspector();
-        return false;
-    }
-
     private void showFile(FileHandle file, Editable type) {
         if (file == null) title.setText("");
         else if (type == null) title.setText(file.name() + "  /  Preview unavailable");
         else title.setText(type.name() + "  /  " + type.kind() + "  /  " + file.name());
-        boolean world = types.model(type) == WorldSave.class;
-        int roomId = world ? project.selectedRoom() : 0;
-        if (roomId != 0) title.setText(file.name() + "  /  Room #" + roomId);
-        inspector.open(file, types.model(type), roomId);
-        showDetails = project.showingStates() && (world || file == null);
-        if (compact) right.setSplitAmount(showDetails ? 1 : 0);
-        else if (showDetails && right.getSplitAmount() <= .01f) right.setSplitAmount(rightSize);
-        else if (file != null && right.getSplitAmount() >= .99f) toggleInspector();
-    }
-
-    private boolean testSave() {
-        returningFromTest = true;
-        app.setCurrentScreenByGameState(Main.GameState.PLAYING);
-        return Main.GameState.currentState == Main.GameState.PLAYING;
+        preview.showFile(type == null ? null : file);
     }
 
     @Override
     public void show() {
         super.show();
         exitButton.setChecked(false);
-        if (returningFromTest) project.showStates();
-        else project.showBlueprints();
-        returningFromTest = false;
+        project.showBlueprints();
     }
 
     @Override
     public void resize(int width, int height) {
         super.resize(width, height);
-        if (compact != (width < 960)) {
-            compact = width < 960;
-            leftSize = Math.min(.42f, 280f / width);
-            if (left.getSplitAmount() > .01f) left.setSplitAmount(leftSize);
-            if (!compact) rightSize = 1 - 370f / (width * (1 - leftSize));
-            right.setSplitAmount(compact ? (showDetails && inspector.canLeave() ? 1 : 0) : rightSize);
-        }
-        for (var actor : bar.getChildren()) {
-            if (actor instanceof TextButton button) button.setStyle(style);
-        }
+        exitButton.setStyle(style);
         project.setFont(style.font);
         title.getStyle().font = style.font;
         title.setStyle(title.getStyle());
-        inspector.setFont(style.font);
+        preview.setFont(style.font);
     }
 
     @Override
     public void update(float delta) {
-        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE) && !project.closeDialog()) exit();
+        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) exit();
     }
 
     private void exit() {
-        if (canSwitch()) app.setCurrentScreenByGameState(Main.GameState.MAIN_MENU);
+        app.setCurrentScreenByGameState(Main.GameState.MAIN_MENU);
     }
 
     @Override
@@ -185,7 +116,6 @@ public final class EditorScreen extends WindowPanel {
 
     @Override
     public void executeDispose() {
-        inspector.dispose();
         project.dispose();
         super.executeDispose();
     }
