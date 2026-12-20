@@ -18,12 +18,22 @@ import java.util.Map;
 /** Apenas modelos registrados e marcados podem ser abertos pelo editor. */
 public final class ProjectFileTypes {
     private final Map<String, Editable> types = new HashMap<>();
+    private final Map<Editable, Class<?>> models = new HashMap<>();
 
     public ProjectFileTypes(Class<?>... models) {
         for (var model : models) {
             var editable = model.getAnnotation(Editable.class);
-            if (editable != null) types.put(SaveMapper.key(model), editable);
+            if (editable == null || editable.kind() == Editable.Kind.EMBEDDED) continue;
+            types.put(SaveMapper.key(model), editable);
+            this.models.put(editable, model);
         }
+    }
+
+    public Class<?> model(Editable type) { return models.get(type); }
+
+    public java.util.List<Editable> blueprints() {
+        return models.keySet().stream().filter(t -> t.kind() == Editable.Kind.BLUEPRINT)
+            .sorted(java.util.Comparator.comparing(Editable::name)).toList();
     }
 
     public static ProjectFileTypes defaults() {

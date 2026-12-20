@@ -220,7 +220,7 @@ public final class NodeDrawing {
         float cos=MathUtils.cos(radians)*scale, sin=MathUtils.sin(radians)*scale;
         for (Shape shape : shapes) {
             if (filter!=null && shape.layer!=filter) continue;
-            boolean active=shape.source==selected || (shape.source.isArray() && shape.source==selected.parent);
+            boolean active=shape.source==selected || (selected!=null && shape.source.isArray() && shape.source==selected.parent);
             if (!active && shape.layer==Layer.IMAGE && shape.image!=null) continue;
             float line=active?2:1;
             if (active) batch.setColor(Color.YELLOW);

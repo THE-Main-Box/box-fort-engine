@@ -1,5 +1,6 @@
 package official.sketchbook.game.components_related.vehicle.pieces.physical;
 
+import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.game.util.constants.WorldConstants.Docking;
 import official.sketchbook.engine.util.exceptions.LocalToPersistenceDataCoherenceException;
 import official.sketchbook.engine.dataSavingSys.SaveField;
@@ -34,6 +35,7 @@ import static official.sketchbook.PhysicsConfiguration.toMeters;
  * joints é o manager, no update, fora do step.
  */
 @SaveType(VehicleDockComponent.TYPE_KEY)
+@Editable(kind = Editable.Kind.EMBEDDED, name = "Dock", config = VehicleDockComponent.DockConfig.class)
 public class VehicleDockComponent extends VehicleInteractableComponent
     implements
     DockingPart,
@@ -80,6 +82,7 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     @SaveField(value = "dock_enabled", required = false)
     private boolean dockEnabled = true;
 
+    @Editable(kind = Editable.Kind.EMBEDDED, name = "Dock config")
     public record DockConfig(boolean enabled) implements WiringConfig {}
 
     private DockConfig currentConfig;

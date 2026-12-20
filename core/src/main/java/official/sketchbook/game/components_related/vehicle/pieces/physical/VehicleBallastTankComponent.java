@@ -1,5 +1,6 @@
 package official.sketchbook.game.components_related.vehicle.pieces.physical;
 
+import official.sketchbook.engine.dataSavingSys.Editable;
 import com.badlogic.gdx.math.Vector2;
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.dataSavingSys.SaveType;
@@ -13,6 +14,7 @@ import static official.sketchbook.PhysicsConfiguration.toMeters;
 
 /** Lastro externo. A capacidade é a massa de água em kg com o tanque cheio. */
 @SaveType("vehicle_ballast_tank")
+@Editable(kind = Editable.Kind.EMBEDDED, name = "Ballast tank")
 public final class VehicleBallastTankComponent extends VehicleBaseComponent implements ObjectMassContributor {
     @SaveField("offset_x") private float offsetX;
     @SaveField("offset_y") private float offsetY;

@@ -1,8 +1,10 @@
 package official.sketchbook.game.components_related.vehicle.pieces.logical;
 
+import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import official.sketchbook.game.components_related.interfaces.interaction.WiringConfig;
 
+@Editable(kind = Editable.Kind.EMBEDDED, name = "Engine config")
 public record VehicleEngineConfig(float power, Boolean active) implements WiringConfig {
     public VehicleEngineConfig(float power) {
         this(power, null);

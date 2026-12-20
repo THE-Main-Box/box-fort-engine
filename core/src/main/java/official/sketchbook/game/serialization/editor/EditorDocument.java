@@ -10,6 +10,11 @@ import official.sketchbook.engine.world_gen.blueprint.room.RoomBlueprint;
 import official.sketchbook.game.world_gen.serialization.player.PlayerState;
 import official.sketchbook.game.world_gen.serialization.world.WorldSave;
 
+import official.sketchbook.engine.dataSavingSys.Editable;
+import official.sketchbook.game.util.helper.body.HullFixtures;
+import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineBlueprint;
+import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineState;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -32,6 +37,16 @@ public final class EditorDocument {
         fields.index(root, model);
         var loaded = decode(root);
         roomGrid = loaded instanceof RoomBlueprint bp ? bp.grid : null;
+    }
+
+    public JsonValue submarine() {
+        if (model == SubmarineBlueprint.class) return root;
+        return model == SubmarineState.class ? root.get("submarine") : null;
+    }
+
+    public Editable editable(JsonValue node) {
+        var type = fields.model(node);
+        return type == null ? null : type.getAnnotation(Editable.class);
     }
 
     public String identifier(JsonValue node) { return fields.identifier(node); }
@@ -59,6 +74,12 @@ public final class EditorDocument {
     public void save() throws IOException {
         if (!original.equals(file.readString("UTF-8"))) throw new IOException("File changed on disk");
         var loaded = decode(root);
+        if (loaded instanceof SubmarineState state) loaded = state.submarine;
+        if (loaded instanceof SubmarineBlueprint sub) {
+            for (var node : sub.nodes) {
+                if (!node.exterior.isEmpty()) HullFixtures.polygons(node.exterior);
+            }
+        }
         if (loaded instanceof WorldSave world) world.validate();
         if (loaded instanceof RoomBlueprint room && room.generators != null) {
             official.sketchbook.game.serialization.InitialStates.room(room);

@@ -14,6 +14,7 @@ import com.badlogic.gdx.utils.viewport.ScreenViewport;
 import official.sketchbook.Main;
 import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.game.screen_related.windows.InspectorWindow;
+import official.sketchbook.game.screen_related.windows.SubmarineWindow;
 import com.badlogic.gdx.scenes.scene2d.ui.SplitPane;
 import com.badlogic.gdx.scenes.scene2d.ui.Container;
 import official.sketchbook.game.screen_related.utils.WindowPanel;
@@ -27,6 +28,8 @@ public final class EditorScreen extends WindowPanel {
     private boolean compact, showDetails;
     private final ProjectFilesWindow project;
     private final InspectorWindow inspector;
+    private SubmarineWindow submarine;
+    private final Container<Table> workspace = new Container<>();
     private final ProjectFileTypes types = ProjectFileTypes.defaults();
     private final Table bar = new Table();
     private SplitPane left, right;
@@ -67,9 +70,13 @@ public final class EditorScreen extends WindowPanel {
         bar.add(createButton("Inspector", this::toggleInspector)).size(96, 30);
         bar.add(exitButton).size(96, 30).padLeft(1);
 
-        var workspace = new Table();
+        submarine = new SubmarineWindow(skin, inspector, () -> {
+            if (right.getSplitAmount() >= .99f) toggleInspector();
+        });
+        inspector.onEdit(() -> workspace.setActor(submarine.sync() ? submarine : project.details()));
+        workspace.fill().minSize(0);
         workspace.setBackground(skin.newDrawable("pixel", Color.valueOf("242529")));
-        workspace.add(project.details()).grow().minSize(0);
+        workspace.setActor(project.details());
         var handle = skin.newDrawable("pixel", Color.valueOf("191A1D"));
         handle.setMinWidth(6);
         var splitStyle = new SplitPane.SplitPaneStyle(handle);
@@ -100,12 +107,19 @@ public final class EditorScreen extends WindowPanel {
                 } else if (stage.getKeyboardFocus() instanceof com.badlogic.gdx.scenes.scene2d.ui.TextField) {
                     if (key != Input.Keys.ENTER) return false;
                     stage.setKeyboardFocus(null);
-                } else if (!project.shortcut(key, ctrl)) return false;
+                } else if (stage.getKeyboardFocus() == submarine && !ctrl) return false;
+                else if (!project.shortcut(key, ctrl)) return false;
                 event.stop();
                 return true;
             }
         });
         panel.addCaptureListener(new InputListener() {
+            @Override public boolean touchDown(InputEvent event, float x, float y, int pointer, int button) {
+                if (event.getTarget().isDescendantOf(submarine)) stage.setKeyboardFocus(submarine);
+                else if (stage.getKeyboardFocus() == submarine) stage.setKeyboardFocus(null);
+                return false;
+            }
+
             @Override
             public boolean mouseMoved(InputEvent event, float x, float y) {
                 for (var actor = event.getTarget(); actor != null; actor = actor.getParent()) {
@@ -153,7 +167,7 @@ public final class EditorScreen extends WindowPanel {
         int roomId = world ? project.selectedRoom() : 0;
         if (roomId != 0) title.setText(file.name() + "  /  Room #" + roomId);
         inspector.open(file, types.model(type), roomId);
-        showDetails = project.showingStates() && (world || file == null);
+        showDetails = workspace.getActor() == submarine || project.showingStates() && (world || file == null);
         if (compact) right.setSplitAmount(showDetails ? 1 : 0);
         else if (showDetails && right.getSplitAmount() <= .01f) right.setSplitAmount(rightSize);
         else if (file != null && right.getSplitAmount() >= .99f) toggleInspector();
@@ -191,6 +205,7 @@ public final class EditorScreen extends WindowPanel {
         title.getStyle().font = style.font;
         title.setStyle(title.getStyle());
         inspector.setFont(style.font);
+        submarine.refreshFont();
     }
 
     @Override
@@ -209,6 +224,7 @@ public final class EditorScreen extends WindowPanel {
 
     @Override
     public void executeDispose() {
+        submarine.dispose();
         inspector.dispose();
         project.dispose();
         super.executeDispose();

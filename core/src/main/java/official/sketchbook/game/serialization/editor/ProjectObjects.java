@@ -40,7 +40,8 @@ public final class ProjectObjects {
         var path = file.file().toPath().toAbsolutePath().normalize();
         check(path);
         var spec = model.getAnnotation(Editable.class);
-        if (spec == null || (spec.kind() == Editable.Kind.BLUEPRINT) != path.startsWith(root.resolve(Blueprints.BP_ROOT))) {
+        if (spec == null || spec.kind() == Editable.Kind.EMBEDDED
+            || (spec.kind() == Editable.Kind.BLUEPRINT) != path.startsWith(root.resolve(Blueprints.BP_ROOT))) {
             throw new IOException("Not an editable project file");
         }
         if (!Files.isRegularFile(path)) throw new IOException("File unavailable");
@@ -86,7 +87,7 @@ public final class ProjectObjects {
         Path path = root.resolve(directory).resolve(name + ".json").normalize();
         check(path);
         var spec = model.getClass().getAnnotation(Editable.class);
-        if (spec == null) throw new IOException("Unsupported model");
+        if (spec == null || spec.kind() == Editable.Kind.EMBEDDED) throw new IOException("Unsupported model");
         boolean state = spec.kind() == Editable.Kind.STATE;
         if (state != path.startsWith(root.resolve(getCurrentSaveFilePath()))) {
             throw new IOException("Wrong destination for object type");

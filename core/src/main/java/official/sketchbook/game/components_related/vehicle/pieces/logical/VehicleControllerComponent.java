@@ -1,5 +1,6 @@
 package official.sketchbook.game.components_related.vehicle.pieces.logical;
 
+import official.sketchbook.engine.dataSavingSys.Editable;
 
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.dataSavingSys.SaveType;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Map;
 
 @SaveType(VehicleControllerComponent.TYPE_KEY)
+@Editable(kind = Editable.Kind.EMBEDDED, name = "Controller")
 public class VehicleControllerComponent extends VehicleInteractableComponent {
 
     public static final String TYPE_KEY = "vehicle_controller";

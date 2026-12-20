@@ -1,5 +1,6 @@
 package official.sketchbook.game.components_related.vehicle.pieces.physical;
 
+import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.dataSavingSys.SaveType;
 import com.badlogic.gdx.math.MathUtils;
@@ -20,6 +21,7 @@ import static official.sketchbook.PhysicsConfiguration.PPM;
 import static official.sketchbook.PhysicsConfiguration.toMeters;
 
 @SaveType(VehicleEngineComponent.TYPE_KEY)
+@Editable(kind = Editable.Kind.EMBEDDED, name = "Engine", config = VehicleEngineConfig.class)
 public class VehicleEngineComponent extends VehicleBaseComponent implements
     WirableObjectII,
     WiringControllableObjectII,

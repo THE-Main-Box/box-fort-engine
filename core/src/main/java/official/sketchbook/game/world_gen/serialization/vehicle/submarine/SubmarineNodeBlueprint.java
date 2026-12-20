@@ -1,5 +1,6 @@
 package official.sketchbook.game.world_gen.serialization.vehicle.submarine;
 
+import official.sketchbook.engine.dataSavingSys.Editable;
 import com.badlogic.gdx.math.Vector2;
 import official.sketchbook.engine.util.serialization.persistance.SaveDataJson;
 import official.sketchbook.engine.dataSavingSys.SaveField;
@@ -17,6 +18,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+@Editable(kind = Editable.Kind.EMBEDDED, name = "Node")
 public class SubmarineNodeBlueprint implements EmbeddedSaveData {
 
     @SaveField(required = false, identifier = true) public String id;
