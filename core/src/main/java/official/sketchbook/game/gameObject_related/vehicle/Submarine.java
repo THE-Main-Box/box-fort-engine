@@ -20,6 +20,7 @@ public class Submarine extends BaseRoomGameObject implements
     private final List<SubmarineNode> submarineNodeList;
 
     private final String name;
+    private String stateFileName;
 
     public final List<PaletteColor> palette = new java.util.ArrayList<>();
     public int renderIndex = -1;
@@ -134,6 +135,17 @@ public class Submarine extends BaseRoomGameObject implements
     @Override
     public void inLiquidUpdate() {
 
+    }
+
+    public String getStateFileName() {
+        return stateFileName;
+    }
+
+    public void bindStateFile(String fileName) {
+        if (fileName.contains("/") || fileName.contains("\\") || !fileName.endsWith(".json")) {
+            throw new IllegalArgumentException("Invalid state file");
+        }
+        stateFileName = fileName;
     }
 
     @Override

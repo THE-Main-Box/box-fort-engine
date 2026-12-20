@@ -40,6 +40,11 @@ final class SaveSlotSelector extends Table {
                 refreshFiles.run();
                 return;
             }
+            String missing = SaveSlots.missingRequiredState();
+            if (missing != null) {
+                current.setText("Add " + missing);
+                return;
+            }
             if (!startTest.getAsBoolean()) current.setText("Save " + SerializationPaths.World.CURRENT_SAVE_INDEX + " failed");
         });
 
@@ -47,8 +52,9 @@ final class SaveSlotSelector extends Table {
         add(previous).width(34);
         add(current).growX().colspan(2);
         add(next).width(34).row();
-        add(button("New Save", this::create)).colspan(2).growX();
-        add(test).colspan(2).growX();
+        add(button("New Save", () -> create(false))).colspan(2).growX();
+        add(button("Empty Save", () -> create(true))).colspan(2).growX().row();
+        add(test).colspan(4).growX();
     }
 
     private TextButton button(String text, Runnable action) {
@@ -83,9 +89,9 @@ final class SaveSlotSelector extends Table {
         select(slots.get(Math.floorMod(index + direction, slots.size())));
     }
 
-    private void create() {
+    private void create(boolean empty) {
         try {
-            select(SaveSlots.create());
+            select(empty ? SaveSlots.createEmpty() : SaveSlots.create());
         } catch (IOException | RuntimeException error) {
             Gdx.app.error("Save", "Falha ao criar save", error);
             current.setText("Create failed");

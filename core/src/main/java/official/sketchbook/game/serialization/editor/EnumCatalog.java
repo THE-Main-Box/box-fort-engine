@@ -57,6 +57,7 @@ public final class EnumCatalog {
     private final Map<String, Field> fields = new LinkedHashMap<>();
 
     public EnumCatalog() {
+        register(official.sketchbook.game.world_gen.serialization.world.RoomMode.class, e -> 0);
         register(ObjectType.class, e -> 0);
         register(CollisionLayers.class, CollisionLayers::bit);
     }

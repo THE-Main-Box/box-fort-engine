@@ -1,0 +1,205 @@
+package official.sketchbook.game.screen_related.windows;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.files.FileHandle;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.scenes.scene2d.Actor;
+import com.badlogic.gdx.scenes.scene2d.InputEvent;
+import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
+import com.badlogic.gdx.scenes.scene2d.ui.*;
+import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
+import com.badlogic.gdx.utils.Align;
+import official.sketchbook.engine.dataSavingSys.Editable;
+import official.sketchbook.engine.world_gen.blueprint.room.RoomBlueprint;
+import official.sketchbook.game.serialization.RoomObjects;
+import official.sketchbook.game.serialization.SaveSlots;
+import official.sketchbook.game.serialization.editor.ObjectFactory;
+import official.sketchbook.game.serialization.editor.ProjectObjects;
+import official.sketchbook.game.serialization.editor.WorldDocument;
+import official.sketchbook.game.util.path.SerializationPaths;
+import official.sketchbook.game.world_gen.serialization.world.RoomMode;
+import official.sketchbook.game.world_gen.serialization.world.RoomState;
+
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.function.BooleanSupplier;
+
+/** Conteúdo e ações do nó selecionado na árvore de states. */
+final class HierarchyPanel extends Table {
+    private final Skin skin;
+    private final StateHierarchy tree;
+    private final ProjectFileTypes types;
+    private final ProjectActions actions;
+    private final BooleanSupplier canSwitch;
+    private final ObjectFactory factory = new ObjectFactory(new ProjectObjects());
+    private final Table rows = new Table();
+    private final ScrollPane scroll = new ScrollPane(rows, new ScrollPane.ScrollPaneStyle());
+    private final Label status;
+
+    HierarchyPanel(Skin skin, StateHierarchy tree, ProjectFileTypes types, ProjectActions actions, BooleanSupplier canSwitch) {
+        this.skin = skin;
+        this.tree = tree;
+        this.types = types;
+        this.actions = actions;
+        this.canSwitch = canSwitch;
+        rows.top().pad(10);
+        scroll.setScrollingDisabled(true, false);
+        scroll.setFadeScrollBars(false);
+        scroll.getStyle().vScrollKnob = skin.newDrawable("pixel", Color.GRAY);
+        scroll.getStyle().vScrollKnob.setMinWidth(5);
+        status = label("", Color.SALMON);
+        add(scroll).grow().minSize(0).row();
+        add(status).growX().pad(5);
+    }
+
+    void showSelection() {
+        status.setStyle(new Label.LabelStyle(skin.get(TextButton.TextButtonStyle.class).font, Color.SALMON));
+        rows.clearChildren();
+        status.setText("");
+        scroll.setScrollY(0);
+        scroll.updateVisualScroll();
+        var doc = tree.document();
+        if (doc == null) {
+            heading(tree.selection() == null ? "Select New World to start" : "World unavailable");
+            return;
+        }
+        if (tree.roomId() == 0) {
+            heading(doc.world.name + "   /   " + SaveSlots.worldFile().name());
+            section("Rooms");
+            if (doc.world.rooms.isEmpty()) hint("Choose a room blueprint below.");
+            for (var room : doc.world.rooms) {
+                row("#" + room.id + "   " + room.name + "   /   " + room.mode.name(), "Open", () -> tree.selectRoom(room.id));
+            }
+            section("Add room from blueprint");
+            blueprints(Gdx.files.external(SerializationPaths.ROOT + SerializationPaths.Blueprints.BP_ROOT), null);
+        } else {
+            room(doc, doc.world.room(tree.roomId()));
+        }
+    }
+
+    private void room(WorldDocument doc, RoomState room) {
+        String world = SaveSlots.worldFile().name();
+        heading(world + "   /   Room #" + room.id);
+        hint(room.name);
+        var controls = new Table();
+        controls.defaults().height(28).space(3).growX();
+        if (room.mode == RoomMode.ACTIVE) controls.add(label("Active", Color.SKY));
+        else {
+            controls.add(button("Activate", () -> {
+                doc.world.activate(room.id, RoomMode.INACTIVE);
+                doc.save();
+                refresh(room.id);
+            }));
+            boolean simulated = room.mode == RoomMode.SIMULATED;
+            controls.add(button(simulated ? "Stop simulation" : "Simulate", () -> {
+                room.mode = simulated ? RoomMode.INACTIVE : RoomMode.SIMULATED;
+                doc.save();
+                refresh(room.id);
+            }));
+        }
+        controls.add(button("Delete Room", () -> actions.confirmRoomDelete(doc, room)));
+        rows.add(controls).growX().padTop(6).row();
+        section("Objects in this room");
+        var members = tree.objects().stream().filter(e -> e.in(world, room.id)).toList();
+        if (members.isEmpty()) hint("No objects");
+        for (var entry : members) {
+            var line = new Table();
+            var open = button(entry.label(), () -> tree.selectObject(entry.file()));
+            open.getLabel().setAlignment(Align.left);
+            line.add(open).growX().minWidth(0).height(29);
+            line.add(button("Detach", () -> {
+                doc.assign(entry, RoomObjects.DETACHED);
+                refresh(room.id);
+            })).size(72, 29).padLeft(3);
+            rows.add(line).growX().padBottom(3).row();
+        }
+        section("Add object from blueprint");
+        blueprints(Gdx.files.external(SerializationPaths.ROOT + SerializationPaths.Blueprints.BP_ROOT), room);
+        section("Existing objects");
+        if (members.size() == tree.objects().size()) hint("No other states in this save");
+        for (var entry : tree.objects()) {
+            if (entry.in(world, room.id)) continue;
+            boolean detached = entry.roomId() < 1;
+            String source = detached ? "Unassigned" : entry.world() + " / #" + entry.roomId();
+            row(entry.label() + "\n" + source, detached ? "Attach" : "Move here", () -> {
+                doc.assign(entry, room.id);
+                refresh(room.id);
+            });
+        }
+    }
+
+    private void blueprints(FileHandle directory, RoomState target) {
+        var files = directory.list();
+        Arrays.sort(files, Comparator.comparing(FileHandle::name));
+        for (var file : files) {
+            if (java.nio.file.Files.isSymbolicLink(file.file().toPath())) continue;
+            if (file.isDirectory()) {
+                blueprints(file, target);
+                continue;
+            }
+            if (!file.extension().equalsIgnoreCase("json")) continue;
+            var type = types.identify(file);
+            if (type == null || type.kind() != Editable.Kind.BLUEPRINT) continue;
+            if ((types.model(type) == RoomBlueprint.class) != (target == null)) continue;
+            row(type.name() + "   " + file.name(), "+ Add", () -> {
+                factory.fromBlueprint(file, types.model(type), target == null ? 0 : target.id);
+                tree.reload();
+                var rooms = tree.document().world.rooms;
+                tree.selectRoom(target == null ? rooms.get(rooms.size() - 1).id : target.id);
+            });
+        }
+    }
+
+    private void refresh(int id) {
+        tree.reload();
+        tree.selectRoom(id);
+    }
+
+    private Label label(String text, Color color) {
+        var label = new Label(text, new Label.LabelStyle(skin.get(TextButton.TextButtonStyle.class).font, color));
+        label.setWrap(true);
+        return label;
+    }
+
+    private void heading(String text) { rows.add(label(text, Color.SKY)).growX().row(); }
+    private void hint(String text) { rows.add(label(text, Color.LIGHT_GRAY)).growX().padTop(4).row(); }
+    private void section(String text) {
+        rows.add(label(text, Color.valueOf("EAC68B"))).growX().padTop(15).padBottom(6).row();
+    }
+
+    private void row(String text, String action, Action onClick) {
+        var line = new Table();
+        var title = label(text, Color.WHITE);
+        title.addListener(new ClickListener() {
+            @Override public void clicked(InputEvent event, float x, float y) { execute(text, onClick); }
+        });
+        line.add(title).growX().minWidth(0).pad(4);
+        line.add(button(action, onClick)).size(98, 28);
+        rows.add(line).growX().padBottom(3).row();
+    }
+
+    private interface Action { void run() throws IOException; }
+
+    private TextButton button(String text, Action action) {
+        var button = new TextButton(text, skin);
+        button.setProgrammaticChangeEvents(false);
+        button.getLabel().setEllipsis(true);
+        button.addListener(new ChangeListener() {
+            @Override public void changed(ChangeEvent event, Actor actor) {
+                button.setChecked(false);
+                execute(text, action);
+            }
+        });
+        return button;
+    }
+
+    private void execute(String text, Action action) {
+        if (!canSwitch.getAsBoolean()) return;
+        try { action.run(); }
+        catch (IOException | RuntimeException error) {
+            Gdx.app.error("Hierarchy", text, error);
+            status.setText(error.getMessage());
+        }
+    }
+}

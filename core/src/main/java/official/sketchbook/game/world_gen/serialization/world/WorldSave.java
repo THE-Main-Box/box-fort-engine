@@ -1,167 +1,76 @@
 package official.sketchbook.game.world_gen.serialization.world;
 
-import official.sketchbook.engine.dataSavingSys.SaveField;
-import official.sketchbook.engine.dataSavingSys.SaveMapper;
-import official.sketchbook.engine.dataSavingSys.SaveType;
 import official.sketchbook.engine.dataSavingSys.Editable;
-import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
-import official.sketchbook.engine.util.exceptions.LocalToPersistenceDataCoherenceException;
+import official.sketchbook.engine.dataSavingSys.SaveField;
+import official.sketchbook.engine.dataSavingSys.SaveType;
+import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveData;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
-import official.sketchbook.engine.world_gen.blueprint.room.GridChunks;
-import official.sketchbook.engine.world_gen.blueprint.room.RoomBlueprint;
-import official.sketchbook.engine.world_gen.model.PhysicalPlayableRoom;
-import official.sketchbook.engine.world_gen.util.LayerGenerationRegistry;
-import official.sketchbook.engine.world_gen.util.RoomGenerator;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 
 @Editable(kind = Editable.Kind.STATE, name = "World")
 @SaveType("world")
-public final class WorldSave {
-
+public final class WorldSave implements EmbeddedSaveData {
     public static final String WORLD_FILE = "world.json";
 
-    @SaveField public int version = 1;
-    @SaveField public int id;
-    @SaveField(identifier = true) public String name;
-    @SaveField("tile_size") public int tileSize;
-    @SaveField("layer_generation_styles") public int[] styles;
-    @SaveField public GridChunks grid;
-    @SaveField public List<SaveData> generators = new ArrayList<>();
+    @SaveField public int version = 2;
+    @SaveField(identifier = true) public String name = "World";
+    @SaveField public List<RoomState> rooms = new ArrayList<>();
+
+    public static RoomState legacyRoom(SaveData data) {
+        var room = new RoomState();
+        room.load(data);
+        room.blueprintId = room.id;
+        return room;
+    }
+
+    @Override public void load(SaveData data) {
+        if (data.getIntRequired("version") == 1) {
+            var room = legacyRoom(data);
+            name = room.name;
+            add(room);
+        } else {
+            EmbeddedSaveData.super.load(data);
+        }
+        validate();
+    }
+
+    public void add(RoomState room) {
+        room.id = Math.addExact(rooms.stream().mapToInt(r -> r.id).max().orElse(0), 1);
+        room.mode = rooms.isEmpty() ? RoomMode.ACTIVE : RoomMode.INACTIVE;
+        rooms.add(room);
+    }
+
+    public RoomState active() {
+        return rooms.stream().filter(r -> r.mode == RoomMode.ACTIVE).findFirst()
+            .orElseThrow(() -> new IllegalStateException("Add a room to the world"));
+    }
+
+    public RoomState room(int id) {
+        return rooms.stream().filter(r -> r.id == id).findFirst()
+            .orElseThrow(() -> new IllegalArgumentException("Unknown room " + id));
+    }
+
+    public void activate(int id, RoomMode previousMode) {
+        if (previousMode == null || previousMode == RoomMode.ACTIVE) {
+            throw new IllegalArgumentException("Choose a background mode");
+        }
+        var next = room(id);
+        active().mode = previousMode;
+        next.mode = RoomMode.ACTIVE;
+    }
 
     public void validate() {
-        validateDimensions();
-        var definitions = definitions(null);
-        var decoded = grid.decode();
-        for (int i = 0; i < styles.length; i++) {
-            if (styles[i] == -1) continue;
-            var bound = requireStyle(definitions, styles[i]);
-            for (var rect : decoded.clusters().get(i)) {
-                validateTile(bound, i, styles[i], rect.x, rect.y, decoded.grid()[i][rect.y][rect.x]);
-            }
+        if (version != 2) throw new IllegalArgumentException("Unsupported world version");
+        var ids = new HashSet<Integer>();
+        int active = 0;
+        for (var room : rooms) {
+            if (room.id <= 0 || !ids.add(room.id)) throw new IllegalArgumentException("Invalid room ID");
+            if (room.mode == RoomMode.ACTIVE) active++;
+            room.validate();
         }
-    }
-
-    public void addStyle(GenerationStyle style) {
-        generators.add(SaveMapper.document(style));
-    }
-
-    public void setBlueprint(RoomBlueprint bp) {
-        GridChunks packed = GridChunks.compress(worldGrid(bp));
-        if (packed.width() != bp.gridWidth || packed.height() != bp.gridHeight) {
-            throw new LocalToPersistenceDataCoherenceException("Dimensões do blueprint incompatíveis com a grid");
-        }
-        if (bp.layerGenerationStyles == null || bp.layerGenerationStyles.length != packed.layerCount()) {
-            throw new LocalToPersistenceDataCoherenceException("A grid exige um estilo por camada");
-        }
-        id = bp.id;
-        name = bp.name;
-        styles = bp.layerGenerationStyles.clone();
-        grid = packed;
-    }
-
-    // O mundo físico exige uma resolução comum. Expande apenas a cópia destinada ao save.
-    private static int[][][] worldGrid(RoomBlueprint bp) {
-        if (bp.grid == null || bp.grid.length == 0 || bp.gridWidth <= 0 || bp.gridHeight <= 0
-            || (long) bp.gridWidth * bp.gridHeight > 16_777_216 / bp.grid.length) {
-            throw new LocalToPersistenceDataCoherenceException("Dimensões de sala inválidas");
-        }
-        var layers = bp.grid.clone();
-        for (int z = 0; z < layers.length; z++) {
-            var layer = bp.grid[z];
-            if (layer.length != bp.gridHeight || layer[0].length == 0 || bp.gridWidth % layer[0].length != 0) {
-                throw new LocalToPersistenceDataCoherenceException("Resolução incompatível na camada " + z);
-            }
-            int scale = bp.gridWidth / layer[0].length;
-            if (scale == 1) continue;
-            layers[z] = new int[bp.gridHeight][bp.gridWidth];
-            for (int y = 0; y < bp.gridHeight; y++) {
-                if (layer[y].length != layer[0].length) {
-                    throw new LocalToPersistenceDataCoherenceException("Camada irregular: " + z);
-                }
-                for (int x = 0; x < bp.gridWidth; x++) layers[z][y][x] = layer[y][x / scale];
-            }
-        }
-        return layers;
-    }
-
-    public RoomBlueprint toBlueprint() {
-        return new RoomBlueprint(id, name, grid.width(), grid.height(), styles.clone(), grid.decompress());
-    }
-
-    public void capture(PhysicalPlayableRoom room, PhysicalGameObjectDataManager manager) {
-        if (id != room.getRoomId()) throw new LocalToPersistenceDataCoherenceException("Sala diferente do save");
-        bind(room, manager);
-        grid = room.compressGrid();
-        styles = new int[room.getLayerCount()];
-        for (int z = 0; z < styles.length; z++) styles[z] = room.getLayerGenerationStyle(z);
-    }
-
-    /** A sala precisa ser associada ao manager antes de gerar objetos de cada camada. */
-    public record Prepared(PhysicalPlayableRoom room, LayerGenerationRegistry registry) {
-        public void generate() {
-            RoomGenerator.generate(room, registry);
-        }
-    }
-
-    private void validateDimensions() {
-        if (version != 1) throw new LocalToPersistenceDataCoherenceException("Versão de mundo não suportada: " + version);
-        if (tileSize <= 0 || (long) tileSize * Math.max(grid.width(), grid.height()) > Integer.MAX_VALUE) {
-            throw new LocalToPersistenceDataCoherenceException("Tamanho de tile inválido: " + tileSize);
-        }
-        if (styles.length != grid.layerCount()) {
-            throw new LocalToPersistenceDataCoherenceException("A grid exige um estilo por camada");
-        }
-    }
-
-    public Prepared prepare(PhysicalGameObjectDataManager manager) {
-        validateDimensions();
-        var room = new PhysicalPlayableRoom(id, 0, 0, manager.getPhysicsWorld());
-        room.initRoomGrid(grid.decode(), tileSize);
-        for (int z = 0; z < styles.length; z++) room.setLayerGenerationStyle(z, styles[z]);
-        return new Prepared(room, bind(room, manager));
-    }
-
-    private HashMap<Integer, GenerationStyle.Bound> definitions(PhysicalGameObjectDataManager manager) {
-        var definitions = new HashMap<Integer, GenerationStyle.Bound>();
-        for (SaveData document : generators) {
-            var generator = GenerationStyle.read(document);
-            int style = generator.style;
-            if (style < 0 || definitions.containsKey(style)) {
-                throw new LocalToPersistenceDataCoherenceException("Estilo reservado ou repetido: " + style);
-            }
-            definitions.put(style, generator.bind(manager, tileSize));
-        }
-        return definitions;
-    }
-
-    private GenerationStyle.Bound requireStyle(HashMap<Integer, GenerationStyle.Bound> definitions, int style) {
-        var bound = definitions.get(style);
-        if (bound == null) throw new LocalToPersistenceDataCoherenceException("Estilo ausente: " + style);
-        return bound;
-    }
-
-    private void validateTile(GenerationStyle.Bound bound, int z, int style, int x, int y, int tile) {
-        if (!bound.tiles().contains(tile)) {
-            throw new LocalToPersistenceDataCoherenceException("Camada " + z + ", estilo " + style
-                + ": tile desconhecida " + tile + " em (" + x + ", " + y + ")");
-        }
-    }
-
-    private LayerGenerationRegistry bind(PhysicalPlayableRoom room, PhysicalGameObjectDataManager manager) {
-        var registry = new LayerGenerationRegistry();
-        var definitions = definitions(manager);
-        definitions.forEach((style, bound) -> registry.register(style, bound.resolver()));
-        for (int z = 0; z < room.getLayerCount(); z++) {
-            int style = room.getLayerGenerationStyle(z);
-            if (style == -1) continue;
-            var bound = requireStyle(definitions, style);
-            for (var rect : room.getTileClusters(z)) {
-                validateTile(bound, z, style, rect.x, rect.y, room.getGridDataAt(z, rect.y, rect.x));
-            }
-        }
-        return registry;
+        if (!rooms.isEmpty() && active != 1) throw new IllegalArgumentException("Choose exactly one active room");
     }
 }

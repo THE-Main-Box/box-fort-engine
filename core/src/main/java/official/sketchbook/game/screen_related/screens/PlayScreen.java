@@ -5,8 +5,8 @@ import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
-import com.badlogic.gdx.math.Vector2;
-import com.badlogic.gdx.physics.box2d.World;
+import official.sketchbook.game.dataManager_related.RoomSession;
+import official.sketchbook.game.screen_related.utils.FreeCamera;
 import official.sketchbook.Main;
 import official.sketchbook.engine.camera_related.OrthographicCameraManager;
 import official.sketchbook.engine.obj_tree.projectile_related.util.Emitter;
@@ -33,6 +33,8 @@ public final class PlayScreen extends BaseScreen {
 
     private GameObjectDataManager worldManager;
 
+    private RoomSession rooms;
+    private boolean freeCamera;
     private Emitter testEmitter;
 
     public PlayScreen(Main app) {
@@ -51,18 +53,7 @@ public final class PlayScreen extends BaseScreen {
             TOTAL_HEIGHT_PX
         );
 
-        //Cria o manager do mundo
-        this.worldManager = new GameObjectDataManager(
-            new World(
-                new Vector2(
-                    0,
-                    -15f
-                ),
-                true
-            ),
-            VELOCITY_ITERATIONS,
-            POSITION_ITERATIONS
-        );
+        rooms = new RoomSession();
 
         this.font = new BitmapFont();
         this.font.getRegion().getTexture().setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
@@ -73,21 +64,15 @@ public final class PlayScreen extends BaseScreen {
         pauseMenu.addButton(app.sessionOrigin() == EDITOR ? "Return to Editor" : "Return to Menu",
             () -> app.setCurrentScreenByGameState(app.sessionOrigin()));
 
-        //AGORA passa a câmera ao manager (que já tem seus limites configurados)
-        worldManager.setGameCamera(gameCameraManager);
-
-        gameCameraManager.updateRoomLimits(
-            worldManager.getCurrentRoom().roomWidthPx,
-            worldManager.getCurrentRoom().roomHeightPx
-        );
-
         updateZoom(0.8f);
         gameCameraManager.setZoom(ZOOM);
+
+        bindRoom();
 
         //Cria os sistemas de render e update
         this.renderSystem = new GameRenderSystem(
             this,
-            worldManager,
+            rooms,
             this.app.gameBatch,
             this.gameCameraManager.getCamera(),
             this.app.uiBatch,
@@ -95,10 +80,22 @@ public final class PlayScreen extends BaseScreen {
         );
 
         this.updateSystem = new GameUpdateSystem(
-            worldManager,
+            rooms,
             this
         );
 
+    }
+
+    private void bindRoom() {
+        worldManager = rooms.active();
+        var room = worldManager.getCurrentRoom();
+        worldManager.setGameCamera(gameCameraManager);
+        gameCameraManager.updateRoomLimits(room.roomWidthPx, room.roomHeightPx);
+        gameCameraManager.getCamera().position.set(room.roomWidthPx / 2f, room.roomHeightPx / 2f, 0);
+        gameCameraManager.getCamera().update();
+        freeCamera = worldManager.mainPlayer == null;
+        worldManager.setTrackingPlayer(!freeCamera);
+        if (testEmitter != null) testEmitter.dispose();
         testEmitter = new Emitter(worldManager.getGlobalProjectilePool());
         testEmitter.configure(Bullet.class);
     }
@@ -107,17 +104,18 @@ public final class PlayScreen extends BaseScreen {
     public void updateScreen(float delta) {
         super.updateScreen(delta);
 
-        if (change_of_zoom_allowed) {
+        if (freeCamera) FreeCamera.move(gameCameraManager.getCamera(), delta);
+        if (freeCamera || change_of_zoom_allowed) {
             if (Gdx.input.isKeyPressed(
                 Input.Keys.U
             )) {
-                updateZoom(ZOOM - 0.1f);
+                updateZoom(Math.max(.1f, ZOOM - 1.5f * delta));
                 this.gameCameraManager.setZoom(ZOOM);
             }
             if (Gdx.input.isKeyPressed(
                 Input.Keys.J
             )) {
-                updateZoom(ZOOM + 0.1f);
+                updateZoom(Math.min(12f, ZOOM + 1.5f * delta));
                 this.gameCameraManager.setZoom(ZOOM);
             }
         }
@@ -146,6 +144,15 @@ public final class PlayScreen extends BaseScreen {
             pauseMenu.hide();
             gameCameraManager.getViewport().apply();
         }
+        if (rooms.size() > 1 && (Gdx.input.isKeyJustPressed(Input.Keys.PAGE_UP)
+            || Gdx.input.isKeyJustPressed(Input.Keys.PAGE_DOWN))) {
+            rooms.cycle(Gdx.input.isKeyJustPressed(Input.Keys.PAGE_DOWN) ? 1 : -1);
+        }
+        if (worldManager != rooms.active()) bindRoom();
+        if (worldManager.mainPlayer != null && Gdx.input.isKeyJustPressed(Input.Keys.F6)) {
+            freeCamera = !freeCamera;
+            worldManager.setTrackingPlayer(!freeCamera);
+        }
         super.render(delta);
     }
 
@@ -171,21 +178,25 @@ public final class PlayScreen extends BaseScreen {
             );
         }
 
-        RayCastPool rcPool = RayCastPool.getInstance();
-        if(show_ray_cast && rcPool != null){
+        RayCastPool rcPool = RayCastPool.getInstance(worldManager.getPhysicsWorld());
+        if (show_ray_cast) {
 
             rcPool.renderDebug(
                 gameCameraManager.getCamera().combined.scl(PPM)
             );
 
-            rcPool.freeAllActive();
         }
+        rcPool.freeAllActive();
     }
 
     @Override
     public void drawUI(SpriteBatch batch) {
 
-        if (worldManager.mainPlayer.getTriggerC().getNearestInteractable()
+        if (freeCamera || rooms.size() > 1) {
+            font.draw(batch, rooms.roomLabel() + (freeCamera ? "   Free cam  WASD / U J" : "")
+                + (rooms.size() > 1 ? "   PgUp / PgDn" : ""), 16, 54);
+        }
+        if (!freeCamera && worldManager.mainPlayer != null && worldManager.mainPlayer.getTriggerC().getNearestInteractable()
             instanceof official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDoor door) {
             String key = Input.Keys.toString(official.sketchbook.game.util.values.ControlKeys.interact);
             font.draw(batch, "["+key+"] "+(door.isOpen()?"Fechar porta":"Abrir porta"), 16, 32);
@@ -231,6 +242,7 @@ public final class PlayScreen extends BaseScreen {
 
     @Override
     public void dispose() {
+        testEmitter.dispose();
         super.dispose();
         pauseMenu.dispose();
         font.dispose();

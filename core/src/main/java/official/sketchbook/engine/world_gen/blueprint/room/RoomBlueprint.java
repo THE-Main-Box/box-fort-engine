@@ -7,7 +7,7 @@ import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveData;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 
-@Editable(kind = Editable.Kind.BLUEPRINT, name = "World")
+@Editable(kind = Editable.Kind.BLUEPRINT, name = "Room")
 @SaveType("room_blueprint")
 public class RoomBlueprint implements EmbeddedSaveData {
     @SaveField public int id;

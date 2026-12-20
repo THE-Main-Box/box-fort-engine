@@ -10,8 +10,7 @@ import static official.sketchbook.DebugConfiguration.show_ray_cast;
 
 
 public class RayCastPool extends CustomPool<RayCastData> implements com.badlogic.gdx.utils.Disposable {
-    /// Instancia única
-    private static RayCastPool instance;
+    private static final java.util.Map<World, RayCastPool> pools = new java.util.IdentityHashMap<>();
 
     /// Mundo onde iremos realizar o casting
     private World world;
@@ -104,22 +103,14 @@ public class RayCastPool extends CustomPool<RayCastData> implements com.badlogic
 
         debugRenderer.dispose();
 
+        pools.remove(world);
         world = null;
-        instance = null;
         debugRenderer = null;
 
         disposed = true;
     }
 
     public static RayCastPool getInstance(World world) {
-        if (instance == null) {
-            instance = new RayCastPool(world);
-        }
-        return instance;
+        return pools.computeIfAbsent(java.util.Objects.requireNonNull(world), RayCastPool::new);
     }
-
-    public static RayCastPool getInstance() {
-        return instance;
-    }
-
 }

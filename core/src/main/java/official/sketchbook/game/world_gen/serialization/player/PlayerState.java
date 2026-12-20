@@ -14,6 +14,8 @@ import official.sketchbook.game.gameObject_related.player.Player;
 @Editable(kind = Editable.Kind.STATE, name = "Player")
 @SaveType("player_state")
 public final class PlayerState {
+    @SaveField(value = "world_file", required = false) public String worldFile;
+    @SaveField(value = "room_id", required = false) public int roomId;
     @SaveField public PlayerBlueprint player;
     @SaveField public float x;
     @SaveField public float y;
@@ -22,6 +24,7 @@ public final class PlayerState {
     public static PlayerState capture(Player player) {
         var state = new PlayerState();
         var pos = player.getTransform().pos;
+        state.roomId = player.getOwnerRoom().getRoomId();
         state.player = PlayerBlueprint.capture(player);
         state.x = pos.x;
         state.y = pos.y;
@@ -33,6 +36,8 @@ public final class PlayerState {
         // Saves antigos usavam o mesmo __type da BP e campos no nível da posição.
         if (SaveMapper.key(PlayerBlueprint.class).equals(data.getTypeKey())) {
             var state = new PlayerState();
+            state.roomId = data.getInt("room_id", 0);
+            state.worldFile = data.getString("world_file", null);
             state.player = SaveMapper.document(data, PlayerBlueprint.class);
             state.x = data.getFloatRequired("x");
             state.y = data.getFloatRequired("y");

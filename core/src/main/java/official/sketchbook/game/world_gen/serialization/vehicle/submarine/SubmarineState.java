@@ -14,6 +14,9 @@ import static official.sketchbook.PhysicsConfiguration.toPixels;
 @Editable(kind = Editable.Kind.STATE, name = "Submarine")
 @SaveType("submarine_state")
 public class SubmarineState {
+    // Zero indica a sala ativa no início da sessão (compatibilidade com saves antigos).
+    @SaveField(value = "world_file", required = false) public String worldFile;
+    @SaveField(value = "room_id", required = false) public int roomId;
     @SaveField public SubmarineBlueprint submarine;
     @SaveField("spawn_x") public float spawnX;
     @SaveField("spawn_y") public float spawnY;
@@ -32,7 +35,9 @@ public class SubmarineState {
 
     public static SubmarineState capture(Submarine submarine) {
         Vector2 origin = submarine.getSections().get(0).getBody().getPosition();
-        return new SubmarineState(SubmarineBlueprint.capture(submarine), toPixels(origin.x), toPixels(origin.y));
+        var state = new SubmarineState(SubmarineBlueprint.capture(submarine), toPixels(origin.x), toPixels(origin.y));
+        state.roomId = submarine.getOwnerRoom().getRoomId();
+        return state;
     }
 
     @OnInstantiate

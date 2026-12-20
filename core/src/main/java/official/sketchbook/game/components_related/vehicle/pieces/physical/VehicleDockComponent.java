@@ -169,7 +169,7 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     }
 
     private RayCastPool getRayCastPool() {
-        return RayCastPool.getInstance();
+        return RayCastPool.getInstance(getOwner().getBody().getWorld());
     }
 
     // ============================================================
