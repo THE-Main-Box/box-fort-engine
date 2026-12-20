@@ -2,7 +2,7 @@ package official.sketchbook.lwjgl3;
 
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration;
-import official.sketchbook.Main;
+import official.sketchbook.DesktopGame;
 
 import static official.sketchbook.AppConfiguration.*;
 
@@ -16,7 +16,7 @@ public class Lwjgl3Launcher {
     }
 
     private static Lwjgl3Application createApplication() {
-        return new Lwjgl3Application(new Main(), getDefaultConfiguration());
+        return new Lwjgl3Application(new DesktopGame(new Lwjgl3WindowUtils()), getDefaultConfiguration());
     }
 
     private static Lwjgl3ApplicationConfiguration getDefaultConfiguration() {
@@ -60,6 +60,7 @@ public class Lwjgl3Launcher {
             configuration.setFullscreenMode(Lwjgl3ApplicationConfiguration.getDisplayMode());
         } else {
             configuration.setWindowedMode(windowed_width, windowed_height);
+            configuration.setMaximized(maximized);
         }
     }
 }
