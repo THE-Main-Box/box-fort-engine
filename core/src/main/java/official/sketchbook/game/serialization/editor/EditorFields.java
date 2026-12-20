@@ -38,6 +38,26 @@ final class EditorFields {
         return key != null && !node.has(key) ? key : null;
     }
 
+    // As opções novas ficam disponíveis também nos documentos anteriores ao gradiente.
+    void prepareLiquid(JsonValue node) {
+        if (types.get(node) != GenerationStyle.Liquid.class) return;
+        if (!node.has("red")) node.addChild("red", new JsonValue(30));
+        if (!node.has("green")) node.addChild("green", new JsonValue(128));
+        if (!node.has("blue")) node.addChild("blue", new JsonValue(195));
+        if (!node.has("opacity")) node.addChild("opacity", new JsonValue(1.0));
+        if (!node.has("gradient")) {
+            var gradient = new JsonValue(JsonValue.ValueType.object);
+            for (String key : new String[]{"red", "green", "blue"}) gradient.addChild(key, new JsonValue(node.getInt(key)));
+            gradient.addChild("surface_opacity", new JsonValue(120.0 / 255));
+            gradient.addChild("bottom_opacity", new JsonValue(75.0 / 255));
+            node.addChild("gradient", gradient);
+        }
+        var gradient = node.get("gradient");
+        if (!gradient.has("same_color_gradient_shadow")) gradient.addChild("same_color_gradient_shadow", new JsonValue(false));
+        if (!gradient.has("gradient_shadow_scale")) gradient.addChild("gradient_shadow_scale", new JsonValue(1.0));
+        index(node, GenerationStyle.Liquid.class);
+    }
+
     void index(JsonValue node, Class<?> model) {
         if (model == FixtureData.class) model = FixtureDataBlueprint.class;
         if (node.isObject()) {
@@ -48,7 +68,9 @@ final class EditorFields {
                 index(node, PlayerBlueprint.class);
             }
             if (key.equals(SaveMapper.key(GenerationStyle.Structure.class))) model = GenerationStyle.Structure.class;
-            if (key.equals(SaveMapper.key(GenerationStyle.Liquid.class))) model = GenerationStyle.Liquid.class;
+            if (key.equals(SaveMapper.key(GenerationStyle.Liquid.class))) {
+                model = GenerationStyle.Liquid.class;
+            }
         }
         types.put(node, model);
         if (!node.isObject()) return;
@@ -74,6 +96,12 @@ final class EditorFields {
                 } else index(child, field.getType());
             }
         }
+    }
+
+    String display(JsonValue node) {
+        if (types.get(node) == float.class && node.isNumber()) return Float.toString(node.asFloat());
+        if (types.get(node) == int.class && node.isNumber()) return Integer.toString(node.asInt());
+        return node.asString();
     }
 
     boolean isBoolean(JsonValue node) {

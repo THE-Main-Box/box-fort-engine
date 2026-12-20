@@ -1,6 +1,7 @@
 package official.sketchbook.game.screen_related.windows;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input.Keys;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
@@ -36,6 +37,34 @@ final class StateHierarchy extends ScrollPane {
     private FileHandle selectedObject;
     private int roomId;
     private Table selectedRow;
+    private record Node(String branch, int depth, Runnable select) {}
+    private final List<Node> visibleNodes = new java.util.ArrayList<>();
+    private int cursor = -1;
+
+    void navigate(int key) {
+        if (visibleNodes.isEmpty()) return;
+        if (key == Keys.DOWN || key == Keys.UP) {
+            int next = cursor + (key == Keys.DOWN ? 1 : -1);
+            visibleNodes.get(Math.max(0, Math.min(visibleNodes.size() - 1, next))).select.run();
+            return;
+        }
+        if (cursor < 0) return;
+        var node = visibleNodes.get(cursor);
+        boolean left = key == Keys.LEFT;
+        boolean enter = key == Keys.ENTER;
+        if (node.branch != null && (enter || collapsed.contains(node.branch) != left)) {
+            toggle(node.branch);
+        } else if (left) {
+            for (int i = cursor - 1; i >= 0; i--) {
+                if (visibleNodes.get(i).depth < node.depth) {
+                    visibleNodes.get(i).select.run();
+                    return;
+                }
+            }
+        } else if (cursor + 1 < visibleNodes.size() && visibleNodes.get(cursor + 1).depth > node.depth) {
+            visibleNodes.get(cursor + 1).select.run();
+        } else node.select.run();
+    }
 
     StateHierarchy(Skin skin, ProjectFileTypes types, BooleanSupplier canSwitch, Runnable changed) {
         super(null, new ScrollPaneStyle());
@@ -120,6 +149,8 @@ final class StateHierarchy extends ScrollPane {
     private void drawRows() {
         rows.clearChildren();
         selectedRow = null;
+        cursor = -1;
+        visibleNodes.clear();
         var shown = new HashSet<FileHandle>();
         var current = SaveSlots.worldFile();
         for (var pair : worlds.entrySet()) {
@@ -134,9 +165,8 @@ final class StateHierarchy extends ScrollPane {
                 String branch = key + "/" + room.id;
                 boolean visible = !collapsed.contains(key);
                 if (visible) {
-                    String mode = room.mode == RoomMode.ACTIVE ? "Active" : room.mode == RoomMode.SIMULATED ? "Sim" : "Off";
-                    row(1, branch, "#" + room.id + "  " + mode + "   " + room.name, Color.valueOf("EAC68B"),
-                        selected && room.id == roomId && selectedObject == null, () -> select(file, room.id, null));
+                    row(1, branch, "#" + room.id + "   " + room.name, Color.valueOf("EAC68B"),
+                        selected && room.id == roomId && selectedObject == null, () -> select(file, room.id, null), room.mode);
                 }
                 for (var entry : objects) {
                     if (!entry.in(key, room.id)) continue;
@@ -165,8 +195,10 @@ final class StateHierarchy extends ScrollPane {
         drawRows();
     }
 
-    private void row(int depth, String branch, String text, Color color, boolean selected, Runnable action) {
+    private void row(int depth, String branch, String text, Color color, boolean selected, Runnable action, RoomMode... modes) {
         var line = new Table();
+        if (selected) cursor = visibleNodes.size();
+        if (action != null && !"unassigned".equals(branch)) visibleNodes.add(new Node(branch, depth, action));
         if (selected) {
             selectedRow = line;
             line.setBackground(skin.newDrawable("pixel", Color.valueOf("37516C")));
@@ -175,7 +207,11 @@ final class StateHierarchy extends ScrollPane {
         if (branch != null) {
             var arrow = new TextButton(collapsed.contains(branch) ? "+" : "-", skin);
             arrow.addListener(new ClickListener() {
-                @Override public void clicked(InputEvent event, float x, float y) { toggle(branch); }
+                @Override public void clicked(InputEvent event, float x, float y) {
+                    if (!canSwitch.getAsBoolean()) return;
+                    if (!collapsed.contains(branch) && action != null && !branch.equals("unassigned")) action.run();
+                    toggle(branch);
+                }
             });
             line.add(arrow).size(23, 24);
         } else if (depth > 0) {
@@ -189,6 +225,20 @@ final class StateHierarchy extends ScrollPane {
             @Override public void clicked(InputEvent event, float x, float y) { action.run(); }
         });
         line.add(label).growX().minWidth(0).height(26).padLeft(4);
+        if (modes.length > 0) {
+            var mode = modes[0];
+            var badge = new Label(switch (mode) {
+                case ACTIVE -> "Active";
+                case SIMULATED -> "Simulated";
+                case INACTIVE -> "Inactive";
+            }, new Label.LabelStyle(skin.get(TextButton.TextButtonStyle.class).font,
+                mode == RoomMode.ACTIVE ? Color.valueOf("85E3BF") : mode == RoomMode.SIMULATED ? Color.SKY : Color.LIGHT_GRAY));
+            badge.setFontScale(.86f);
+            badge.addListener(new ClickListener() {
+                @Override public void clicked(InputEvent event, float x, float y) { action.run(); }
+            });
+            line.add(badge).padRight(4);
+        }
         rows.add(line).growX().minWidth(0).padBottom(1).row();
     }
 }

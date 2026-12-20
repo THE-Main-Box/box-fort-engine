@@ -24,6 +24,8 @@ public class LiquidData {
 
     /** O RGB principal define a superfície. O gradiente define o fundo e as opacidades relativas. */
     public static final class Gradient implements EmbeddedSaveData {
+        @SaveField(value = "same_color_gradient_shadow", required = false) public boolean sameColorGradientShadow;
+        @SaveField(value = "gradient_shadow_scale", required = false) public float gradientShadowScale = 1f;
         @SaveField public int red;
         @SaveField public int green;
         @SaveField public int blue;
@@ -71,7 +73,12 @@ public class LiquidData {
             bottomColor = pack(red, green, blue, opacity * (75f / 255f), name);
             surfaceColor = pack(red, green, blue, opacity * (120f / 255f), name);
         } else {
-            bottomColor = pack(gradient.red, gradient.green, gradient.blue,
+            boolean same = gradient.sameColorGradientShadow;
+            float scale = checkedOpacity(gradient.gradientShadowScale, "gradient_shadow_scale");
+            int r = same ? red : gradient.red;
+            int g = same ? green : gradient.green;
+            int b = same ? blue : gradient.blue;
+            bottomColor = pack(Math.round(r * scale), Math.round(g * scale), Math.round(b * scale),
                 opacity * checkedOpacity(gradient.bottomOpacity, name), name);
             surfaceColor = pack(red, green, blue, opacity * checkedOpacity(gradient.surfaceOpacity, name), name);
         }

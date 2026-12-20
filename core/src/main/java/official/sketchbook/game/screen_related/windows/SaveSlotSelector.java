@@ -18,16 +18,17 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 
 final class SaveSlotSelector extends Table {
-    private final BooleanSupplier canSwitch;
+    private final BooleanSupplier canSwitch, startTest;
     private final Runnable refreshFiles;
     private final Skin skin;
     private final Label current;
-    private final TextButton previous, next, test;
+    private final TextButton previous, next, test, delete;
     private List<Integer> slots = List.of();
 
-    SaveSlotSelector(Skin skin, BooleanSupplier canSwitch, Runnable refreshFiles, BooleanSupplier startTest) {
+    SaveSlotSelector(Skin skin, BooleanSupplier canSwitch, Runnable refreshFiles, BooleanSupplier startTest, Runnable deleteSave) {
         this.skin = skin;
         this.canSwitch = canSwitch;
+        this.startTest = startTest;
         this.refreshFiles = refreshFiles;
         var style = skin.get(TextButton.TextButtonStyle.class);
         current = new Label("", new Label.LabelStyle(style.font, Color.valueOf("A9D7FF")));
@@ -35,18 +36,7 @@ final class SaveSlotSelector extends Table {
         current.setWrap(true);
         previous = button("<", () -> step(-1));
         next = button(">", () -> step(1));
-        test = button("Test", () -> {
-            if (!SaveSlots.available().contains(SerializationPaths.World.CURRENT_SAVE_INDEX)) {
-                refreshFiles.run();
-                return;
-            }
-            String missing = SaveSlots.missingRequiredState();
-            if (missing != null) {
-                current.setText("Add " + missing);
-                return;
-            }
-            if (!startTest.getAsBoolean()) current.setText("Save " + SerializationPaths.World.CURRENT_SAVE_INDEX + " failed");
-        });
+        test = button("Test", this::testSelected);
 
         defaults().space(2).minHeight(28);
         add(previous).width(34);
@@ -54,7 +44,24 @@ final class SaveSlotSelector extends Table {
         add(next).width(34).row();
         add(button("New Save", () -> create(false))).colspan(2).growX();
         add(button("Empty Save", () -> create(true))).colspan(2).growX().row();
-        add(test).colspan(4).growX();
+        delete = button("Delete Save", deleteSave);
+        delete.getLabel().setColor(Color.valueOf("FFABA4"));
+        add(test).colspan(2).growX();
+        add(delete).colspan(2).growX();
+    }
+
+    void testSelected() {
+        if (!canSwitch.getAsBoolean()) return;
+        if (!SaveSlots.available().contains(SerializationPaths.World.CURRENT_SAVE_INDEX)) {
+            refreshFiles.run();
+            return;
+        }
+        String missing = SaveSlots.missingRequiredState();
+        if (missing != null) {
+            current.setText("Add " + missing);
+            return;
+        }
+        if (!startTest.getAsBoolean()) current.setText("Save " + SerializationPaths.World.CURRENT_SAVE_INDEX + " failed");
     }
 
     private TextButton button(String text, Runnable action) {
@@ -76,6 +83,7 @@ final class SaveSlotSelector extends Table {
         setEnabled(previous, slots.size() > 1);
         setEnabled(next, slots.size() > 1);
         setEnabled(test, !slots.isEmpty());
+        setEnabled(delete, !slots.isEmpty());
         current.setText(slots.isEmpty() ? "No saves" : "Save " + SerializationPaths.World.CURRENT_SAVE_INDEX);
     }
 

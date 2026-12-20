@@ -23,6 +23,14 @@ import java.util.function.Predicate;
 
 public final class JsonFileList extends ScrollPane {
     private Label selected;
+    private final List<Runnable> choices = new java.util.ArrayList<>();
+    private int cursor = -1;
+
+    public void navigate(int step) {
+        if (choices.isEmpty()) return;
+        choices.get(Math.max(0, Math.min(choices.size() - 1, cursor + step))).run();
+        if (selected != null) scrollTo(0, selected.getY(), 0, selected.getHeight());
+    }
     private final Table rows = new Table();
     private final Label.LabelStyle labels = new Label.LabelStyle();
 
@@ -50,7 +58,14 @@ public final class JsonFileList extends ScrollPane {
     }
 
     public void list(FileHandle directory, Predicate<FileHandle> filter, Consumer<FileHandle> onSelect) {
+        list(directory, filter, onSelect, () -> true);
+    }
+
+    public void list(FileHandle directory, Predicate<FileHandle> filter, Consumer<FileHandle> onSelect,
+                     java.util.function.BooleanSupplier canSelect) {
         selected = null;
+        cursor = -1;
+        choices.clear();
         rows.clearChildren();
         setScrollY(0);
         updateVisualScroll();
@@ -83,14 +98,18 @@ public final class JsonFileList extends ScrollPane {
                 icon.setColor(Color.valueOf("89BCE6"));
                 rows.add(icon).width(18).padLeft(folder == null ? 0 : 12);
                 Label entry = label(name.getFileName().toString());
+                int index = choices.size();
+                Runnable choose = () -> {
+                    if (!canSelect.getAsBoolean()) return;
+                    cursor = index;
+                    if (selected != null) selected.setColor(Color.WHITE);
+                    selected = entry;
+                    entry.setColor(Color.SKY);
+                    onSelect.accept(directory.child(name.toString()));
+                };
+                choices.add(choose);
                 var listener = new ClickListener() {
-                    @Override
-                    public void clicked(InputEvent event, float x, float y) {
-                        if (selected != null) selected.setColor(Color.WHITE);
-                        selected = entry;
-                        entry.setColor(Color.SKY);
-                        onSelect.accept(directory.child(name.toString()));
-                    }
+                    @Override public void clicked(InputEvent event, float x, float y) { choose.run(); }
                 };
                 icon.addListener(listener);
                 entry.addListener(listener);

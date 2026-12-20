@@ -42,6 +42,43 @@ public final class SaveSlots {
         SerializationPaths.World.CURRENT_SAVE_INDEX = slot;
     }
 
+    public record Deleted(int slot, Path directory) {}
+
+    private static Path trash() {
+        return Gdx.files.external(SerializationPaths.ROOT + "editor/deleted-saves").file().toPath();
+    }
+
+    public static List<Deleted> deleted() throws IOException {
+        if (!Files.isDirectory(trash())) return List.of();
+        try (var paths = Files.list(trash())) {
+            return paths.filter(p -> Files.isDirectory(p) && !Files.isSymbolicLink(p))
+                .filter(p -> p.getFileName().toString().matches("[0-9]+-[0-9a-f-]+"))
+                .map(p -> new Deleted(Integer.parseInt(p.getFileName().toString().split("-")[0]), p))
+                .sorted(java.util.Comparator.comparingInt(Deleted::slot)).toList();
+        }
+    }
+
+    public static void delete(int slot) throws IOException {
+        if (!available().contains(slot)) throw new IOException("Save unavailable");
+        Files.createDirectories(trash());
+        Files.move(root().child(Integer.toString(slot)).file().toPath(),
+            trash().resolve(slot + "-" + java.util.UUID.randomUUID()));
+        if (SerializationPaths.World.CURRENT_SAVE_INDEX == slot) {
+            selectedWorld = null;
+            SerializationPaths.World.CURRENT_SAVE_INDEX = available().stream().findFirst().orElse(0);
+        }
+    }
+
+    public static void restore(Deleted item) throws IOException {
+        if (!deleted().contains(item)) throw new IOException("Save unavailable");
+        var directory = root().file().toPath();
+        Files.createDirectories(directory);
+        int slot = item.slot();
+        while (Files.exists(directory.resolve(Integer.toString(slot)))) slot++;
+        Files.move(item.directory(), directory.resolve(Integer.toString(slot)));
+        select(slot);
+    }
+
     /** Publica o slot apenas depois de gravar os três estados, sem substituir diretórios existentes. */
     public static int create() throws IOException {
         return create(false);

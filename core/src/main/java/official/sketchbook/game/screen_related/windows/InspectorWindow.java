@@ -33,7 +33,7 @@ public final class InspectorWindow extends DockedWindow {
     private EditorDocument document;
     private FileHandle source;
     private Class<?> model;
-    private boolean dirty;
+    private boolean dirty, invalidColor;
     private int roomId;
     private Runnable afterSave = () -> {};
 
@@ -64,6 +64,7 @@ public final class InspectorWindow extends DockedWindow {
         add(header).growX().pad(5).row();
         rows.top().pad(6);
         scroll.setScrollingDisabled(true, false);
+        scroll.setFlickScroll(false);
         scroll.setFadeScrollBars(false);
         scroll.getStyle().vScrollKnob = skin.newDrawable("pixel", Color.GRAY);
         scroll.getStyle().vScrollKnob.setMinWidth(6);
@@ -81,6 +82,7 @@ public final class InspectorWindow extends DockedWindow {
         document = null;
         dirty = false;
         invalid.clear();
+        invalidColor = false;
         pages.clear();
         status.setText("");
         if (type != null) {
@@ -105,7 +107,7 @@ public final class InspectorWindow extends DockedWindow {
         rebuild();
     }
 
-    private void save() {
+    public void save() {
         if (document == null || (!dirty && document.roomGrid == null) || !valid()) return;
         try {
             document.save();
@@ -123,8 +125,8 @@ public final class InspectorWindow extends DockedWindow {
     }
 
     private boolean valid() {
-        if (!invalid.isEmpty()) status.setText("Check highlighted numbers");
-        return invalid.isEmpty();
+        if (invalidColor || !invalid.isEmpty()) status.setText("Check highlighted numbers");
+        return !invalidColor && invalid.isEmpty();
     }
 
     private void changed() {
@@ -153,6 +155,19 @@ public final class InspectorWindow extends DockedWindow {
             choices(field, page.node());
             return;
         }
+        document.prepareLiquid(page.node());
+        boolean rgb = RgbPicker.matches(page.node());
+        boolean gradient = page.node().has("same_color_gradient_shadow");
+        if (gradient || "liquid".equals(page.node().getString("__type", ""))) {
+            var liquid = gradient ? page.node().parent : page.node();
+            rows.add(new GradientPreview(skin, liquid)).colspan(2).growX().height(25).pad(5).row();
+        }
+        if (rgb && !page.node().getBoolean("same_color_gradient_shadow", false)) {
+            rows.add(new RgbPicker(skin, inputs, page.node(), ok -> {
+                invalidColor = !ok;
+                changed();
+            })).colspan(2).growX().minWidth(0).pad(6).row();
+        }
         String missing = document.missingIdentifier(page.node());
         if (missing != null) {
             var input = new TextField("", inputs);
@@ -178,13 +193,26 @@ public final class InspectorWindow extends DockedWindow {
         for (JsonValue value : page.node()) {
             String key = value.name == null ? "[" + index + "]" : value.name;
             index++;
+            if (rgb && key.matches("red|green|blue|r|g|b")) continue;
             String itemName = page.node().isArray() ? document.identifier(value) : null;
             if (itemName != null) {
                 if (counts.get(itemName) > 1) itemName = key + " " + itemName;
-                rows.add(objectButton(itemName, key, value)).colspan(2).growX().height(26).pad(3).row();
+                var item = objectButton(itemName, key, value);
+                if (RgbPicker.matches(value)) {
+                    var swatch = new Image(skin.getDrawable("pixel"));
+                    swatch.setColor(value.getInt("red", value.getInt("r", 0)) / 255f,
+                        value.getInt("green", value.getInt("g", 0)) / 255f,
+                        value.getInt("blue", value.getInt("b", 0)) / 255f, 1);
+                    item.add(swatch).size(28, 16).padRight(6);
+                }
+                rows.add(item).colspan(2).growX().height(26).pad(3).row();
                 continue;
             }
-            var title = label(key.replace('_', ' '));
+            var title = label(switch (key) {
+                case "same_color_gradient_shadow" -> "Use surface RGB";
+                case "gradient_shadow_scale" -> "Shadow scale (0-1)";
+                default -> key.replace('_', ' ');
+            });
             title.setEllipsis(false);
             title.setWrap(true);
             rows.add(title).width(Value.percentWidth(.40f, rows)).pad(4);
@@ -221,22 +249,36 @@ public final class InspectorWindow extends DockedWindow {
         if (field != null || value.isObject() || value.isArray()) {
             String summary = field == null ? (value.isArray() ? "Items" : value.getString("__type", "Object")) + " (" + value.size + ")"
                 : value.isArray() ? field.domain() + " (" + value.size + ")" : value.asString();
+            if (key.equals("gradient")) summary = "Bottom & shadow";
+            if (key.equals("generators")) summary = "Tiles & liquids";
             return objectButton(summary, field == null ? key : field.domain(), value);
         }
         if (document.isBoolean(value)) {
             var toggle = new TextButton(value.asString(), skin);
+            toggle.setName(key);
             toggle.setChecked(Boolean.parseBoolean(value.asString()));
             listen(toggle, () -> {
+                if (key.equals("same_color_gradient_shadow") && !valid()) {
+                    toggle.setProgrammaticChangeEvents(false);
+                    toggle.setChecked(!toggle.isChecked());
+                    toggle.setProgrammaticChangeEvents(true);
+                    return;
+                }
                 value.set(toggle.isChecked());
                 toggle.setText(value.asString());
                 changed();
+                if (key.equals("same_color_gradient_shadow")) rebuild();
             });
             return toggle;
         }
-        var input = new TextField(value.asString(), inputs);
+        var input = new TextField(document.display(value), inputs);
         input.setName(key);
         listen(input, () -> {
             try {
+                if (key.equals("gradient_shadow_scale")) {
+                    float scale = Float.parseFloat(input.getText());
+                    if (scale < 0 || scale > 1) throw new NumberFormatException();
+                }
                 document.edit(value, input.getText());
                 input.setColor(Color.WHITE);
                 invalid.remove(input);
