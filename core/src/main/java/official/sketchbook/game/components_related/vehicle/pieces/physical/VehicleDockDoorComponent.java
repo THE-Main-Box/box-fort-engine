@@ -1,5 +1,6 @@
 package official.sketchbook.game.components_related.vehicle.pieces.physical;
 
+import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.dataSavingSys.SaveType;
 import com.badlogic.gdx.math.Vector2;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 @SaveType(VehicleDockDoorComponent.TYPE_KEY)
+@Editable(kind = Editable.Kind.EMBEDDED, name = "Dock door", config = VehicleDockComponent.DockConfig.class)
 public class VehicleDockDoorComponent extends VehicleDockComponent {
 
     public static final String TYPE_KEY = "vehicle_dock_door";

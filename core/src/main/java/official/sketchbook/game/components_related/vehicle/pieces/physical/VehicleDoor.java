@@ -1,5 +1,6 @@
 package official.sketchbook.game.components_related.vehicle.pieces.physical;
 
+import official.sketchbook.engine.dataSavingSys.Editable;
 
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.dataSavingSys.SaveType;
@@ -17,6 +18,7 @@ import java.util.List;
 import static official.sketchbook.game.util.enumerators.VehicleComponentType.PHYSICAL_INTERNAL;
 
 @SaveType(VehicleDoor.TYPE_KEY)
+@Editable(kind = Editable.Kind.EMBEDDED, name = "Door")
 public class VehicleDoor extends VehicleInteractableComponent
     implements
     WirableObjectII,

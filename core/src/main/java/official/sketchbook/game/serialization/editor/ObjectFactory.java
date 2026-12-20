@@ -1,8 +1,11 @@
 package official.sketchbook.game.serialization.editor;
 
 import com.badlogic.gdx.files.FileHandle;
+import com.badlogic.gdx.math.Vector2;
 import official.sketchbook.engine.dataSavingSys.SaveMapper;
 import official.sketchbook.engine.util.serialization.persistance.SaveDataJson;
+import official.sketchbook.engine.world_gen.blueprint.NodeDrawing;
+import official.sketchbook.engine.world_gen.blueprint.embedded.PaletteColor;
 import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBlueprint;
 import official.sketchbook.engine.world_gen.blueprint.room.RoomBlueprint;
 import official.sketchbook.game.serialization.InitialStates;
@@ -57,8 +60,22 @@ public final class ObjectFactory {
     private static SubmarineBlueprint hull(String tag) {
         var submarine = new SubmarineBlueprint();
         submarine.tag = tag;
+        for (var layer : NodeDrawing.Layer.values()) {
+            if (layer == NodeDrawing.Layer.IMAGE) continue;
+            var color = new PaletteColor();
+            color.id = layer.name();
+            color.name = layer.name().toLowerCase(java.util.Locale.ROOT);
+            color.r = Math.round(layer.fill.r * 255);
+            color.g = Math.round(layer.fill.g * 255);
+            color.b = Math.round(layer.fill.b * 255);
+            submarine.palette.add(color);
+        }
         var node = new SubmarineNodeBlueprint();
         node.id = "hull";
+        node.exterior.add(new Vector2(-60, -30));
+        node.exterior.add(new Vector2(-60, 30));
+        node.exterior.add(new Vector2(60, 30));
+        node.exterior.add(new Vector2(60, -30));
         var part = new SubmarinePartBlueprint(1, "hull", 2, 0, 0, 0, 0);
         for (int y : new int[]{-25, 25}) {
             var fixture = new FixtureDataBlueprint();

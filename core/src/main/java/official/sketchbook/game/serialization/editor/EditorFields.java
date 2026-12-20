@@ -24,6 +24,8 @@ final class EditorFields {
     private final Map<JsonValue, String> optionalNames = new IdentityHashMap<>();
     final Map<String, String> metadata = new TreeMap<>();
 
+    Class<?> model(JsonValue node) { return types.get(node); }
+
     String identifier(JsonValue node) {
         String key = identifiers.get(node);
         if (key == null) return null;

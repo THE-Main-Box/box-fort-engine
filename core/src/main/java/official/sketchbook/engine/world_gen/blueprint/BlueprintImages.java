@@ -26,15 +26,19 @@ public final class BlueprintImages {
         return texture;
     }
 
+    public static FileHandle resolve(String key) {
+        if (key.contains("..") || key.contains("\\") || key.startsWith("/"))
+            throw new IllegalArgumentException("Caminho inválido");
+        var file = key.startsWith("library/") ? library.child(key.substring(8)) : Gdx.files.internal(key);
+        if (!supported(file)) throw new IllegalArgumentException("Formato não suportado");
+        return file;
+    }
+
     public static Texture get(String key) {
         if (cache.containsKey(key)) return cache.get(key);
         Texture texture=null;
         try {
-            if (key.contains("..") || key.contains("\\") || key.startsWith("/"))
-                throw new IllegalArgumentException("Caminho inválido");
-            var file=key.startsWith("library/") ? library.child(key.substring(8)) : Gdx.files.internal(key);
-            if (!supported(file)) throw new IllegalArgumentException("Formato não suportado");
-            texture=load(file);
+            texture=load(resolve(key));
         } catch (RuntimeException error) {
             Gdx.app.error("Blueprint","Imagem indisponível: "+key,error);
         }

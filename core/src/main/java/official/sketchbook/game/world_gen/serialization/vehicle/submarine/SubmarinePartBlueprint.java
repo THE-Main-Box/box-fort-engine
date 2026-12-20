@@ -1,5 +1,6 @@
 package official.sketchbook.game.world_gen.serialization.vehicle.submarine;
 
+import official.sketchbook.engine.dataSavingSys.Editable;
 
 import official.sketchbook.engine.world_gen.blueprint.embedded.InteriorBlueprint;
 import official.sketchbook.engine.dataSavingSys.SaveType;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @SaveType(SubmarinePartBlueprint.TYPE_KEY)
+@Editable(kind = Editable.Kind.EMBEDDED, name = "Part")
 public class SubmarinePartBlueprint implements EmbeddedSaveData {
     public static final String TYPE_KEY = "submarine_part_blueprint";
     @SaveField

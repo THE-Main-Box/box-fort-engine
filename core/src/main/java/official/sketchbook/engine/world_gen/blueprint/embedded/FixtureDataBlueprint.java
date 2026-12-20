@@ -1,5 +1,6 @@
 package official.sketchbook.engine.world_gen.blueprint.embedded;
 
+import official.sketchbook.engine.dataSavingSys.Editable;
 
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.util.helper.body.FixtureData;
@@ -12,6 +13,7 @@ import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveD
  * JSON do libGDX precisa de um formato com campos settáveis/no-arg
  * constructor para popular via reflection.
  */
+@Editable(kind = Editable.Kind.EMBEDDED, name = "Fixture")
 public class FixtureDataBlueprint
     implements EmbeddedSaveData {
 

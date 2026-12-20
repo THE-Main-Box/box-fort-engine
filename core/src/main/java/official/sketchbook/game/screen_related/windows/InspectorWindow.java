@@ -37,6 +37,20 @@ public final class InspectorWindow extends DockedWindow {
     private int roomId;
     private Runnable afterSave = () -> {};
 
+    private Runnable onEdit = () -> {};
+
+    public void onEdit(Runnable action) { onEdit = action; }
+    public EditorDocument document() { return document; }
+    public JsonValue selection() { return pages.isEmpty() ? null : pages.peek().node(); }
+
+    public boolean inspect(String title, JsonValue node) {
+        if (document == null || !valid()) return false;
+        while (pages.size() > 1) pages.pop();
+        if (selection() != node) pages.push(new Page(title, node));
+        rebuild();
+        return true;
+    }
+
     public void onSaved(Runnable action) { afterSave = action; }
 
     public InspectorWindow(Skin skin, BitmapFont font) {
@@ -105,6 +119,7 @@ public final class InspectorWindow extends DockedWindow {
             }
         }
         rebuild();
+        onEdit.run();
     }
 
     public void save() {
@@ -131,7 +146,10 @@ public final class InspectorWindow extends DockedWindow {
 
     private void changed() {
         dirty = true;
-        if (valid()) status.setText("Unsaved changes");
+        if (valid()) {
+            status.setText("Unsaved changes");
+            onEdit.run();
+        }
     }
 
     private void rebuild() {
