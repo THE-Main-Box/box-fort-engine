@@ -19,7 +19,7 @@ public class SubmarinePartBlueprint implements EmbeddedSaveData {
     public int id;
     @SaveField(required = false)
     public List<InteriorBlueprint> interiors = new ArrayList<>();
-    @SaveField
+    @SaveField(identifier = true)
     public String tag;
     @SaveField(value = "base_mass")
     public float baseMass;

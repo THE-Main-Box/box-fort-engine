@@ -6,7 +6,7 @@ import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveD
 
 public final class PaletteColor implements EmbeddedSaveData {
     @SaveField public String id;
-    @SaveField public String name;
+    @SaveField(identifier = true) public String name;
     @SaveField public int r;
     @SaveField public int g;
     @SaveField public int b;

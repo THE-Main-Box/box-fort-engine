@@ -1,9 +1,7 @@
 package official.sketchbook.game.gameObject_related.player;
 
-import official.sketchbook.engine.dataSavingSys.SaveType;
-import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.dataSavingSys.SaveMapper;
-import official.sketchbook.engine.dataSavingSys.OnInstantiate;
+import official.sketchbook.game.world_gen.serialization.player.PlayerState;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.physics.box2d.Body;
@@ -38,11 +36,7 @@ import official.sketchbook.game.components_related.vehicle.passenger.VehiclePass
 import official.sketchbook.game.util.constants.WorldConstants;
 import official.sketchbook.game.util.enumerators.ObjectType;
 
-import static official.sketchbook.game.util.constants.WorldConstants.PlayerConstants.HEIGHT;
-import static official.sketchbook.game.util.constants.WorldConstants.PlayerConstants.WIDTH;
 import static official.sketchbook.DebugConfiguration.jump_from_water;
-import static official.sketchbook.PhysicsConfiguration.toMeters;
-import static official.sketchbook.PhysicsConfiguration.toPixels;
 import static official.sketchbook.game.components_related.player.PlayerAnimationInitializerComponent.initAnimations;
 import static official.sketchbook.game.util.path.GameAssetsPaths.EntitiesAssetsPaths.PLAYER_SHEET_PATH;
 
@@ -79,6 +73,7 @@ public class Player extends AnimatedRenderableRoomGameObject
     /// Corpo f�sico
     private Body body;
 
+    public String blueprintName;
     private boolean forcedNeutralMass = false;
 
     public Player(
@@ -433,48 +428,7 @@ public class Player extends AnimatedRenderableRoomGameObject
         return SaveMapper.write(captureState());
     }
 
-    public State captureState() {
-        State snapshot = new State();
-        snapshot.x = transform.pos.x;
-        snapshot.y = transform.pos.y;
-        snapshot.z = transform.pos.z;
-        snapshot.mirrorX = transform.mirrorX;
-        snapshot.mirrorY = transform.mirrorY;
-        snapshot.rotation = transform.rotation.z;
-        snapshot.mass = liquidInteractionC.getMass();
-        snapshot.volume = liquidInteractionC.getVolume();
-        snapshot.canInteract = liquidInteractionC.isCanInteract();
-        return snapshot;
-    }
-
-    @SaveType("player")
-    public static final class State {
-
-        public static final String PLAYER_FILE = "player.json";
-
-        @SaveField float x;
-        @SaveField float y;
-        @SaveField float z;
-        @SaveField(value = "mirror_x", required = false) boolean mirrorX;
-        @SaveField(value = "mirror_y", required = false) boolean mirrorY;
-        @SaveField float rotation;
-        @SaveField float mass;
-        @SaveField(required = false) float volume = toMeters(toMeters(WIDTH * HEIGHT));
-        @SaveField(value = "can_interact", required = false) boolean canInteract = true;
-        @SaveField(value = "forced_neutral_mass", required = false) boolean forcedNeutralMass = false;
-
-        @OnInstantiate
-        public Player instantiate(PhysicalGameObjectDataManager manager, PlayableRoom room) {
-            Player player = new Player(manager, room, x, y, z, rotation, WIDTH, HEIGHT, mirrorX, mirrorY);
-
-            player.setForcedNeutralMass(forcedNeutralMass);
-
-            var liquidInteractComponent = player.getLiquidInteractionC();
-            // getVolume e o arquivo usam m². O setter recebe a área em pixels².
-            liquidInteractComponent.setVolume(toPixels(toPixels(volume)));
-            liquidInteractComponent.setMass(mass);
-            liquidInteractComponent.setCanInteract(canInteract);
-            return player;
-        }
+    public PlayerState captureState() {
+        return PlayerState.capture(this);
     }
 }

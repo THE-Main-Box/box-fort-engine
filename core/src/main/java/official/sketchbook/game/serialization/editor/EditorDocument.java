@@ -1,0 +1,87 @@
+package official.sketchbook.game.serialization.editor;
+
+import com.badlogic.gdx.files.FileHandle;
+import com.badlogic.gdx.utils.JsonReader;
+import com.badlogic.gdx.utils.JsonValue;
+import com.badlogic.gdx.utils.JsonWriter;
+import official.sketchbook.engine.dataSavingSys.SaveMapper;
+import official.sketchbook.engine.util.serialization.persistance.SaveDataJson;
+import official.sketchbook.engine.world_gen.blueprint.room.RoomBlueprint;
+import official.sketchbook.game.world_gen.serialization.player.PlayerState;
+import official.sketchbook.game.world_gen.serialization.world.WorldSave;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
+
+/** Edita a árvore original, preservando campos que não pertencem ao modelo. */
+public final class EditorDocument {
+    private final FileHandle file;
+    private final Class<?> model;
+    private final EditorFields fields = new EditorFields();
+    private String original;
+    public final JsonValue root;
+    public final int[][][] roomGrid;
+
+    public EditorDocument(FileHandle file, Class<?> model) {
+        this.file = file;
+        this.model = model;
+        original = file.readString("UTF-8");
+        root = new JsonReader().parse(original);
+        fields.index(root, model);
+        var loaded = decode(root);
+        roomGrid = loaded instanceof RoomBlueprint bp ? bp.grid : null;
+    }
+
+    public String identifier(JsonValue node) { return fields.identifier(node); }
+
+    public String missingIdentifier(JsonValue node) { return fields.missingName(node); }
+
+    public java.util.Map<String, String> identifierMetadata() {
+        return java.util.Map.copyOf(fields.metadata);
+    }
+
+    public boolean isBoolean(JsonValue node) { return fields.isBoolean(node); }
+
+    public void edit(JsonValue node, String text) { fields.edit(node, text); }
+
+    private Object decode(JsonValue value) {
+        var data = SaveDataJson.fromTree(value);
+        if (model == PlayerState.class) return PlayerState.fromSave(data);
+        return SaveMapper.document(data, model);
+    }
+
+    public void save() throws IOException {
+        if (!original.equals(file.readString("UTF-8"))) throw new IOException("File changed on disk");
+        var loaded = decode(root);
+        if (loaded instanceof WorldSave world) world.validate();
+        var output = root;
+        if (loaded instanceof RoomBlueprint bp && roomGrid != null && root.get("grid").has("items")) {
+            var packed = bp.packedGrid();
+            output = new JsonReader().parse(root.toJson(JsonWriter.OutputType.json));
+            var grid = output.get("grid");
+            grid.remove("items");
+            grid.addChild("packed_layers", SaveDataJson.toTree(packed).remove("packed_layers"));
+        }
+        String json = output.prettyPrint(JsonWriter.OutputType.json, 120);
+        var verified = decode(new JsonReader().parse(json));
+        if (verified instanceof RoomBlueprint bp && !Arrays.deepEquals(roomGrid, bp.grid)) {
+            throw new IOException("Grid mismatch");
+        }
+        write(file, json);
+        original = json;
+    }
+
+    static void write(FileHandle file, String text) throws IOException {
+        var path = file.file().toPath();
+        Files.createDirectories(path.getParent());
+        var temp = Files.createTempFile(path.getParent(), ".editor-", ".tmp");
+        try {
+            Files.writeString(temp, text);
+            Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+}

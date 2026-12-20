@@ -1,4 +1,4 @@
-package official.sketchbook.game.screen_related;
+package official.sketchbook.game.screen_related.objectManagementSystem;
 
 import official.sketchbook.engine.data_management.BaseGameObjectDataManager;
 import official.sketchbook.engine.screen_related.BaseScreen;

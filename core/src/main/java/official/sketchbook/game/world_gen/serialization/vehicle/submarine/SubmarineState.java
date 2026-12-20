@@ -4,12 +4,14 @@ import com.badlogic.gdx.math.Vector2;
 import official.sketchbook.engine.dataSavingSys.OnInstantiate;
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.dataSavingSys.SaveType;
+import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
 import official.sketchbook.engine.world_gen.model.PlayableRoom;
 import official.sketchbook.game.gameObject_related.vehicle.Submarine;
 
 import static official.sketchbook.PhysicsConfiguration.toPixels;
 
+@Editable(kind = Editable.Kind.STATE, name = "Submarine")
 @SaveType("submarine_state")
 public class SubmarineState {
     @SaveField public SubmarineBlueprint submarine;

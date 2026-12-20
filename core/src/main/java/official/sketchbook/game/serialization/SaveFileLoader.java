@@ -1,6 +1,7 @@
 package official.sketchbook.game.serialization;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.math.Vector3;
 import official.sketchbook.game.world_gen.serialization.world.WorldSave;
 import official.sketchbook.engine.dataSavingSys.SaveMapper;
 import official.sketchbook.engine.util.serialization.persistance.SaveDataJson;
@@ -9,20 +10,28 @@ import official.sketchbook.game.util.path.SerializationPaths;
 import official.sketchbook.engine.util.serialization.persistance.SaveManager;
 import official.sketchbook.engine.world_gen.blueprint.room.RoomBlueprint;
 import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarinePersistence;
+import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineBlueprint;
+import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineState;
 import official.sketchbook.engine.world_gen.model.PhysicalPlayableRoom;
 import official.sketchbook.engine.world_gen.model.PlayableRoom;
 import official.sketchbook.game.dataManager_related.GameObjectDataManager;
 import official.sketchbook.game.gameObject_related.player.Player;
 
-import static official.sketchbook.game.gameObject_related.player.Player.State.PLAYER_FILE;
+import official.sketchbook.engine.util.serialization.persistance.SavableIO;
+import official.sketchbook.game.world_gen.serialization.player.PlayerBlueprint;
+import official.sketchbook.game.world_gen.serialization.player.PlayerState;
+
+import static official.sketchbook.game.world_gen.serialization.player.PlayerBlueprint.PLAYER_FILE;
 import static official.sketchbook.game.world_gen.serialization.world.WorldSave.WORLD_FILE;
 
 
 /** Carrega a sala antes dos objetos. */
 public class SaveFileLoader {
 
+    private static final String DEFAULT_SUBMARINE = "walrus";
     private static final String DEFAULT_ROOM = "flooded_test_room.json";
 
+    private static final int PLAYER_SPAWN_X = 300, PLAYER_SPAWN_Y = 264;
     private static final int SPAWN_X = 400, SPAWN_Y = 414;
     private WorldSave world;
     private final GameObjectDataManager objectManager;
@@ -43,14 +52,34 @@ public class SaveFileLoader {
 
     public static WorldSave readWorld(SaveManager saveManager) {
         var world = saveManager.loadOrNull(SerializationPaths.getCurrentSaveFilePath(), WORLD_FILE, WorldSave.class);
-        if (world == null) {
-            // Slots antigos ainda podem ter uma sala editada no diretório externo.
-            String json = Gdx.files.internal("world/" + DEFAULT_ROOM).readString("UTF-8");
-            world = SaveMapper.document(SaveDataJson.fromJson(json), WorldSave.class);
-            var legacy = saveManager.loadOrNull(SerializationPaths.Blueprints.BP_ROOMS, DEFAULT_ROOM, RoomBlueprint.class);
-            if (legacy != null) world.setBlueprint(legacy);
-        }
+        return world != null ? world : initialWorld(saveManager);
+    }
+
+    private static WorldSave initialWorld(SaveManager saves) {
+        String json = Gdx.files.internal("world/" + DEFAULT_ROOM).readString("UTF-8");
+        var world = SaveMapper.document(SaveDataJson.fromJson(json), WorldSave.class);
+        var room = saves.loadOrNull(SerializationPaths.Blueprints.BP_ROOMS, DEFAULT_ROOM, RoomBlueprint.class);
+        if (room != null) world.setBlueprint(room);
         return world;
+    }
+
+    static void writeInitialStates(String slot) {
+        var saves = new SaveManager();
+        var world = initialWorld(saves);
+        world.validate();
+
+        var player = new PlayerState();
+        player.player = saves.load(SerializationPaths.Blueprints.BP_ENTITIES, PLAYER_FILE, PlayerBlueprint.class);
+        player.x = PLAYER_SPAWN_X;
+        player.y = PLAYER_SPAWN_Y;
+
+        var submarine = saves.load(SerializationPaths.Blueprints.Vehicles.BP_SUB,
+            SubmarineBlueprint.fileName(DEFAULT_SUBMARINE), SubmarineBlueprint.class);
+        var vehicle = new SubmarineState(submarine, SPAWN_X, SPAWN_Y);
+
+        saves.save(slot, WORLD_FILE, world);
+        saves.save(SerializationPaths.SaveCategories.entities(slot), PLAYER_FILE, player);
+        saves.save(SerializationPaths.SaveCategories.vehicles(slot), SubmarineState.fileName(DEFAULT_SUBMARINE), vehicle);
     }
 
     private PlayableRoom loadCurrentRoom() {
@@ -70,8 +99,15 @@ public class SaveFileLoader {
     }
 
     private void loadPlayer(PlayableRoom room) {
-        Player.State state = saveManager.load(SerializationPaths.SaveCategories.entities(), PLAYER_FILE, Player.State.class);
-        objectManager.mainPlayer = new SaveContext(objectManager, room).instantiate(state, Player.class);
+        var data = SavableIO.load(SerializationPaths.SaveCategories.entities(), PLAYER_FILE);
+        if (data != null) {
+            objectManager.mainPlayer = new SaveContext(objectManager, room)
+                .instantiate(PlayerState.fromSave(data), Player.class);
+            return;
+        }
+        var bp = saveManager.load(SerializationPaths.Blueprints.BP_ENTITIES, PLAYER_FILE, PlayerBlueprint.class);
+        var spawn = new Vector3(PLAYER_SPAWN_X, PLAYER_SPAWN_Y, 0);
+        objectManager.mainPlayer = new SaveContext(objectManager, room, spawn).instantiate(bp, Player.class);
     }
 
     public void savePlayer() {
@@ -79,6 +115,6 @@ public class SaveFileLoader {
     }
 
     private void loadVehicles(PlayableRoom room) {
-        submarinePersistence.loadSubmarineWithFallback("walrus", room, SPAWN_X, SPAWN_Y);
+        submarinePersistence.loadSubmarineWithFallback(DEFAULT_SUBMARINE, room, SPAWN_X, SPAWN_Y);
     }
 }

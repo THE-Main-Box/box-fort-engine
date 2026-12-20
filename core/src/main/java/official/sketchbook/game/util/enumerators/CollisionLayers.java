@@ -1,5 +1,8 @@
 package official.sketchbook.game.util.enumerators;
 
+import official.sketchbook.engine.dataSavingSys.SerializedEnum;
+
+@SerializedEnum(multiple = {"category", "mask"}, bits = {"category_bit", "mask_bit"})
 public enum CollisionLayers {
     ENVIRONMENT(1),
     ALLY_ENTITY(1 << 1),

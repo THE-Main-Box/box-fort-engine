@@ -14,7 +14,7 @@ import java.util.Map;
 public abstract class VehicleBaseComponent implements Component, EmbeddedSaveData {
 
     /// Identificação
-    @SaveField protected String id;             //Id importante para decifrar quem é
+    @SaveField(identifier = true) protected String id;             //Id importante para decifrar quem é
 
     ///Tipo de componente
     protected VehicleComponentType type;

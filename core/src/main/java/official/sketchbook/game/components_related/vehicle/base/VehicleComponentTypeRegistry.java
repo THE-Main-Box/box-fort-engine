@@ -24,9 +24,13 @@ public final class VehicleComponentTypeRegistry {
             VehicleEngineComponent.class, VehicleControllerComponent.class, VehicleBallastTankComponent.class
         ).stream().collect(Collectors.toUnmodifiableMap(SaveMapper::key, Function.identity()));
 
+    public static Class<? extends VehicleBaseComponent> modelFor(String key) {
+        return key == null ? null : TYPES.get(key);
+    }
+
     public static VehicleBaseComponent load(SaveData data) {
         String key = data.getTypeKey();
-        var type = key == null ? null : TYPES.get(key);
+        var type = modelFor(key);
         if (type == null) throw new IllegalArgumentException("Componente desconhecido: " + key);
         return SaveMapper.document(data, type);
     }

@@ -1,4 +1,4 @@
-package official.sketchbook.game.screen_related;
+package official.sketchbook.game.screen_related.utils;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.ScreenAdapter;
@@ -16,26 +16,33 @@ import com.badlogic.gdx.scenes.scene2d.ui.TextButton;
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
+import com.badlogic.gdx.utils.viewport.Viewport;
 import official.sketchbook.Main;
 import official.sketchbook.game.util.path.GameAssetsPaths;
 
 public class MenuPanel extends ScreenAdapter {
-    private final Stage stage;
+    protected final Stage stage;
     private final Table table = new Table();
-    private final TextButton.TextButtonStyle style = new TextButton.TextButtonStyle();
+    protected final TextButton.TextButtonStyle style = new TextButton.TextButtonStyle();
+    private final int fontSize;
     private float fontScale;
-    private final Skin skin = new Skin();
+    protected final Skin skin = new Skin();
 
     //TO-DO: Sistema mais genérico para permitir decorar melhor o menu
 
     public MenuPanel(Main app) {
-        stage = new Stage(new FitViewport(800, 480), app.uiBatch);
+        this(app, new FitViewport(800, 480), 18);
+    }
+
+    protected MenuPanel(Main app, Viewport viewport, int fontSize) {
+        this.fontSize = fontSize;
+        stage = new Stage(viewport, app.uiBatch);
         Pixmap pixel = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
         pixel.setColor(Color.WHITE);
         pixel.fill();
         skin.add("pixel", new Texture(pixel));
         pixel.dispose();
-        resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+        resizePanel(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         style.up = skin.newDrawable("pixel", Color.DARK_GRAY);
         style.over = skin.newDrawable("pixel", Color.GRAY);
         style.focused = style.over;
@@ -48,6 +55,10 @@ public class MenuPanel extends ScreenAdapter {
     }
 
     public void addButton(String text, Runnable action) {
+        table.add(createButton(text, action)).row();
+    }
+
+    protected TextButton createButton(String text, Runnable action) {
         TextButton button = new TextButton(text, skin);
         button.addListener(new ChangeListener() {
             @Override
@@ -55,7 +66,7 @@ public class MenuPanel extends ScreenAdapter {
                 action.run();
             }
         });
-        table.add(button).row();
+        return button;
     }
 
     @Override
@@ -73,6 +84,10 @@ public class MenuPanel extends ScreenAdapter {
 
     @Override
     public void resize(int width, int height) {
+        resizePanel(width, height);
+    }
+
+    private void resizePanel(int width, int height) {
         if (width <= 0 || height <= 0) return;
         var viewport = stage.getViewport();
         viewport.update(width, height, true);
@@ -86,7 +101,7 @@ public class MenuPanel extends ScreenAdapter {
         BitmapFont font;
         try {
             var params = new FreeTypeFontGenerator.FreeTypeFontParameter();
-            params.size = Math.max(1, Math.round(18 * scale));
+            params.size = Math.max(1, Math.round(fontSize * scale));
             font = generator.generateFont(params);
         } finally {
             generator.dispose();
@@ -101,6 +116,7 @@ public class MenuPanel extends ScreenAdapter {
 
     public void navigate() {
         var buttons = table.getChildren();
+        if (buttons.isEmpty()) return;
         int index = buttons.indexOf(stage.getKeyboardFocus(), true);
         if (Gdx.input.isKeyJustPressed(Input.Keys.DOWN)) {
             stage.setKeyboardFocus(buttons.get((Math.max(index, 0) + 1) % buttons.size));
@@ -113,9 +129,13 @@ public class MenuPanel extends ScreenAdapter {
 
     @Override
     public void render(float delta) {
+        stage.act(delta);
+        drawPanel();
+    }
+
+    protected void drawPanel() {
         ScreenUtils.clear(Color.BLACK);
         stage.getViewport().apply();
-        stage.act(delta);
         stage.draw();
     }
 
