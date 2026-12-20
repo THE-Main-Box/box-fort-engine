@@ -1,8 +1,6 @@
 package official.sketchbook.game.gameObject_related.liquid.model;
 
-import com.badlogic.gdx.graphics.Color;
-import com.badlogic.gdx.graphics.Pixmap;
-import com.badlogic.gdx.graphics.Texture;
+import official.sketchbook.engine.components.interfaces.update.PreUpdatableObject;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.physics.box2d.Body;
 import com.badlogic.gdx.physics.box2d.BodyDef;
@@ -39,14 +37,13 @@ import static official.sketchbook.game.util.enumerators.CollisionLayers.LIQUID;
 import static official.sketchbook.game.util.enumerators.CollisionLayers.LIQUID_SUBMERGEABLE;
 
 
-public class RoomLiquid extends BaseRoomGameObject implements Liquid, CompositeRenderableObjectII, OptmizedRenderableObjectII {
+public class RoomLiquid extends BaseRoomGameObject implements Liquid, PreUpdatableObject, CompositeRenderableObjectII, OptmizedRenderableObjectII {
 
     public final List<LiquidRegion> regionList;
     public final List<Fixture> fixtureList;
 
     private final HashSet<WaveSurface> surfaces = new HashSet<>();
-    private Texture whitePixel;
-    private float[] strip;
+    private final LiquidRenderer renderer = new LiquidRenderer();
     private LiquidData liquidData;
     private Body liquidBody;
 
@@ -93,8 +90,10 @@ public class RoomLiquid extends BaseRoomGameObject implements Liquid, CompositeR
             LiquidRegion region = regionList.get(i);
 
             var surface = region.getSurface();
-            if (surface != null && surfaces.add(surface)) getPhysicalManager().registerSurface(surface);
-            if (surface != null) crests.add(new CrestContacts(region));
+            if (surface != null) {
+                surfaces.add(surface);
+                crests.add(new CrestContacts(region));
+            }
 
             //Geramos uma fixdata para podermos criar a body
             FixtureData data = new FixtureData(
@@ -162,6 +161,12 @@ public class RoomLiquid extends BaseRoomGameObject implements Liquid, CompositeR
     }
 
     private final List<CrestContacts> crests = new ArrayList<>();
+
+    @Override
+    public void preUpdate(float delta) {
+        // Regiões contíguas podem compartilhar uma única superfície.
+        for (var surface : surfaces) surface.update(delta);
+    }
 
     @Override
     protected void executeUpdate(float delta) {}
@@ -236,7 +241,6 @@ public class RoomLiquid extends BaseRoomGameObject implements Liquid, CompositeR
     public void executeDispose() {
         super.executeDispose();
 
-        for (var surface : surfaces) getPhysicalManager().unregisterSurface(surface);
         surfaces.clear();
         for (var crest : crests) crest.releaseMissing();
         crests.clear();
@@ -268,68 +272,17 @@ public class RoomLiquid extends BaseRoomGameObject implements Liquid, CompositeR
     }
 
     @Override
-    public void updateVisuals(float delta) {
-        for (int i = 0; i < regionList.size(); i++){
-            regionList.get(i).updateVisuals(delta);
-        }
-    }
-
-    @Override
     public void render(SpriteBatch batch) {
         for (int i = 0; i < regionList.size(); i++){
             LiquidRegion region = regionList.get(i);
-            if (!region.isInScreen()) continue;
-            drawWater(batch, region);
-            region.render(batch);
+            if (!region.isInScreen() || !region.canRender()) continue;
+            renderer.draw(batch, region, liquidData);
 
             if (!show_hit_boxes) continue;
             BaseGameObjectDataManager.toRender.add(
-                regionList.get(i).getTransform()
+                region.getTransform()
             );
         }
-    }
-
-    // Um quad por intervalo, usando o SpriteBatch já aberto pelo GameRenderSystem.
-    private void drawWater(SpriteBatch batch, LiquidRegion region) {
-        if (whitePixel == null) {
-            Pixmap pixel = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-            pixel.setColor(Color.WHITE);
-            pixel.fill();
-            whitePixel = new Texture(pixel);
-            pixel.dispose();
-        }
-        WaveSurface surface = region.getSurface();
-        float left = region.getX();
-        float right = left + region.getWidth();
-        boolean flat = surface == null || !surface.isActive();
-        int start = flat ? 0 : surface.segmentAt(left);
-        int end = flat ? 1 : surface.segmentAt(right) + 1;
-        int capacity = (end - start) * 20;
-        if (strip == null || strip.length < capacity) strip = new float[capacity];
-        float bottom = region.getY();
-        float color = liquidData.bottomColor;
-        float crest = liquidData.surfaceColor;
-        int n = 0;
-        float x = left, y = region.getSurfaceY(left);
-        for (int i = start; i < end && x < right; i++) {
-            // Só a extremidade recortada da região precisa interpolar a altura.
-            float nextX = flat ? right : Math.min(right, surface.x(i + 1));
-            float nextY = nextX == right ? region.getSurfaceY(right) : surface.y(i + 1);
-            n = vertex(n, x, bottom, color);
-            n = vertex(n, x, y, crest);
-            n = vertex(n, nextX, nextY, crest);
-            n = vertex(n, nextX, bottom, color);
-            x = nextX;
-            y = nextY;
-        }
-        batch.draw(whitePixel, strip, 0, n);
-    }
-
-    private int vertex(int index, float x, float y, float color) {
-        strip[index] = x;
-        strip[index + 1] = y;
-        strip[index + 2] = color;
-        return index + 5; // UV constantes em (0, 0)
     }
 
     @Override
@@ -354,9 +307,8 @@ public class RoomLiquid extends BaseRoomGameObject implements Liquid, CompositeR
 
     @Override
     public void disposeGraphics() {
-        if (whitePixel != null) whitePixel.dispose();
-        whitePixel = null;
-        strip = null;
+        renderer.dispose();
+        CompositeRenderableObjectII.super.disposeGraphics();
     }
 
     @Override

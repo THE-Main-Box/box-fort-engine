@@ -1,12 +1,6 @@
 package official.sketchbook.game.serialization;
 
 import com.badlogic.gdx.Gdx;
-import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineBlueprint;
-import com.badlogic.gdx.math.Vector2;
-import official.sketchbook.game.gameObject_related.vehicle.Submarine;
-import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDoor;
-import official.sketchbook.game.util.constants.WorldConstants.PlayerConstants;
-import static official.sketchbook.PhysicsConfiguration.toMeters;
 import official.sketchbook.game.world_gen.serialization.world.WorldSave;
 import official.sketchbook.engine.dataSavingSys.SaveMapper;
 import official.sketchbook.engine.util.serialization.persistance.SaveDataJson;
@@ -30,7 +24,6 @@ public class SaveFileLoader {
     private static final String DEFAULT_ROOM = "flooded_test_room.json";
 
     private static final int SPAWN_X = 400, SPAWN_Y = 414;
-    private boolean testing;
     private WorldSave world;
     private final GameObjectDataManager objectManager;
     private final SaveManager saveManager;
@@ -43,37 +36,9 @@ public class SaveFileLoader {
     }
 
     public void loadSaveFile() {
-        loadSaveFile(null);
-    }
-
-    public void loadSaveFile(SubmarineBlueprint blueprint) {
-        testing = blueprint != null;
         PlayableRoom room = loadCurrentRoom();
         loadPlayer(room);
-        if (blueprint==null) loadVehicles(room);
-        else {
-            var instance=submarinePersistence.convertToSubmarine(blueprint,room,SPAWN_X,SPAWN_Y);
-            objectManager.followPreview(instance);
-            placeBesideEntrance(instance);
-        }
-    }
-
-    // Só no teste: aproxima o jogador da primeira porta lateral, sem regravar seu estado.
-    private void placeBesideEntrance(Submarine instance) {
-        for (var node : instance.getSections()) {
-            for (var device : node.getVehicleComponentList()) {
-                if (!(device instanceof VehicleDoor door) || !door.canInteract()) continue;
-                var panel = door.fixData;
-                float x = panel.globalOffsetX + panel.offsetX;
-                float y = panel.globalOffsetY + panel.offsetY;
-                float distance = (PlayerConstants.WIDTH + panel.width)/2 + 3;
-                var local = new Vector2(toMeters(x + Math.copySign(distance,x)),toMeters(y));
-                var player = objectManager.mainPlayer.getBody();
-                player.setTransform(node.getBody().getWorldPoint(local),0);
-                player.setLinearVelocity(0,0);
-                return;
-            }
-        }
+        loadVehicles(room);
     }
 
     public static WorldSave readWorld(SaveManager saveManager) {
@@ -97,7 +62,6 @@ public class SaveFileLoader {
     }
 
     public void saveWorld() {
-        if (testing) return;
         if (!(objectManager.getCurrentRoom() instanceof PhysicalPlayableRoom room)) {
             throw new IllegalStateException("Nenhuma sala física ativa");
         }
@@ -111,7 +75,6 @@ public class SaveFileLoader {
     }
 
     public void savePlayer() {
-        if (testing) return;
         saveManager.save(SerializationPaths.SaveCategories.entities(), PLAYER_FILE, objectManager.mainPlayer.captureState());
     }
 

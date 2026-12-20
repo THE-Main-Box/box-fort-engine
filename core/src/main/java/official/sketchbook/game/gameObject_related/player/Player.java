@@ -79,6 +79,8 @@ public class Player extends AnimatedRenderableRoomGameObject
     /// Corpo f�sico
     private Body body;
 
+    private boolean forcedNeutralMass = false;
+
     public Player(
         PhysicalGameObjectDataManager worldDataManager,
         PlayableRoom ownerRoom,
@@ -217,7 +219,7 @@ public class Player extends AnimatedRenderableRoomGameObject
 
         this.liquidInteractionC = new PhysicalLiquidInteractionComponent(this);
 
-        this.liquidInteractionC.setForceNeutralFloatEffect(true);
+        this.liquidInteractionC.setForceNeutralFloatEffect(forcedNeutralMass);
 
         this.componentManager.add(liquidInteractionC, true, true);
         this.componentManager.add(physicsC, true, true);
@@ -380,6 +382,15 @@ public class Player extends AnimatedRenderableRoomGameObject
         return this.isOnGround();
     }
 
+    public boolean isForcedNeutralMass() {
+        return forcedNeutralMass;
+    }
+
+    public void setForcedNeutralMass(boolean forcedNeutralMass) {
+        this.forcedNeutralMass = forcedNeutralMass;
+        this.liquidInteractionC.setForceNeutralFloatEffect(forcedNeutralMass);
+    }
+
     @Override
     public void executeDispose() {
         super.executeDispose();
@@ -450,15 +461,19 @@ public class Player extends AnimatedRenderableRoomGameObject
         @SaveField float mass;
         @SaveField(required = false) float volume = toMeters(toMeters(WIDTH * HEIGHT));
         @SaveField(value = "can_interact", required = false) boolean canInteract = true;
+        @SaveField(value = "forced_neutral_mass", required = false) boolean forcedNeutralMass = false;
 
         @OnInstantiate
         public Player instantiate(PhysicalGameObjectDataManager manager, PlayableRoom room) {
             Player player = new Player(manager, room, x, y, z, rotation, WIDTH, HEIGHT, mirrorX, mirrorY);
-            var liquid = player.getLiquidInteractionC();
+
+            player.setForcedNeutralMass(forcedNeutralMass);
+
+            var liquidInteractComponent = player.getLiquidInteractionC();
             // getVolume e o arquivo usam m². O setter recebe a área em pixels².
-            liquid.setVolume(toPixels(toPixels(volume)));
-            liquid.setMass(mass);
-            liquid.setCanInteract(canInteract);
+            liquidInteractComponent.setVolume(toPixels(toPixels(volume)));
+            liquidInteractComponent.setMass(mass);
+            liquidInteractComponent.setCanInteract(canInteract);
             return player;
         }
     }

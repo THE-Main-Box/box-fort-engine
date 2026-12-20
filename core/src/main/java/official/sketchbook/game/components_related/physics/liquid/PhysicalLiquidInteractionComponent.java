@@ -922,7 +922,6 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         this.volume = toMeters(     //Consideramos o cálculo de estabilização para metros padrão
             toMeters(volume)        //Compensamos pelo calculo de volume comum no setManual
         );
-        System.out.println(this.volume);
         this.volumeAssigned = true;
 
         // volume NÃO afeta I nem center: só densidade, escala do empuxo e massa de equilíbrio

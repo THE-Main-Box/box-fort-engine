@@ -6,9 +6,6 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.utils.JsonReader;
 import official.sketchbook.engine.world_gen.blueprint.NodeDrawing;
 import official.sketchbook.game.util.path.SerializationPaths;
-import official.sketchbook.game.gameObject_related.vehicle.Submarine;
-import static official.sketchbook.PhysicsConfiguration.toPixels;
-import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineBlueprint;
 import official.sketchbook.engine.camera_related.OrthographicCameraManager;
 import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
 import official.sketchbook.engine.util.contact_listener.ContactUtils;
@@ -82,13 +79,9 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
         int velIterations,
         int posIterations
     ) {
-        this(physicsWorld,velIterations,posIterations,null);
-    }
-
-    public GameObjectDataManager(World physicsWorld,int velIterations,int posIterations,SubmarineBlueprint blueprint) {
         super(physicsWorld, velIterations, posIterations);
         try {
-            SFLoader.loadSaveFile(blueprint);
+            SFLoader.loadSaveFile();
         } catch (RuntimeException error) {
             disposeGraphics();
             dispose();
@@ -158,24 +151,7 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
         );
     }
 
-    private Submarine preview;
-    private int previewNode;
-
-    public void followPreview(Submarine instance) {
-        preview=instance;
-    }
-
-    public void cyclePreviewCamera() {
-        if (preview!=null) previewNode=(previewNode+1)%(preview.getSections().size()+1);
-    }
-
     protected void updateCameraTracking() {
-        if (gameCamera!=null && preview!=null && previewNode<preview.getSections().size()) {
-            var position=preview.getSections().get(previewNode).getBody().getPosition();
-            gameCamera.trackObjectDirectly(toPixels(position.x),toPixels(position.y));
-            updateCameraBoundsCache();
-            return;
-        }
         //Se não temos câmera ou jogador, não fazemos nada
         if (gameCamera == null || mainPlayer == null || mainPlayer.getTransform() == null) return;
 
