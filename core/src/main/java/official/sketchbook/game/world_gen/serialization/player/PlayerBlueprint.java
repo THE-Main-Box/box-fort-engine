@@ -19,7 +19,6 @@ import static official.sketchbook.game.util.constants.WorldConstants.PlayerConst
 public final class PlayerBlueprint implements EmbeddedSaveData {
     public static final String PLAYER_FILE = "player.json";
 
-    @SaveField(required = false, identifier = true) public String name;
     @SaveField(value = "mirror_x", required = false) public boolean mirrorX;
     @SaveField(value = "mirror_y", required = false) public boolean mirrorY;
     @SaveField public float rotation;
@@ -32,7 +31,6 @@ public final class PlayerBlueprint implements EmbeddedSaveData {
         var bp = new PlayerBlueprint();
         var transform = player.getTransform();
         var liquid = player.getLiquidInteractionC();
-        bp.name = player.blueprintName;
         bp.mirrorX = transform.mirrorX;
         bp.mirrorY = transform.mirrorY;
         bp.rotation = transform.rotation.z;
@@ -46,7 +44,6 @@ public final class PlayerBlueprint implements EmbeddedSaveData {
     @OnInstantiate
     public Player instantiate(PhysicalGameObjectDataManager manager, PlayableRoom room, Vector3 spawn) {
         var player = new Player(manager, room, spawn.x, spawn.y, spawn.z, rotation, WIDTH, HEIGHT, mirrorX, mirrorY);
-        player.blueprintName = name;
         player.setForcedNeutralMass(forcedNeutralMass);
         var liquid = player.getLiquidInteractionC();
         // O arquivo usa m² e o setter recebe pixels².

@@ -50,11 +50,6 @@ public final class JsonFileList extends ScrollPane {
     }
 
     public void list(FileHandle directory, Predicate<FileHandle> filter, Consumer<FileHandle> onSelect) {
-        list(directory, filter, onSelect, () -> true);
-    }
-
-    public void list(FileHandle directory, Predicate<FileHandle> filter, Consumer<FileHandle> onSelect,
-                     java.util.function.BooleanSupplier canSelect) {
         selected = null;
         rows.clearChildren();
         setScrollY(0);
@@ -91,7 +86,6 @@ public final class JsonFileList extends ScrollPane {
                 var listener = new ClickListener() {
                     @Override
                     public void clicked(InputEvent event, float x, float y) {
-                        if (!canSelect.getAsBoolean()) return;
                         if (selected != null) selected.setColor(Color.WHITE);
                         selected = entry;
                         entry.setColor(Color.SKY);
