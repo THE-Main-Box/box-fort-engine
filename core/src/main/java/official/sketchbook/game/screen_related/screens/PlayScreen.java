@@ -1,4 +1,4 @@
-package official.sketchbook.game.screen_related;
+package official.sketchbook.game.screen_related.screens;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
@@ -14,6 +14,9 @@ import official.sketchbook.engine.screen_related.BaseScreen;
 import official.sketchbook.engine.util.pools.RayCastPool;
 import official.sketchbook.game.dataManager_related.GameObjectDataManager;
 import official.sketchbook.game.projectile_related.model.Bullet;
+import official.sketchbook.game.screen_related.GameRenderSystem;
+import official.sketchbook.game.screen_related.GameUpdateSystem;
+import official.sketchbook.game.screen_related.MenuPanel;
 
 import static official.sketchbook.DebugConfiguration.*;
 import static official.sketchbook.GameConfiguration.*;

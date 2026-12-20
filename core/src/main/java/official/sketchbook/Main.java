@@ -5,8 +5,8 @@ import official.sketchbook.engine.world_gen.blueprint.BlueprintImages;
 import official.sketchbook.game.util.path.SerializationPaths;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
-import official.sketchbook.game.screen_related.MenuScreen;
-import official.sketchbook.game.screen_related.PlayScreen;
+import official.sketchbook.game.screen_related.screens.MenuScreen;
+import official.sketchbook.game.screen_related.screens.PlayScreen;
 
 public class Main extends Game {
     public SpriteBatch gameBatch;
