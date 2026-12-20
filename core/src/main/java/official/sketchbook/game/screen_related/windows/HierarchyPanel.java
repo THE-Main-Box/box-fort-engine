@@ -81,12 +81,16 @@ final class HierarchyPanel extends Table {
     private void room(WorldDocument doc, RoomState room) {
         String world = SaveSlots.worldFile().name();
         heading(world + "   /   Room #" + room.id);
-        hint(room.name);
+        section(room.name);
+        hint(switch (room.mode) {
+            case ACTIVE -> "Active  /  Visible and running during Test";
+            case SIMULATED -> "Simulated  /  Runs in the background";
+            case INACTIVE -> "Inactive  /  Paused until activated";
+        });
         var controls = new Table();
         controls.defaults().height(28).space(3).growX();
-        if (room.mode == RoomMode.ACTIVE) controls.add(label("Active", Color.SKY));
-        else {
-            controls.add(button("Activate", () -> {
+        if (room.mode != RoomMode.ACTIVE) {
+            controls.add(button("Set active", () -> {
                 doc.world.activate(room.id, RoomMode.INACTIVE);
                 doc.save();
                 refresh(room.id);
@@ -98,11 +102,13 @@ final class HierarchyPanel extends Table {
                 refresh(room.id);
             }));
         }
-        controls.add(button("Delete Room", () -> actions.confirmRoomDelete(doc, room)));
+        var remove = button("Delete Room", () -> actions.confirmRoomDelete(doc, room));
+        remove.getLabel().setColor(Color.valueOf("FFABA4"));
+        controls.add(remove).width(112).expandX().right();
         rows.add(controls).growX().padTop(6).row();
-        section("Objects in this room");
         var members = tree.objects().stream().filter(e -> e.in(world, room.id)).toList();
-        if (members.isEmpty()) hint("No objects");
+        section("In this room  /  " + members.size());
+        if (members.isEmpty()) hint("Add a blueprint or move an existing object here.");
         for (var entry : members) {
             var line = new Table();
             var open = button(entry.label(), () -> tree.selectObject(entry.file()));
@@ -114,9 +120,9 @@ final class HierarchyPanel extends Table {
             })).size(72, 29).padLeft(3);
             rows.add(line).growX().padBottom(3).row();
         }
-        section("Add object from blueprint");
+        section("Create from blueprint");
         blueprints(Gdx.files.external(SerializationPaths.ROOT + SerializationPaths.Blueprints.BP_ROOT), room);
-        section("Existing objects");
+        section("Move or attach saved objects");
         if (members.size() == tree.objects().size()) hint("No other states in this save");
         for (var entry : tree.objects()) {
             if (entry.in(world, room.id)) continue;
@@ -142,7 +148,7 @@ final class HierarchyPanel extends Table {
             var type = types.identify(file);
             if (type == null || type.kind() != Editable.Kind.BLUEPRINT) continue;
             if ((types.model(type) == RoomBlueprint.class) != (target == null)) continue;
-            row(type.name() + "   " + file.name(), "+ Add", () -> {
+            row(type.name() + "   " + file.name(), target == null ? "+ Room" : "+ Create", () -> {
                 factory.fromBlueprint(file, types.model(type), target == null ? 0 : target.id);
                 tree.reload();
                 var rooms = tree.document().world.rooms;
@@ -165,7 +171,10 @@ final class HierarchyPanel extends Table {
     private void heading(String text) { rows.add(label(text, Color.SKY)).growX().row(); }
     private void hint(String text) { rows.add(label(text, Color.LIGHT_GRAY)).growX().padTop(4).row(); }
     private void section(String text) {
-        rows.add(label(text, Color.valueOf("EAC68B"))).growX().padTop(15).padBottom(6).row();
+        var bar = new Table();
+        bar.setBackground(skin.newDrawable("pixel", Color.valueOf("32343A")));
+        bar.add(label(text, Color.valueOf("FFD18B"))).growX().pad(6);
+        rows.add(bar).growX().padTop(10).padBottom(4).row();
     }
 
     private void row(String text, String action, Action onClick) {

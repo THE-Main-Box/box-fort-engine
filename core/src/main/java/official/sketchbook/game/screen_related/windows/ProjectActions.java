@@ -30,6 +30,7 @@ final class ProjectActions extends Table {
     private FileHandle selected;
     private Class<?> model;
     private Dialog dialog;
+    private TextButton confirmation;
     private Label message;
     private Editable.Kind kind;
 
@@ -114,6 +115,17 @@ final class ProjectActions extends Table {
         return content;
     }
 
+    private TextButton confirmation(String label, Action action) {
+        confirmation = button(label, action);
+        return confirmation;
+    }
+
+    boolean confirm() {
+        if (confirmation == null) return false;
+        confirmation.fire(new ChangeListener.ChangeEvent());
+        return true;
+    }
+
     private void showDialog() {
         dialog.show(getStage(), null);
         dialog.setPosition((getStage().getWidth() - dialog.getWidth()) / 2,
@@ -124,6 +136,7 @@ final class ProjectActions extends Table {
         if (dialog == null) return false;
         dialog.hide(null);
         dialog = null;
+        confirmation = null;
         return true;
     }
 
@@ -138,7 +151,7 @@ final class ProjectActions extends Table {
         var snapshot = file.readBytes();
         var content = open("Move to trash?");
         content.add(label(storage.relative(file.file().toPath()))).row();
-        content.add(button("Move to Trash", () -> {
+        content.add(confirmation("Move to Trash", () -> {
             if (types.model(types.identify(file)) != expected || !java.util.Arrays.equals(snapshot, file.readBytes())) {
                 throw new IOException("File changed. Refresh the list.");
             }
@@ -148,13 +161,49 @@ final class ProjectActions extends Table {
         showDialog();
     }
 
+    boolean modal() { return dialog != null; }
+
+    void createSelected() {
+        if (create.isDisabled()) return;
+        try { create(); }
+        catch (IOException | RuntimeException error) {
+            open("Create").add(label(error.getMessage()));
+            showDialog();
+        }
+    }
+
+    void deleteSelected() {
+        if (!delete.isDisabled()) confirmDelete();
+    }
+
+    void deleteSave() {
+        int slot = SerializationPaths.World.CURRENT_SAVE_INDEX;
+        if (!SaveSlots.available().contains(slot)) return;
+        var content = open("Delete Save " + slot + "?");
+        content.add(label("All worlds, rooms and objects in this save will move to Trash. Blueprints are kept.")).row();
+        content.add(confirmation("Move Save to Trash", () -> {
+            SaveSlots.delete(slot);
+            complete();
+        })).height(32);
+        showDialog();
+    }
+
     private void restore() throws IOException {
         var items = storage.deleted();
-        var content = open("Restore blueprint or state • Save " + SerializationPaths.World.CURRENT_SAVE_INDEX);
-        if (items.isEmpty()) content.add(label("Trash is empty"));
+        var saves = SaveSlots.deleted();
+        var content = open("Restore from Trash");
+        if (items.isEmpty() && saves.isEmpty()) content.add(label("Trash is empty"));
         else {
             var list = new Table();
             list.top();
+            for (var save : saves) {
+                String date = java.time.Instant.ofEpochMilli(java.nio.file.Files.getLastModifiedTime(save.directory()).toMillis())
+                    .atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
+                list.add(button("Restore Save " + save.slot() + "   /   Modified " + date, () -> {
+                    SaveSlots.restore(save);
+                    complete();
+                })).growX().height(34).padBottom(3).row();
+            }
             for (var item : items) {
                 var entry = button(storage.relative(item.original()), () -> {
                     storage.restore(item);
@@ -211,7 +260,7 @@ final class ProjectActions extends Table {
             var next = document.world.rooms.stream().filter(r -> r != room).findFirst();
             content.add(label(next.map(r -> "New active room #" + r.id).orElse("The world will be empty."))).row();
         }
-        content.add(button("Confirm Delete", () -> {
+        content.add(confirmation("Confirm Delete", () -> {
             document.deleteRoom(room.id);
             complete();
         })).height(32);

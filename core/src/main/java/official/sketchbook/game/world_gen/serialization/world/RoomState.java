@@ -16,6 +16,9 @@ import official.sketchbook.engine.world_gen.util.RoomGenerator;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.HashSet;
+import official.sketchbook.game.world_gen.generation_strategies.LiquidGenerationStrategy;
 
 @SaveType("room_state")
 public final class RoomState implements EmbeddedSaveData {
@@ -55,6 +58,7 @@ public final class RoomState implements EmbeddedSaveData {
         if (bp.layerGenerationStyles == null || bp.layerGenerationStyles.length != packed.layerCount()) {
             throw new LocalToPersistenceDataCoherenceException("A grid exige um estilo por camada");
         }
+        if (bp.generators != null) generators = new ArrayList<>(bp.generators);
         blueprintId = bp.id;
         name = bp.name;
         styles = bp.layerGenerationStyles.clone();
@@ -87,7 +91,9 @@ public final class RoomState implements EmbeddedSaveData {
     }
 
     public RoomBlueprint toBlueprint() {
-        return new RoomBlueprint(blueprintId, name, grid.width(), grid.height(), styles.clone(), grid.decompress());
+        var bp = new RoomBlueprint(blueprintId, name, grid.width(), grid.height(), styles.clone(), grid.decompress());
+        bp.generators = new ArrayList<>(generators);
+        return bp;
     }
 
     public void capture(PhysicalPlayableRoom room, PhysicalGameObjectDataManager manager) {
@@ -125,6 +131,7 @@ public final class RoomState implements EmbeddedSaveData {
 
     private HashMap<Integer, GenerationStyle.Bound> definitions(PhysicalGameObjectDataManager manager) {
         var definitions = new HashMap<Integer, GenerationStyle.Bound>();
+        var solids = new HashMap<Integer, Set<Integer>>();
         for (SaveData document : generators) {
             var generator = GenerationStyle.read(document);
             int style = generator.style;
@@ -132,6 +139,14 @@ public final class RoomState implements EmbeddedSaveData {
                 throw new LocalToPersistenceDataCoherenceException("Estilo reservado ou repetido: " + style);
             }
             definitions.put(style, generator.bind(manager, tileSize));
+            if (generator instanceof GenerationStyle.Structure structure) {
+                var ids = new HashSet<Integer>();
+                for (var tile : structure.tiles) if (!tile.sensor) ids.add(tile.id);
+                solids.put(style, ids);
+            }
+        }
+        for (var bound : definitions.values()) {
+            if (bound.resolver() instanceof LiquidGenerationStrategy liquid) liquid.setSolidTiles(solids);
         }
         return definitions;
     }

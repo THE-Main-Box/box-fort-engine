@@ -23,6 +23,21 @@ public final class ObjectFactory {
         this.files = files;
     }
 
+    /** Instala uma vez. Se o usuário apagar ou editar a BP, o editor respeita a alteração. */
+    public static void installBeach() throws IOException {
+        var root = com.badlogic.gdx.Gdx.files.external(ROOT);
+        var marker = root.child("editor/.beach-installed");
+        if (marker.exists()) return;
+        var target = root.child(Blueprints.BP_ROOMS).child("beach.json");
+        if (!target.exists()) {
+            var json = com.badlogic.gdx.Gdx.files.internal("world/beach.json").readString("UTF-8");
+            var bp = SaveMapper.document(SaveDataJson.fromJson(json), RoomBlueprint.class);
+            InitialStates.room(bp);
+            new ProjectObjects().create(Blueprints.BP_ROOMS, "beach", bp);
+        }
+        marker.writeString("1", false);
+    }
+
     public FileHandle blueprint(Class<?> model, String name) throws IOException {
         if (model == PlayerBlueprint.class) {
             var player = new PlayerBlueprint();

@@ -42,6 +42,10 @@ public final class EditorDocument {
         return java.util.Map.copyOf(fields.metadata);
     }
 
+    public void prepareLiquid(JsonValue node) { fields.prepareLiquid(node); }
+
+    public String display(JsonValue node) { return fields.display(node); }
+
     public boolean isBoolean(JsonValue node) { return fields.isBoolean(node); }
 
     public void edit(JsonValue node, String text) { fields.edit(node, text); }
@@ -56,6 +60,9 @@ public final class EditorDocument {
         if (!original.equals(file.readString("UTF-8"))) throw new IOException("File changed on disk");
         var loaded = decode(root);
         if (loaded instanceof WorldSave world) world.validate();
+        if (loaded instanceof RoomBlueprint room && room.generators != null) {
+            official.sketchbook.game.serialization.InitialStates.room(room);
+        }
         var output = root;
         if (loaded instanceof RoomBlueprint bp && roomGrid != null && root.get("grid").has("items")) {
             var packed = bp.packedGrid();
