@@ -1,7 +1,8 @@
-package official.sketchbook.game.screen_related;
+package official.sketchbook.game.screen_related.screens;
 
 import com.badlogic.gdx.Gdx;
 import official.sketchbook.Main;
+import official.sketchbook.game.screen_related.MenuPanel;
 
 public final class MenuScreen extends MenuPanel {
     public MenuScreen(Main app) {

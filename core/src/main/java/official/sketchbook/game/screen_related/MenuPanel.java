@@ -19,7 +19,7 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 import official.sketchbook.Main;
 import official.sketchbook.game.util.path.GameAssetsPaths;
 
-class MenuPanel extends ScreenAdapter {
+public class MenuPanel extends ScreenAdapter {
     private final Stage stage;
     private final Table table = new Table();
     private final TextButton.TextButtonStyle style = new TextButton.TextButtonStyle();
@@ -28,7 +28,7 @@ class MenuPanel extends ScreenAdapter {
 
     //TO-DO: Sistema mais genérico para permitir decorar melhor o menu
 
-    MenuPanel(Main app) {
+    public MenuPanel(Main app) {
         stage = new Stage(new FitViewport(800, 480), app.uiBatch);
         Pixmap pixel = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
         pixel.setColor(Color.WHITE);
@@ -47,7 +47,7 @@ class MenuPanel extends ScreenAdapter {
         stage.addActor(table);
     }
 
-    void addButton(String text, Runnable action) {
+    public void addButton(String text, Runnable action) {
         TextButton button = new TextButton(text, skin);
         button.addListener(new ChangeListener() {
             @Override
@@ -99,7 +99,7 @@ class MenuPanel extends ScreenAdapter {
         for (Actor actor : table.getChildren()) ((TextButton) actor).setStyle(style);
     }
 
-    void navigate() {
+    public void navigate() {
         var buttons = table.getChildren();
         int index = buttons.indexOf(stage.getKeyboardFocus(), true);
         if (Gdx.input.isKeyJustPressed(Input.Keys.DOWN)) {
