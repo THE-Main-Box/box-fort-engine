@@ -1,110 +1,129 @@
 package official.sketchbook.game.screen_related;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.ScreenAdapter;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
-import com.badlogic.gdx.graphics.g2d.GlyphLayout;
-import com.badlogic.gdx.graphics.g2d.SpriteBatch;
-import com.badlogic.gdx.math.Rectangle;
-import com.badlogic.gdx.math.Vector2;
-import official.sketchbook.engine.camera_related.OrthographicCameraManager;
+import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
+import com.badlogic.gdx.scenes.scene2d.Actor;
+import com.badlogic.gdx.scenes.scene2d.Stage;
+import com.badlogic.gdx.scenes.scene2d.ui.Skin;
+import com.badlogic.gdx.scenes.scene2d.ui.Table;
+import com.badlogic.gdx.scenes.scene2d.ui.TextButton;
+import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
+import com.badlogic.gdx.utils.ScreenUtils;
+import com.badlogic.gdx.utils.viewport.FitViewport;
+import official.sketchbook.Main;
+import official.sketchbook.game.util.path.GameAssetsPaths;
 
-import static official.sketchbook.game.screen_related.MenuStyle.*;
+class MenuPanel extends ScreenAdapter {
+    private final Stage stage;
+    private final Table table = new Table();
+    private final TextButton.TextButtonStyle style = new TextButton.TextButtonStyle();
+    private float fontScale;
+    private final Skin skin = new Skin();
 
-/** Desenho e entrada usam os mesmos retângulos, recalculados ao redimensionar a tela. */
-final class MenuPanel {
-    private final MenuStyle style;
-    private final OrthographicCameraManager camera;
-    private final String title;
-    private final String[] buttons;
-    private final Rectangle[] bounds;
-    private final GlyphLayout layout = new GlyphLayout();
-    private final Vector2 pointer = new Vector2();
-    private int selected, mouseX, mouseY;
+    //TO-DO: Sistema mais genérico para permitir decorar melhor o menu
 
-    MenuPanel(MenuStyle style, OrthographicCameraManager camera, String title, String... buttons) {
-        this.style = style;
-        this.camera = camera;
-        this.title = title;
-        this.buttons = buttons;
-        bounds = new Rectangle[buttons.length];
-        for (int i = 0; i < bounds.length; i++) bounds[i] = new Rectangle();
+    MenuPanel(Main app) {
+        stage = new Stage(new FitViewport(800, 480), app.uiBatch);
+        Pixmap pixel = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+        pixel.setColor(Color.WHITE);
+        pixel.fill();
+        skin.add("pixel", new Texture(pixel));
+        pixel.dispose();
+        resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+        style.up = skin.newDrawable("pixel", Color.DARK_GRAY);
+        style.over = skin.newDrawable("pixel", Color.GRAY);
+        style.focused = style.over;
+        style.down = skin.newDrawable("pixel", Color.SLATE);
+        skin.add("default", style);
+
+        table.setFillParent(true);
+        table.defaults().size(180, 48).space(12);
+        stage.addActor(table);
     }
 
-    void reset() {
-        selected = 0;
-        mouseX = mouseY = -1;
-    }
-
-    void resize() {
-        var view = camera.getViewport();
-        style.resize(view.getWorldWidth(), view.getWorldHeight());
-        int width = style.px(BUTTON_WIDTH), height = style.px(BUTTON_HEIGHT);
-        int x = Math.round((view.getWorldWidth() - width) / 2);
-        int y = Math.round((view.getWorldHeight() - height) / 2);
-        for (Rectangle button : bounds) {
-            button.set(x, y, width, height);
-            y -= height + style.px(GAP);
-        }
-        mouseX = mouseY = -1;
-    }
-
-    int input() {
-        var in = Gdx.input;
-        boolean click = in.justTouched() && in.isButtonPressed(Input.Buttons.LEFT);
-        if (click || mouseX != in.getX() || mouseY != in.getY()) {
-            mouseX = in.getX();
-            mouseY = in.getY();
-            camera.getViewport().unproject(pointer.set(mouseX, mouseY));
-            for (int i = 0; i < bounds.length; i++) {
-                if (bounds[i].contains(pointer)) {
-                    selected = i;
-                    if (click) return i;
-                    break;
-                }
+    void addButton(String text, Runnable action) {
+        TextButton button = new TextButton(text, skin);
+        button.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                action.run();
             }
-        }
-        if (in.isKeyJustPressed(Input.Keys.UP)) selected = (selected + buttons.length - 1) % buttons.length;
-        if (in.isKeyJustPressed(Input.Keys.DOWN)) selected = (selected + 1) % buttons.length;
-        return in.isKeyJustPressed(Input.Keys.ENTER) ? selected : -1;
+        });
+        table.add(button).row();
     }
 
-    void draw(SpriteBatch batch, boolean overlay, String caption) {
-        var view = camera.getViewport();
-        float w = view.getWorldWidth(), h = view.getWorldHeight();
-        float cx = w / 2, cy = h / 2;
-        float previous = batch.getPackedColor();
-        if (overlay) {
-            batch.setColor(INK.r, INK.g, INK.b, OVERLAY_ALPHA);
-            batch.draw(style.pixel, 0, 0, w, h);
-        }
-        batch.setColor(CYAN.r, CYAN.g, CYAN.b, TICK_ALPHA);
-        float interval = h / (2 * (TICKS_PER_SIDE + 1));
-        for (int i = -TICKS_PER_SIDE; i <= TICKS_PER_SIDE; i++) {
-            int tick = style.px(i % MAJOR_INTERVAL == 0 ? MAJOR_LENGTH : MINOR_LENGTH);
-            int y = Math.round(cy + i * interval);
-            batch.draw(style.pixel, 0, y, tick, style.px(TICK_WIDTH));
-            batch.draw(style.pixel, w - tick, y, tick, style.px(TICK_WIDTH));
-        }
-        float row = bounds[0].height;
-        batch.setColor(CYAN);
-        int accent = style.px(ACCENT_WIDTH);
-        batch.draw(style.pixel, Math.round(cx - accent / 2f), Math.round(cy + 3 * row), accent, style.px(ACCENT_HEIGHT));
-        label(batch, style.title, title, cx, cy + 2 * row, LIGHT);
-        if (caption != null) label(batch, style.caption, caption, cx, cy + row, LIGHT);
-        for (int i = 0; i < buttons.length; i++) {
-            Rectangle r = bounds[i];
-            batch.setColor(selected == i ? CYAN : PANEL);
-            batch.draw(style.pixel, r.x, r.y, r.width, r.height);
-            label(batch, style.button, buttons[i], cx, r.y + r.height / 2, selected == i ? INK : LIGHT);
-        }
-        batch.setPackedColor(previous);
+    @Override
+    public void show() {
+        Gdx.input.setInputProcessor(stage);
     }
 
-    private void label(SpriteBatch batch, BitmapFont font, String text, float x, float y, Color color) {
-        font.setColor(color);
-        layout.setText(font, text);
-        font.draw(batch, layout, Math.round(x - layout.width / 2), Math.round(y + layout.height / 2));
+    @Override
+    public void hide() {
+        if (Gdx.input.getInputProcessor() == stage) {
+            Gdx.input.setInputProcessor(null);
+            stage.unfocusAll();
+        }
+    }
+
+    @Override
+    public void resize(int width, int height) {
+        if (width <= 0 || height <= 0) return;
+        var viewport = stage.getViewport();
+        viewport.update(width, height, true);
+
+        // Gera os glifos na resolução de saída e mantém o tamanho lógico dos botões.
+        float scale = viewport.getScreenHeight() / viewport.getWorldHeight()
+            * Gdx.graphics.getBackBufferHeight() / height;
+        if (scale <= 0 || scale == fontScale) return;
+
+        var generator = new FreeTypeFontGenerator(Gdx.files.internal(GameAssetsPaths.MENU_FONT));
+        BitmapFont font;
+        try {
+            var params = new FreeTypeFontGenerator.FreeTypeFontParameter();
+            params.size = Math.max(1, Math.round(18 * scale));
+            font = generator.generateFont(params);
+        } finally {
+            generator.dispose();
+        }
+        font.setUseIntegerPositions(false);
+        font.getData().setScale(1f / scale);
+        if (style.font != null) style.font.dispose();
+        style.font = font;
+        fontScale = scale;
+        for (Actor actor : table.getChildren()) ((TextButton) actor).setStyle(style);
+    }
+
+    void navigate() {
+        var buttons = table.getChildren();
+        int index = buttons.indexOf(stage.getKeyboardFocus(), true);
+        if (Gdx.input.isKeyJustPressed(Input.Keys.DOWN)) {
+            stage.setKeyboardFocus(buttons.get((Math.max(index, 0) + 1) % buttons.size));
+        } else if (Gdx.input.isKeyJustPressed(Input.Keys.UP)) {
+            stage.setKeyboardFocus(buttons.get((Math.max(index, 0) + buttons.size - 1) % buttons.size));
+        } else if (Gdx.input.isKeyJustPressed(Input.Keys.ENTER)) {
+            ((TextButton) buttons.get(Math.max(index, 0))).toggle();
+        }
+    }
+
+    @Override
+    public void render(float delta) {
+        ScreenUtils.clear(Color.BLACK);
+        stage.getViewport().apply();
+        stage.act(delta);
+        stage.draw();
+    }
+
+    @Override
+    public void dispose() {
+        hide();
+        stage.dispose();
+        style.font.dispose();
+        skin.dispose();
     }
 }

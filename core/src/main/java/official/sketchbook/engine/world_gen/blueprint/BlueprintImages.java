@@ -6,9 +6,7 @@ import com.badlogic.gdx.graphics.Texture;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Set;
-import java.util.UUID;
 
-/** Biblioteca compartilhada entre o editor e as sessões de teste, no thread gráfico. */
 public final class BlueprintImages {
     private static final HashMap<String, Texture> cache = new HashMap<>();
     private static final Set<String> formats = Set.of("png","jpg","jpeg","bmp","tga");
@@ -17,29 +15,10 @@ public final class BlueprintImages {
     private BlueprintImages() {}
 
     public static void init(FileHandle folder) { library=folder; }
-    public static FileHandle[] files() { return library.list(); }
-    public static boolean supported(FileHandle file) {
+    private static boolean supported(FileHandle file) {
         return formats.contains(file.extension().toLowerCase(Locale.ROOT));
     }
 
-    public static String importFile(FileHandle file) {
-        if (!supported(file)) throw new IllegalArgumentException("Use PNG, JPG, BMP ou TGA");
-        byte[] bytes=file.readBytes();
-        String name=file.nameWithoutExtension().replaceAll("[^A-Za-z0-9_-]","_");
-        String key=name+"-"+UUID.nameUUIDFromBytes(bytes)+"."+file.extension().toLowerCase(Locale.ROOT);
-        var target=library.child(key);
-        if (!target.exists()) {
-            Texture texture=load(file);
-            try {
-                target.writeBytes(bytes,false);
-                cache.put("library/"+key,texture);
-            } catch (RuntimeException error) {
-                texture.dispose();
-                throw error;
-            }
-        }
-        return "library/"+key;
-    }
 
     private static Texture load(FileHandle file) {
         Texture texture=new Texture(file,false);

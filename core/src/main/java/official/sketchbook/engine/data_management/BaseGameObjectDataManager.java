@@ -7,6 +7,7 @@ import com.badlogic.gdx.utils.Disposable;
 import official.sketchbook.engine.components.coordinates.Transform;
 import official.sketchbook.engine.components.interfaces.render.RenderableObjectII;
 import official.sketchbook.engine.components.interfaces.update.ManagedUpdatableObject;
+import official.sketchbook.engine.components.interfaces.update.PreUpdatableObject;
 import official.sketchbook.engine.components.interfaces.update.StaticResourceDisposable;
 
 import java.lang.reflect.Method;
@@ -21,6 +22,7 @@ import static official.sketchbook.engine.data_management.RenderableObjectManager
 public abstract class BaseGameObjectDataManager {
     /// Lista de objects que precisam de rendering
     protected final RenderableObjectManager renderTree = new RenderableObjectManager();
+    private final List<PreUpdatableObject> preUpdateObjects = new ArrayList<>();
 
     /// Lista de objetos que podem ser iterados
     protected final List<ManagedUpdatableObject>
@@ -47,6 +49,10 @@ public abstract class BaseGameObjectDataManager {
     /// Atualização dos game objects
     public void update(float delta) {
         this.insertGameObjectsInSys();                          //Tenta adicionar os novos objetos
+        for (int i = 0; i < preUpdateObjects.size(); i++) {
+            var object = preUpdateObjects.get(i);
+            if (!object.isPendingRemoval()) object.preUpdate(delta);
+        }
         this.updateGameObjects(delta);                          //Realiza a atualização interna dos objetos
     }
 
@@ -81,6 +87,7 @@ public abstract class BaseGameObjectDataManager {
      */
     protected void removePendingObject(int i, ManagedUpdatableObject object) {
         updatableObjectList.remove(i);                       //Remove da lista de objetos ativos
+        if (object instanceof PreUpdatableObject) preUpdateObjects.remove(object);
 
         //remove da pipeline de render caso seja renderizável e esteja marcado para remoção
         if (object instanceof RenderableObjectII) {
@@ -106,6 +113,7 @@ public abstract class BaseGameObjectDataManager {
             currentObject = updatableObjectToAddList.get(i);
 
             updatableObjectList.add(currentObject);
+            if (currentObject instanceof PreUpdatableObject object) preUpdateObjects.add(object);
 
             tryAddToRender(
                 renderTree,
@@ -222,6 +230,7 @@ public abstract class BaseGameObjectDataManager {
     /// Limpa as listas existentes
     protected void disposeLists() {
         updatableObjectList.clear();
+        preUpdateObjects.clear();
         updatableObjectToAddList.clear();
         registeredClasses.clear();
     }

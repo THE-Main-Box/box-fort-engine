@@ -20,12 +20,13 @@ import static official.sketchbook.GameConfiguration.*;
 import static official.sketchbook.Main.GameState.*;
 import static official.sketchbook.PhysicsConfiguration.*;
 
-public class PlayScreen extends BaseScreen {
+public final class PlayScreen extends BaseScreen {
 
     private OrthographicCameraManager uiCameraManager;
     private OrthographicCameraManager gameCameraManager;
     private BitmapFont font;
     private MenuPanel pauseMenu;
+    private boolean pauseVisible;
 
     private GameObjectDataManager worldManager;
 
@@ -57,13 +58,16 @@ public class PlayScreen extends BaseScreen {
                 true
             ),
             VELOCITY_ITERATIONS,
-            POSITION_ITERATIONS, app.sessionBlueprint()
+            POSITION_ITERATIONS
         );
 
         this.font = new BitmapFont();
         this.font.getRegion().getTexture().setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
 
-        pauseMenu = new MenuPanel(app.menuStyle, uiCameraManager, "Paused", "Resume", "Reset", !app.testingBlueprint()?"Return to Menu":"Return to Editor");
+        pauseMenu = new MenuPanel(app);
+        pauseMenu.addButton("Resume", () -> app.setCurrentScreenByGameState(PLAYING));
+        pauseMenu.addButton("Reset", app::resetGame);
+        pauseMenu.addButton("Return to Menu", () -> app.setCurrentScreenByGameState(MAIN_MENU));
 
         //AGORA passa a câmera ao manager (que já tem seus limites configurados)
         worldManager.setGameCamera(gameCameraManager);
@@ -118,20 +122,27 @@ public class PlayScreen extends BaseScreen {
 
     @Override
     public void render(float delta) {
-        if (app.testingBlueprint() && currentState==PLAYING && Gdx.input.isKeyJustPressed(Input.Keys.C))
-            worldManager.cyclePreviewCamera();
         if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
-            pauseMenu.reset();
             app.setCurrentScreenByGameState(currentState == PAUSED ? PLAYING : PAUSED);
-        } else if (currentState == PAUSED) {
-            switch (pauseMenu.input()) {
-                case 0 -> app.setCurrentScreenByGameState(PLAYING);
-                case 1 -> { app.resetGame(); return; }
-                case 2 -> { app.setCurrentScreenByGameState(!app.testingBlueprint()?MAIN_MENU:EDITING); return; }
+        }
+        if (currentState == PAUSED) {
+            if (!pauseVisible) {
+                pauseVisible = true;
+                pauseMenu.show();
+            }
+            pauseMenu.navigate();
+            if (app.getScreen() != this) return;
+            if (currentState == PAUSED) {
+                pauseMenu.render(delta);
+                return;
             }
         }
-        if (currentState == PAUSED) renderSystem.draw(0);
-        else super.render(delta);
+        if (pauseVisible) {
+            pauseVisible = false;
+            pauseMenu.hide();
+            gameCameraManager.getViewport().apply();
+        }
+        super.render(delta);
     }
 
     @Override
@@ -170,10 +181,6 @@ public class PlayScreen extends BaseScreen {
     @Override
     public void drawUI(SpriteBatch batch) {
 
-        if (currentState == PAUSED) {
-            pauseMenu.draw(batch, true, "Esc para continuar");
-            return;
-        }
         if (worldManager.mainPlayer.getTriggerC().getNearestInteractable()
             instanceof official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDoor door) {
             String key = Input.Keys.toString(official.sketchbook.game.util.values.ControlKeys.interact);
@@ -221,6 +228,7 @@ public class PlayScreen extends BaseScreen {
     @Override
     public void dispose() {
         super.dispose();
+        pauseMenu.dispose();
         font.dispose();
     }
 
@@ -228,7 +236,7 @@ public class PlayScreen extends BaseScreen {
     public void resize(int width, int height) {
         super.resize(width, height);
         resizeUiCamera(uiCameraManager, width, height);
-        pauseMenu.resize();
+        pauseMenu.resize(width, height);
         gameCameraManager.getViewport().update(width, height, false);
     }
 
