@@ -19,7 +19,7 @@ import java.util.Map;
 
 public class SubmarineNodeBlueprint implements EmbeddedSaveData {
 
-    @SaveField(required = false) public String id;
+    @SaveField(required = false, identifier = true) public String id;
     @SaveField(required = false) public List<SaveData> images = new ArrayList<>();
     @SaveField(required = false) public SaveData colors = new SaveData();
     @SaveField(required = false) public List<Vector2> exterior = new ArrayList<>();

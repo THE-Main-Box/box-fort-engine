@@ -2,6 +2,7 @@ package official.sketchbook.game.world_gen.serialization.vehicle.submarine;
 
 import official.sketchbook.engine.world_gen.blueprint.embedded.PaletteColor;
 import official.sketchbook.engine.dataSavingSys.SaveType;
+import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.engine.dataSavingSys.OnInstantiate;
 import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
 import official.sketchbook.engine.world_gen.model.PlayableRoom;
@@ -19,10 +20,11 @@ import java.util.List;
 
 import static official.sketchbook.PhysicsConfiguration.toPixels;
 
+@Editable(kind = Editable.Kind.BLUEPRINT, name = "Submarine")
 @SaveType(SubmarineBlueprint.TYPE_KEY)
 public class SubmarineBlueprint implements EmbeddedSaveData {
     public static final String TYPE_KEY = "submarine_blueprint";
-    @SaveField
+    @SaveField(identifier = true)
     public String tag;
     @SaveField(required = false)
     public List<PaletteColor> palette = new ArrayList<>();

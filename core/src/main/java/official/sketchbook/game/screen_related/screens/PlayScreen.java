@@ -14,9 +14,9 @@ import official.sketchbook.engine.screen_related.BaseScreen;
 import official.sketchbook.engine.util.pools.RayCastPool;
 import official.sketchbook.game.dataManager_related.GameObjectDataManager;
 import official.sketchbook.game.projectile_related.model.Bullet;
-import official.sketchbook.game.screen_related.GameRenderSystem;
-import official.sketchbook.game.screen_related.GameUpdateSystem;
-import official.sketchbook.game.screen_related.MenuPanel;
+import official.sketchbook.game.screen_related.objectManagementSystem.GameRenderSystem;
+import official.sketchbook.game.screen_related.objectManagementSystem.GameUpdateSystem;
+import official.sketchbook.game.screen_related.utils.MenuPanel;
 
 import static official.sketchbook.DebugConfiguration.*;
 import static official.sketchbook.GameConfiguration.*;
@@ -70,7 +70,8 @@ public final class PlayScreen extends BaseScreen {
         pauseMenu = new MenuPanel(app);
         pauseMenu.addButton("Resume", () -> app.setCurrentScreenByGameState(PLAYING));
         pauseMenu.addButton("Reset", app::resetGame);
-        pauseMenu.addButton("Return to Menu", () -> app.setCurrentScreenByGameState(MAIN_MENU));
+        pauseMenu.addButton(app.sessionOrigin() == EDITOR ? "Return to Editor" : "Return to Menu",
+            () -> app.setCurrentScreenByGameState(app.sessionOrigin()));
 
         //AGORA passa a câmera ao manager (que já tem seus limites configurados)
         worldManager.setGameCamera(gameCameraManager);

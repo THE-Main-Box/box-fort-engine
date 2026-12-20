@@ -1,0 +1,277 @@
+package official.sketchbook.game.screen_related.windows;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.files.FileHandle;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.scenes.scene2d.Actor;
+import com.badlogic.gdx.scenes.scene2d.ui.*;
+import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
+import com.badlogic.gdx.utils.JsonValue;
+import official.sketchbook.game.screen_related.utils.DockedWindow;
+import official.sketchbook.game.serialization.editor.EditorDocument;
+import official.sketchbook.game.serialization.editor.EnumCatalog;
+import official.sketchbook.game.util.path.SerializationPaths;
+
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
+
+public final class InspectorWindow extends DockedWindow {
+    private record Page(String title, JsonValue node) {}
+    private final ArrayDeque<Page> pages = new ArrayDeque<>();
+    private final EnumCatalog enums = new EnumCatalog();
+    private final Skin skin;
+    private final Table rows = new Table();
+    private final ScrollPane scroll = new ScrollPane(rows, new ScrollPane.ScrollPaneStyle());
+    private final Label.LabelStyle labels;
+    private final TextField.TextFieldStyle inputs = new TextField.TextFieldStyle();
+    private final Label status;
+    private final Set<TextField> invalid = new HashSet<>();
+    private EditorDocument document;
+    private FileHandle source;
+    private Class<?> model;
+    private boolean dirty;
+
+    public InspectorWindow(Skin skin, BitmapFont font) {
+        this.skin = skin;
+        labels = new Label.LabelStyle(font, Color.valueOf("D7DCE3"));
+        status = label("");
+        inputs.font = font;
+        inputs.fontColor = Color.WHITE;
+        inputs.background = skin.newDrawable("pixel", Color.valueOf("202226"));
+        inputs.background.setLeftWidth(5);
+        inputs.focusedBackground = skin.newDrawable("pixel", Color.valueOf("30455B"));
+        inputs.focusedBackground.setLeftWidth(5);
+        inputs.selection = skin.newDrawable("pixel", Color.valueOf("436A96"));
+        inputs.cursor = skin.newDrawable("pixel", Color.WHITE);
+        initObject();
+    }
+
+    @Override
+    public void initObject() {
+        setBackground(skin.newDrawable("pixel", Color.valueOf("303236")));
+        var header = new Table();
+        header.add(label("Inspector")).growX().minWidth(0);
+        header.add(button("Revert", () -> open(source, model))).size(65, 26);
+        header.add(button("Save", this::save)).size(55, 26);
+        add(header).growX().pad(5).row();
+        rows.top().pad(6);
+        scroll.setScrollingDisabled(true, false);
+        scroll.setFadeScrollBars(false);
+        scroll.getStyle().vScrollKnob = skin.newDrawable("pixel", Color.GRAY);
+        scroll.getStyle().vScrollKnob.setMinWidth(6);
+        scroll.getStyle().vScrollKnob.setMinHeight(20);
+        add(scroll).grow().minSize(0).row();
+        status.setEllipsis(false);
+        status.setWrap(true);
+        add(status).growX().pad(6).row();
+    }
+
+    public void open(FileHandle file, Class<?> type) {
+        source = file;
+        model = type;
+        document = null;
+        dirty = false;
+        invalid.clear();
+        pages.clear();
+        status.setText("");
+        if (type != null) {
+            try {
+                document = new EditorDocument(file, type);
+                pages.push(new Page(file.name(), document.root));
+                enums.refresh(Gdx.files.external(SerializationPaths.ROOT + "editor/enumAvailable.json"),
+                    document.identifierMetadata());
+            } catch (RuntimeException | IOException error) {
+                status.setText(error.getMessage());
+            }
+        }
+        rebuild();
+    }
+
+    private void save() {
+        if (document == null || (!dirty && document.roomGrid == null) || !valid()) return;
+        try {
+            document.save();
+            dirty = false;
+            status.setText("Saved");
+        } catch (RuntimeException | IOException error) {
+            status.setText("Save failed • " + error.getMessage());
+        }
+    }
+
+    public boolean canLeave() {
+        if (dirty) status.setText("Save or revert changes first");
+        return !dirty;
+    }
+
+    private boolean valid() {
+        if (!invalid.isEmpty()) status.setText("Check highlighted numbers");
+        return invalid.isEmpty();
+    }
+
+    private void changed() {
+        dirty = true;
+        if (valid()) status.setText("Unsaved changes");
+    }
+
+    private void rebuild() {
+        rows.clearChildren();
+        scroll.setScrollY(0);
+        scroll.updateVisualScroll();
+        if (pages.isEmpty()) {
+            rows.add(label(source == null ? "Select a file" : "Preview unavailable")).growX();
+            return;
+        }
+        var page = pages.peek();
+        if (pages.size() > 1) {
+            rows.add(button("<  Back", () -> {
+                if (valid()) { pages.pop(); rebuild(); }
+            })).height(26).left();
+        } else rows.add();
+        String identifier = document.identifier(page.node());
+        rows.add(label(identifier == null ? page.title() : identifier)).growX().minWidth(0).pad(4).row();
+        var field = enums.field(page.node());
+        if (field != null) {
+            choices(field, page.node());
+            return;
+        }
+        String missing = document.missingIdentifier(page.node());
+        if (missing != null) {
+            var input = new TextField("", inputs);
+            input.setName(missing);
+            listen(input, () -> {
+                var node = page.node();
+                if (input.getText().isBlank()) node.remove(missing);
+                else if (node.has(missing)) node.get(missing).set(input.getText());
+                else node.addChild(missing, new JsonValue(input.getText()));
+                changed();
+            });
+            rows.add(label(missing)).width(Value.percentWidth(.40f, rows)).pad(4);
+            rows.add(input).growX().minWidth(0).height(26).pad(3).row();
+        }
+        var counts = new HashMap<String, Integer>();
+        if (page.node().isArray()) {
+            for (JsonValue item : page.node()) {
+                String name = document.identifier(item);
+                if (name != null) counts.merge(name, 1, Integer::sum);
+            }
+        }
+        int index = 0;
+        for (JsonValue value : page.node()) {
+            String key = value.name == null ? "[" + index + "]" : value.name;
+            index++;
+            String itemName = page.node().isArray() ? document.identifier(value) : null;
+            if (itemName != null) {
+                if (counts.get(itemName) > 1) itemName = key + " " + itemName;
+                rows.add(objectButton(itemName, key, value)).colspan(2).growX().height(26).pad(3).row();
+                continue;
+            }
+            var title = label(key.replace('_', ' '));
+            title.setEllipsis(false);
+            title.setWrap(true);
+            rows.add(title).width(Value.percentWidth(.40f, rows)).pad(4);
+            rows.add(control(key, value)).growX().minWidth(0).height(26).pad(3).row();
+        }
+    }
+
+    private TextButton objectButton(String summary, String title, JsonValue value) {
+        return button(summary + "  >", () -> {
+            if (!valid()) return;
+            pages.push(new Page(title, value));
+            rebuild();
+        });
+    }
+
+    private Actor control(String key, JsonValue value) {
+        if (key.equals("grid") && value.parent == document.root) {
+            var grid = document.roomGrid;
+            if (grid == null) return label(value.getInt("width", 0) + " × " + value.getInt("height", 0));
+            var sizes = new java.util.StringJoiner("  /  ");
+            for (var layer : grid) {
+                if (layer.length > 0) sizes.add(layer[0].length + " × " + layer.length);
+            }
+            return label(sizes.toString());
+        }
+        if (key.startsWith("__") || value.isNull()) {
+            return label(value.isValue() && !value.isNull() ? value.asString() : "—");
+        }
+        var field = enums.field(value);
+        if (field != null || value.isObject() || value.isArray()) {
+            String summary = field == null ? (value.isArray() ? "Items" : value.getString("__type", "Object")) + " (" + value.size + ")"
+                : value.isArray() ? field.domain() + " (" + value.size + ")" : value.asString();
+            return objectButton(summary, field == null ? key : field.domain(), value);
+        }
+        if (document.isBoolean(value)) {
+            var toggle = new TextButton(value.asString(), skin);
+            toggle.setChecked(Boolean.parseBoolean(value.asString()));
+            listen(toggle, () -> {
+                value.set(toggle.isChecked());
+                toggle.setText(value.asString());
+                changed();
+            });
+            return toggle;
+        }
+        var input = new TextField(value.asString(), inputs);
+        input.setName(key);
+        listen(input, () -> {
+            try {
+                document.edit(value, input.getText());
+                input.setColor(Color.WHITE);
+                invalid.remove(input);
+            } catch (NumberFormatException error) {
+                invalid.add(input);
+                input.setColor(Color.SALMON);
+            }
+            changed();
+        });
+        return input;
+    }
+
+    private void choices(EnumCatalog.Field field, JsonValue value) {
+        for (String name : field.options().keySet()) {
+            var option = button(name, () -> {
+                field.toggle(value, name);
+                changed();
+                if (field.encoding() == EnumCatalog.Encoding.SINGLE) pages.pop();
+                rebuild();
+            });
+            option.setProgrammaticChangeEvents(false);
+            option.setChecked(field.selected(value, name));
+            rows.add(option).colspan(2).growX().height(26).pad(1).row();
+        }
+    }
+
+    private Label label(String text) {
+        var label = new Label(text, labels);
+        label.setEllipsis(true);
+        return label;
+    }
+
+    private TextButton button(String text, Runnable action) {
+        var button = new TextButton(text, skin);
+        button.setProgrammaticChangeEvents(false);
+        listen(button, () -> button.setChecked(false));
+        button.getLabel().setEllipsis(true);
+        listen(button, action);
+        return button;
+    }
+
+    private void listen(Actor actor, Runnable action) {
+        actor.addListener(new ChangeListener() {
+            @Override public void changed(ChangeEvent event, Actor target) { action.run(); }
+        });
+    }
+
+    public void setFont(BitmapFont font) {
+        if (labels.font == font) return;
+        labels.font = inputs.font = font;
+        status.setStyle(labels);
+        clearChildren();
+        initObject();
+        invalid.clear();
+        rebuild();
+    }
+}

@@ -64,9 +64,9 @@ public abstract class GenerationStyle {
     }
 
     public static final class Tile implements EmbeddedSaveData {
-        @SaveField public int id;
+        @SaveField(identifier = true) public int id;
         @SaveField("object_type") public String objectType;
-        @SaveField public String category;
+        @SaveField public List<String> category = new ArrayList<>();
         @SaveField public List<String> mask = new ArrayList<>();
         @SaveField(required = false) public boolean mergeable = true;
         @SaveField(value = "own_body", required = false) public boolean ownBody;
@@ -75,13 +75,27 @@ public abstract class GenerationStyle {
         @SaveField(required = false) public float restitution;
         @SaveField(required = false) public float friction;
 
+        @Override
+        public void load(SaveData data) {
+            // O formato anterior aceitava uma única categoria em texto.
+            if (data.raw().get("category") instanceof String value) {
+                data = SaveData.of(new java.util.LinkedHashMap<>(data.raw()));
+                data.putStringList("category", List.of(value));
+            }
+            EmbeddedSaveData.super.load(data);
+        }
+
+        private static int bits(List<String> layers, String path) {
+            int bits = 0;
+            for (String layer : layers) bits |= resolve(CollisionLayers.class, layer, path).bit();
+            return bits;
+        }
+
         private TilePhysicsConfig config(int pixels) {
             String path = "tile " + id + ".";
             var type = resolve(ObjectType.class, objectType, path + "object_type");
-            int categoryBit = resolve(CollisionLayers.class, category, path + "category").bit();
-            int bits = 0;
-            for (String entry : mask) bits |= resolve(CollisionLayers.class, entry, path + "mask").bit();
-            final int maskBits = bits;
+            int categoryBit = bits(category, path + "category");
+            int maskBits = bits(mask, path + "mask");
             return new TilePhysicsConfig(id, mergeable, ownBody, type,
                 (w, h) -> new FixtureData(density, restitution, friction, 0, 0, 0, 0, 0,
                     w * pixels, h * pixels, categoryBit, maskBits, false, sensor));
@@ -92,7 +106,7 @@ public abstract class GenerationStyle {
     public static final class Liquid extends GenerationStyle {
         @SaveField("tile_id") public int tileId;
         @SaveField public int id;
-        @SaveField public String name;
+        @SaveField(identifier = true) public String name;
         @SaveField public float density;
         @SaveField public float drag;
         @SaveField(value = "dynamic_surface", required = false) public boolean dynamicSurface;

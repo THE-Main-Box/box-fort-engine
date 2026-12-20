@@ -8,6 +8,7 @@ public class SerializationPaths {
         public static final String BP_ROOT = "blueprint_files/";
         public static final String TERRAIN = "terrain/";
         public static final String BP_ROOMS = BP_ROOT + "def_rooms";
+        public static final String BP_ENTITIES = BP_ROOT + "entt";
 
         public static class Vehicles {
             public static final String BP_VEHICLES_ROOT = BP_ROOT + "vehicles_bp/";
@@ -35,11 +36,19 @@ public class SerializationPaths {
      */
     public static class SaveCategories {
         public static String entities() {
-            return getCurrentSaveFilePath() + "/entt";
+            return entities(getCurrentSaveFilePath());
+        }
+
+        public static String entities(String slot) {
+            return slot + "/entt";
         }
 
         public static String vehicles() {
-            return getCurrentSaveFilePath() + "/vehicles";
+            return vehicles(getCurrentSaveFilePath());
+        }
+
+        public static String vehicles(String slot) {
+            return slot + "/vehicles";
         }
     }
 

@@ -1,4 +1,4 @@
-package official.sketchbook.game.screen_related;
+package official.sketchbook.game.screen_related.objectManagementSystem;
 
 import com.badlogic.gdx.graphics.Camera;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;

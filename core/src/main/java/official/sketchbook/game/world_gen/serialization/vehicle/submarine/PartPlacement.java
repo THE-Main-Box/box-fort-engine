@@ -11,7 +11,7 @@ import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveD
  * genuinamente reutilizável entre nodes/posições diferentes.
  */
 public class PartPlacement implements EmbeddedSaveData {
-    @SaveField public String tag;
+    @SaveField(identifier = true) public String tag;
     @SaveField(value = "offset_x", required = false) public float offsetX;
     @SaveField(value = "offset_y", required = false) public float offsetY;
 }

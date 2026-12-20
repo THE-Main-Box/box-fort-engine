@@ -1,5 +1,8 @@
 package official.sketchbook.game.util.enumerators;
 
+import official.sketchbook.engine.dataSavingSys.SerializedEnum;
+
+@SerializedEnum(single = "object_type")
 public enum ObjectType {
     PROJECTILE,
     ENTITY,
