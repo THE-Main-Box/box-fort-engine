@@ -19,10 +19,12 @@ import com.badlogic.gdx.scenes.scene2d.ui.Container;
 import official.sketchbook.game.screen_related.utils.WindowPanel;
 import official.sketchbook.game.screen_related.windows.ProjectFilesWindow;
 import official.sketchbook.game.screen_related.windows.ProjectFileTypes;
+import official.sketchbook.game.world_gen.serialization.world.WorldSave;
 
 public final class EditorScreen extends WindowPanel {
     private final Main app;
     private boolean returningFromTest;
+    private boolean compact, showDetails;
     private final ProjectFilesWindow project;
     private final InspectorWindow inspector;
     private final ProjectFileTypes types = ProjectFileTypes.defaults();
@@ -39,6 +41,7 @@ public final class EditorScreen extends WindowPanel {
         title = new Label("", new Label.LabelStyle(style.font, Color.valueOf("CDD0D4")));
         title.setEllipsis(true);
         project = new ProjectFilesWindow(skin, types, this::canSwitch, this::showFile, this::testSave);
+        inspector.onSaved(project::refreshHierarchy);
         exitButton = createButton("Exit Editor", this::exit);
         initObject();
     }
@@ -61,6 +64,7 @@ public final class EditorScreen extends WindowPanel {
 
         var workspace = new Table();
         workspace.setBackground(skin.newDrawable("pixel", Color.valueOf("242529")));
+        workspace.add(project.details()).grow().minSize(0);
         var handle = skin.newDrawable("pixel", Color.valueOf("191A1D"));
         handle.setMinWidth(6);
         var splitStyle = new SplitPane.SplitPaneStyle(handle);
@@ -68,9 +72,10 @@ public final class EditorScreen extends WindowPanel {
         left = new SplitPane(new Container<>(project).fill().minWidth(0), right, false, splitStyle);
         float width = Math.max(1, Gdx.graphics.getWidth());
         leftSize = Math.min(.42f, 280 / width);
-        rightSize = Math.max(.04f, 1 - 370 / (width * (1 - leftSize)));
+        compact = width < 960;
+        rightSize = compact ? .5f : 1 - 370 / (width * (1 - leftSize));
         left.setSplitAmount(leftSize);
-        right.setSplitAmount(rightSize);
+        right.setSplitAmount(compact ? 0 : rightSize);
         var panel = new Table();
         panel.setFillParent(true);
         panel.add(bar).growX().row();
@@ -99,6 +104,10 @@ public final class EditorScreen extends WindowPanel {
     }
 
     private void toggleInspector() {
+        if (compact) {
+            right.setSplitAmount(right.getSplitAmount() >= .99f ? 0 : 1);
+            return;
+        }
         if (right.getSplitAmount() >= .99f) right.setSplitAmount(rightSize);
         else {
             rightSize = right.getSplitAmount();
@@ -116,8 +125,14 @@ public final class EditorScreen extends WindowPanel {
         if (file == null) title.setText("");
         else if (type == null) title.setText(file.name() + "  /  Preview unavailable");
         else title.setText(type.name() + "  /  " + type.kind() + "  /  " + file.name());
-        inspector.open(file, types.model(type));
-        if (file != null && right.getSplitAmount() >= .99f) toggleInspector();
+        boolean world = types.model(type) == WorldSave.class;
+        int roomId = world ? project.selectedRoom() : 0;
+        if (roomId != 0) title.setText(file.name() + "  /  Room #" + roomId);
+        inspector.open(file, types.model(type), roomId);
+        showDetails = project.showingStates() && (world || file == null);
+        if (compact) right.setSplitAmount(showDetails ? 1 : 0);
+        else if (showDetails && right.getSplitAmount() <= .01f) right.setSplitAmount(rightSize);
+        else if (file != null && right.getSplitAmount() >= .99f) toggleInspector();
     }
 
     private boolean testSave() {
@@ -138,6 +153,13 @@ public final class EditorScreen extends WindowPanel {
     @Override
     public void resize(int width, int height) {
         super.resize(width, height);
+        if (compact != (width < 960)) {
+            compact = width < 960;
+            leftSize = Math.min(.42f, 280f / width);
+            if (left.getSplitAmount() > .01f) left.setSplitAmount(leftSize);
+            if (!compact) rightSize = 1 - 370f / (width * (1 - leftSize));
+            right.setSplitAmount(compact ? (showDetails && inspector.canLeave() ? 1 : 0) : rightSize);
+        }
         for (var actor : bar.getChildren()) {
             if (actor instanceof TextButton button) button.setStyle(style);
         }
@@ -149,7 +171,7 @@ public final class EditorScreen extends WindowPanel {
 
     @Override
     public void update(float delta) {
-        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) exit();
+        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE) && !project.closeDialog()) exit();
     }
 
     private void exit() {

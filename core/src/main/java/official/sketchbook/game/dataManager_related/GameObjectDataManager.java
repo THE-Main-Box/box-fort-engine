@@ -17,14 +17,13 @@ import official.sketchbook.engine.world_gen.util.PlayableRoomManager;
 import official.sketchbook.engine.world_gen.util.RoomRetentionPool;
 import official.sketchbook.game.gameObject_related.player.Player;
 import official.sketchbook.game.components_related.vehicle.pieces.logical.VehicleControllerComponent;
-import official.sketchbook.game.serialization.SaveFileLoader;
+
 import official.sketchbook.game.util.contact_listeners.LiquidContactListener;
 import official.sketchbook.game.util.contact_listeners.MovableObjectContactListener;
 import official.sketchbook.game.util.contact_listeners.ProjectileContactListener;
 import official.sketchbook.game.util.contact_listeners.VehicleContactListener;
 
 import static official.sketchbook.game.projectile_related.factories.ProjectilePoolFactory.applyFactories;
-import static official.sketchbook.game.projectile_related.factories.ProjectilePoolFactory.initPoolFactories;
 import static official.sketchbook.game.util.constants.WorldConstants.DEFAULT_ROOM_CLEANUP_TIME;
 
 public class GameObjectDataManager extends PhysicalGameObjectDataManager {
@@ -43,7 +42,7 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
     private PlayableRoomManager roomManager;
     private RoomRetentionPool roomRetentionPool;
 
-    private SaveFileLoader SFLoader;
+    private boolean trackingPlayer = true;
     private NodeDrawing terrain;
 
     @Override protected void drawRenderableObjects(SpriteBatch batch) {
@@ -80,25 +79,12 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
         int posIterations
     ) {
         super(physicsWorld, velIterations, posIterations);
-        try {
-            SFLoader.loadSaveFile();
-        } catch (RuntimeException error) {
-            disposeGraphics();
-            dispose();
-            throw error;
-        }
-
     }
 
     private void initPools() {
         globalProjectilePool = new GlobalProjectilePool();
         RayCastPool.getInstance(physicsWorld);
-        this.initPoolingFactories();
-    }
-
-    private void initPoolingFactories() {
-        initPoolFactories(renderTree, physicsWorld);
-        applyFactories(globalProjectilePool);
+        applyFactories(globalProjectilePool, renderTree, physicsWorld);
     }
 
     @Override
@@ -110,7 +96,6 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
         //Inicializa o manager de salas
         roomManager = new PlayableRoomManager();
         roomRetentionPool = new RoomRetentionPool(DEFAULT_ROOM_CLEANUP_TIME);
-        SFLoader = new SaveFileLoader(this);
     }
 
     @Override
@@ -153,7 +138,7 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
 
     protected void updateCameraTracking() {
         //Se não temos câmera ou jogador, não fazemos nada
-        if (gameCamera == null || mainPlayer == null || mainPlayer.getTransform() == null) return;
+        if (!trackingPlayer || gameCamera == null || mainPlayer == null || mainPlayer.getTransform() == null) return;
 
         //Rastreia a câmera para a posição do jogador
         gameCamera.trackObjectByOffset(
@@ -166,7 +151,7 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
     @Override
     public void update(float delta) {
         //Atualiza o buffer antes de entrar na pipeline de update
-        updateCameraBoundsCache();
+        if (gameCamera != null) updateCameraBoundsCache();
 
         //Chama o update padrão
         super.update(delta);
@@ -236,18 +221,14 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
     @Override
     protected void disposeCriticalData() {
         VehicleControllerComponent.PendingGroupInput.clear();
-        if (RayCastPool.getInstance() != null) RayCastPool.getInstance().dispose();
+        RayCastPool.getInstance(physicsWorld).dispose();
         super.disposeCriticalData();
 
-        SFLoader = null;
     }
 
-    public void saveWorld() {
-        SFLoader.saveWorld();
-    }
-
-    public void savePlayer() {
-        SFLoader.savePlayer();
+    public void setTrackingPlayer(boolean trackingPlayer) {
+        this.trackingPlayer = trackingPlayer;
+        if (mainPlayer != null) mainPlayer.getControllerC().setInputEnabled(trackingPlayer);
     }
 
     public PlayableRoom getCurrentRoom() {
@@ -255,6 +236,10 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
     }
 
     public void setCurrentRoom(PlayableRoom newRoom) {
+        setCurrentRoom(newRoom, newRoom == null ? 0 : newRoom.getRoomId());
+    }
+
+    public void setCurrentRoom(PlayableRoom newRoom, int terrainId) {
         if (newRoom == null || newRoom == currentRoom) return;
 
         //Atualizamos as referencias
@@ -268,7 +253,7 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
         }
 
         this.currentRoom = newRoom;
-        loadTerrain(newRoom.getRoomId());
+        loadTerrain(terrainId);
 
         //passamos todos os objetos ainda ativos que s�o de sala para uma valida��o,
         // assim decidindo e agindo,

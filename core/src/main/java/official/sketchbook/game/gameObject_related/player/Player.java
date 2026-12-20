@@ -55,8 +55,7 @@ public class Player extends AnimatedRenderableRoomGameObject
     public static boolean sheetDisposed = false;
     public static Texture playerSheet;
 
-    /// Controlador estatico do player
-    private static PlayerControllerComponent controllerC;
+    private PlayerControllerComponent controllerC;
     /// Componente de movimento
     private MovementComponent moveC;
     /// Componente de aplica��o de movimento ao corpo f�sico
@@ -148,7 +147,7 @@ public class Player extends AnimatedRenderableRoomGameObject
     private void initGroundDetectionComponent() {
         this.groundDetection = new RayCastGroundDetectionComponent(
             this,
-            RayCastPool.getInstance(),
+            RayCastPool.getInstance(getPhysicalManager().getPhysicsWorld()),
             ObjectType.ENVIRONMENT,
             ObjectType.VEHICLE
         );
@@ -156,19 +155,7 @@ public class Player extends AnimatedRenderableRoomGameObject
     }
 
     private void initControllerComponent() {
-        if (controllerC == null || controllerC.player == null) {
-            controllerC = new PlayerControllerComponent(this);
-        } else {
-            controllerC.player.componentManager.remove(
-                PlayerControllerComponent.class,
-                true,
-                false,
-                false
-            );
-
-            controllerC.player = this;
-        }
-
+        controllerC = new PlayerControllerComponent(this);
         this.componentManager.add(controllerC, true, false);
     }
 
@@ -403,8 +390,6 @@ public class Player extends AnimatedRenderableRoomGameObject
     }
 
     public static void disposeStaticResources() {
-        if (controllerC != null) controllerC.dispose();
-        controllerC = null;
         disposeSheet();
     }
 

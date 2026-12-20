@@ -14,6 +14,7 @@ import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.game.screen_related.utils.JsonFileList;
 import official.sketchbook.game.screen_related.utils.DockedWindow;
 import official.sketchbook.game.util.path.SerializationPaths;
+import official.sketchbook.game.serialization.SaveSlots;
 
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
@@ -22,11 +23,17 @@ import java.util.function.Supplier;
 public final class ProjectFilesWindow extends DockedWindow {
     private final Table tabs = new Table();
     private final JsonFileList files;
+    private final Table browser = new Table();
+    private final StateHierarchy hierarchy;
+    private final HierarchyPanel details;
+    private boolean showingStates;
     private final ProjectFileTypes types;
     private final Skin skin;
     private final BiConsumer<FileHandle, Editable> onSelect;
     private final FileHandle root = Gdx.files.external(SerializationPaths.ROOT);
     private final SaveSlotSelector slots;
+    private final ProjectActions actions;
+    private Runnable currentTab;
     private final Table slotBar = new Table();
     private Runnable initialTab, statesTab;
     private final BooleanSupplier canSwitch;
@@ -38,7 +45,10 @@ public final class ProjectFilesWindow extends DockedWindow {
         this.types = types;
         this.onSelect = onSelect;
         slots = new SaveSlotSelector(skin, canSwitch, this::showStates, startTest);
+        actions = new ProjectActions(skin, types, canSwitch, () -> currentTab.run());
         files = new JsonFileList(skin, skin.get(TextButton.TextButtonStyle.class).font);
+        hierarchy = new StateHierarchy(skin, types, canSwitch, this::selectNode);
+        details = new HierarchyPanel(skin, hierarchy, types, actions, canSwitch);
         initObject();
     }
 
@@ -51,7 +61,8 @@ public final class ProjectFilesWindow extends DockedWindow {
         addTab("All JSON", () -> root, null);
         add(tabs).growX().row();
         add(slotBar).growX().row();
-        add(files).grow();
+        add(browser).grow().minSize(0).row();
+        add(actions).growX().pad(3);
     }
 
     private void addTab(String title, Supplier<FileHandle> directory, Editable.Kind kind) {
@@ -63,34 +74,75 @@ public final class ProjectFilesWindow extends DockedWindow {
                 return;
             }
             for (Actor tab : tabs.getChildren()) ((TextButton) tab).setChecked(tab == button);
-            onSelect.accept(null, null);
+            showingStates = kind == Editable.Kind.STATE;
+            details.setVisible(showingStates);
+            browser.clearChildren();
+            browser.add(showingStates ? hierarchy : files).grow().minSize(0);
+            if (!showingStates) onSelect.accept(null, null);
             slotBar.clearChildren();
             if (kind == Editable.Kind.STATE) {
                 slots.refresh();
                 slotBar.add(slots).growX().pad(4);
             }
+            actions.setTab(kind);
+            if (showingStates) {
+                hierarchy.open();
+                if (getStage() != null) getStage().setScrollFocus(hierarchy);
+                return;
+            }
             files.list(directory.get(), file -> {
                 if (kind == null) return true;
                 var type = types.identify(file);
                 return type != null && type.kind() == kind;
-            }, file -> onSelect.accept(file, types.identify(file)), canSwitch);
+            }, file -> {
+                var type = types.identify(file);
+                actions.select(file, type);
+                onSelect.accept(file, type);
+            }, canSwitch);
             if (getStage() != null) getStage().setScrollFocus(files);
         };
         if (kind == Editable.Kind.BLUEPRINT) initialTab = select;
         if (kind == Editable.Kind.STATE) statesTab = select;
         button.addListener(new ChangeListener() {
-            @Override public void changed(ChangeEvent event, Actor actor) { select.run(); }
+            @Override public void changed(ChangeEvent event, Actor actor) {
+                select.run();
+                if (button.isChecked()) currentTab = select;
+            }
         });
         tabs.add(button);
     }
 
+    public Table details() { return details; }
+    public boolean showingStates() { return showingStates; }
+    public int selectedRoom() { return showingStates ? hierarchy.roomId() : 0; }
+
+    private void selectNode() {
+        var file = hierarchy.selection();
+        var type = file == null ? null : types.identify(file);
+        if (hierarchy.roomId() != 0 && SaveSlots.worldFile().equals(file)) {
+            actions.select(null, null);
+        } else actions.select(file, type);
+        details.showSelection();
+        onSelect.accept(file, type);
+    }
+
+    public void refreshHierarchy() {
+        if (!showingStates) return;
+        hierarchy.reload();
+        details.showSelection();
+    }
+
     public void showBlueprints() {
-        initialTab.run();
+        currentTab = initialTab;
+        currentTab.run();
     }
 
     public void showStates() {
-        statesTab.run();
+        currentTab = statesTab;
+        currentTab.run();
     }
+
+    public boolean closeDialog() { return actions.close(); }
 
     public void setFont(BitmapFont font) {
         slots.setFont(font);
@@ -99,7 +151,8 @@ public final class ProjectFilesWindow extends DockedWindow {
             button.setStyle(button.getStyle());
         }
         files.setFont(font);
+        if (showingStates) refreshHierarchy();
     }
 
-    @Override public void nullifyReferences() { initialTab = statesTab = null; }
+    @Override public void nullifyReferences() { initialTab = statesTab = currentTab = null; }
 }

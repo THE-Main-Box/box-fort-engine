@@ -31,6 +31,11 @@ public final class ProjectFileTypes {
 
     public Class<?> model(Editable type) { return models.get(type); }
 
+    public java.util.List<Editable> blueprints() {
+        return models.keySet().stream().filter(t -> t.kind() == Editable.Kind.BLUEPRINT)
+            .sorted(java.util.Comparator.comparing(Editable::name)).toList();
+    }
+
     public static ProjectFileTypes defaults() {
         return new ProjectFileTypes(PlayerBlueprint.class, PlayerState.class, RoomBlueprint.class,
             WorldSave.class, SubmarineBlueprint.class, SubmarineState.class);

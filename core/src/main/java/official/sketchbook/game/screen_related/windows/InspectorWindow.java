@@ -34,6 +34,10 @@ public final class InspectorWindow extends DockedWindow {
     private FileHandle source;
     private Class<?> model;
     private boolean dirty;
+    private int roomId;
+    private Runnable afterSave = () -> {};
+
+    public void onSaved(Runnable action) { afterSave = action; }
 
     public InspectorWindow(Skin skin, BitmapFont font) {
         this.skin = skin;
@@ -55,7 +59,7 @@ public final class InspectorWindow extends DockedWindow {
         setBackground(skin.newDrawable("pixel", Color.valueOf("303236")));
         var header = new Table();
         header.add(label("Inspector")).growX().minWidth(0);
-        header.add(button("Revert", () -> open(source, model))).size(65, 26);
+        header.add(button("Revert", () -> open(source, model, roomId))).size(65, 26);
         header.add(button("Save", this::save)).size(55, 26);
         add(header).growX().pad(5).row();
         rows.top().pad(6);
@@ -70,7 +74,8 @@ public final class InspectorWindow extends DockedWindow {
         add(status).growX().pad(6).row();
     }
 
-    public void open(FileHandle file, Class<?> type) {
+    public void open(FileHandle file, Class<?> type, int roomId) {
+        this.roomId = roomId;
         source = file;
         model = type;
         document = null;
@@ -81,7 +86,16 @@ public final class InspectorWindow extends DockedWindow {
         if (type != null) {
             try {
                 document = new EditorDocument(file, type);
-                pages.push(new Page(file.name(), document.root));
+                var node = document.root;
+                if (roomId > 0 && node.has("rooms")) {
+                    for (var room : node.get("rooms")) {
+                        if (room.getInt("id") == roomId) {
+                            node = room;
+                            break;
+                        }
+                    }
+                }
+                pages.push(new Page(file.name(), node));
                 enums.refresh(Gdx.files.external(SerializationPaths.ROOT + "editor/enumAvailable.json"),
                     document.identifierMetadata());
             } catch (RuntimeException | IOException error) {
@@ -97,6 +111,7 @@ public final class InspectorWindow extends DockedWindow {
             document.save();
             dirty = false;
             status.setText("Saved");
+            afterSave.run();
         } catch (RuntimeException | IOException error) {
             status.setText("Save failed • " + error.getMessage());
         }
@@ -194,6 +209,10 @@ public final class InspectorWindow extends DockedWindow {
                 if (layer.length > 0) sizes.add(layer[0].length + " × " + layer.length);
             }
             return label(sizes.toString());
+        }
+        if (key.equals("world_file") || key.equals("room_id")
+            || (value.parent.has("room_mode") && (key.equals("id") || key.equals("room_mode")))) {
+            return label(value.asString());
         }
         if (key.startsWith("__") || value.isNull()) {
             return label(value.isValue() && !value.isNull() ? value.asString() : "—");

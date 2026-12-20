@@ -14,6 +14,15 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
 
     private boolean upPressed, downPressed, leftPressed, rightPressed;
     private int lastHorizontal;
+    private boolean inputEnabled = true;
+
+    public void setInputEnabled(boolean enabled) {
+        if (inputEnabled && !enabled) {
+            for (int key : keyBindings.keySet()) handleKeyUp(key);
+            player.applyMovementInput(0, 0);
+        }
+        inputEnabled = enabled;
+    }
 
     public PlayerControllerComponent(Player player) {
         this.player = player;
@@ -63,7 +72,7 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
 
     @Override
     public void update(float delta) {
-        if (player == null) return;
+        if (player == null || !inputEnabled) return;
         super.update(delta);
 
         int x = leftPressed && rightPressed ? lastHorizontal : direction(leftPressed, rightPressed);

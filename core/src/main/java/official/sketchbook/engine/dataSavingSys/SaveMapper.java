@@ -161,6 +161,9 @@ public final class SaveMapper {
                 return required ? d.getBooleanRequired(k) : d.getBoolean(k, (boolean) fallback);
             },
             (d, k, v) -> d.put(k, (boolean) v));
+        if (type.isEnum() && type.isAnnotationPresent(SerializedEnum.class)) return new Codec(
+            (d, k, required, fallback) -> Enum.valueOf(type.asSubclass(Enum.class), d.getStringRequired(k)),
+            (d, k, v) -> d.put(k, ((Enum<?>) v).name()));
         if (type == String.class) return new Codec(
             (d, k, required, fallback) -> required ? d.getStringRequired(k) : d.getString(k, (String) fallback),
             (d, k, v) -> d.put(k, (String) v));

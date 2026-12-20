@@ -34,6 +34,12 @@ public class SubmarinePersistence {
         return new SaveContext(objectManager, room).instantiate(state, Submarine.class);
     }
 
+    public Submarine convertToSubmarine(SubmarineState state, PlayableRoom room, String sourceFile) {
+        var submarine = convertToSubmarine(state, room);
+        submarine.bindStateFile(sourceFile);
+        return submarine;
+    }
+
     public Submarine convertToSubmarine(SubmarineBlueprint bp, PlayableRoom room, float spawnX, float spawnY) {
         return new SaveContext(objectManager, room, new Vector2(spawnX, spawnY)).instantiate(bp, Submarine.class);
     }
@@ -50,7 +56,7 @@ public class SubmarinePersistence {
         if (state == null) {
             throw new IllegalStateException("Nenhum save encontrado para o submarino '" + tag + "'");
         }
-        return convertToSubmarine(state, room);
+        return convertToSubmarine(state, room, SubmarineState.fileName(tag));
     }
 
     /**
@@ -65,7 +71,7 @@ public class SubmarinePersistence {
         SubmarineState state = loadStateOrNull(tag);
 
         if (state != null) {
-            return convertToSubmarine(state, room);
+            return convertToSubmarine(state, room, SubmarineState.fileName(tag));
         }
 
         return createSubmarineFromBlueprint(tag, room, fallbackSpawnX, fallbackSpawnY);
@@ -93,7 +99,10 @@ public class SubmarinePersistence {
 
     /// Converte o submarino em uma blueprint e salva o estado atual nos arquivos de save
     public void saveSubmarineState(Submarine submarine) {
-        saveManager.save(SerializationPaths.SaveCategories.vehicles(),
-            SubmarineState.fileName(submarine.getName()), SubmarineState.capture(submarine));
+        String file = submarine.getStateFileName();
+        if (file == null) file = SubmarineState.fileName(submarine.getName());
+        var state = SubmarineState.capture(submarine);
+        state.worldFile = official.sketchbook.game.serialization.SaveSlots.worldFile().name();
+        saveManager.save(SerializationPaths.SaveCategories.vehicles(), file, state);
     }
 }
