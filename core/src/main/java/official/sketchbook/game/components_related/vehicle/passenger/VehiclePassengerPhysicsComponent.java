@@ -1,5 +1,6 @@
 package official.sketchbook.game.components_related.vehicle.passenger;
 
+import java.util.LinkedHashMap;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.physics.box2d.Body;
 import official.sketchbook.game.components_related.interfaces.vehicle.VehiclePassenger;
@@ -12,6 +13,7 @@ import official.sketchbook.game.gameObject_related.vehicle.VehicleSection;
 public class VehiclePassengerPhysicsComponent extends MovableObjectPhysicsComponent implements Component {
 
     private VehicleSection currentSection;
+    private final LinkedHashMap<VehicleSection,Integer> dryContacts = new LinkedHashMap<>();
 
     private MovementComponent moveC;
 
@@ -166,8 +168,34 @@ public class VehiclePassengerPhysicsComponent extends MovableObjectPhysicsCompon
     @Override
     public void nullifyReferences() {
         super.nullifyReferences();
+        dryContacts.clear();
         this.currentSection = null;
         this.moveC = null;
+    }
+
+    /** Cada par de fixtures gera um contato. Só o último encerra a ocupação da seção. */
+    public void dryAreaContact(VehicleSection section, boolean entering) {
+        VehicleSection next = section;
+        if (entering) {
+            if (dryContacts.merge(section,1,Integer::sum) > 1) return;
+        } else {
+            int count = dryContacts.getOrDefault(section,0);
+            if (count == 0) return;
+            if (count > 1) {
+                dryContacts.put(section,count-1);
+                return;
+            }
+            dryContacts.remove(section);
+            if (currentSection != section) return;
+            next = null;
+            for (var remaining : dryContacts.keySet()) next = remaining;
+        }
+
+        var passenger = (VehiclePassenger) object;
+        var previous = currentSection;
+        if (next == null) passenger.onVehicleExit(previous);
+        else passenger.onVehicleEnter(next);
+        passenger.onSectionChanged(previous,next);
     }
 
     public void setCurrentSection(VehicleSection section) {

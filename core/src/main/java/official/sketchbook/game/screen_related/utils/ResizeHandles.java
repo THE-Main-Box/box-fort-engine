@@ -11,19 +11,25 @@ import official.sketchbook.engine.world_gen.blueprint.NodeDrawing;
 /** O arraste preserva o centro local e usa a geometria original durante todo o gesto. */
 public final class ResizeHandles {
     private final Vector2 center = new Vector2(), local = new Vector2();
-    private final Vector2[] handles = {new Vector2(),new Vector2(),new Vector2(),new Vector2()};
+    private static final int[] X = {-1,-1,1,1,-1,1,0,0};
+    private static final int[] Y = {-1,1,-1,1,0,0,-1,1};
+    private final Vector2[] handles = new Vector2[X.length];
+    private int count;
+
     private float width, height, rotation, scale;
     private JsonValue target;
     private float[] vertices;
     private int signX, signY;
 
+    public ResizeHandles() {
+        for (int i=0;i<handles.length;i++) handles[i]=new Vector2();
+    }
+
     public void clear() { target = null; }
 
     public void draw(Batch batch, Texture pixel, NodeDrawing.Shape shape, float x, float y, float angle, float zoom) {
-        JsonValue data = shape.source();
-        if (shape.layer() == NodeDrawing.Layer.DEVICE && !data.has("width"))
-            data = data.has("door_fix_data") ? data.get("door_fix_data") : data.get("fix_data");
-        if (data == null || (!data.isArray() && !data.has("width"))) return;
+        JsonValue data = shape.geometry();
+        if (!data.isArray() && !data.has("width") && !data.has("radius")) return;
         target = data;
         scale = zoom;
         rotation = angle + (data.getFloat("rotation",0)+RotationHandle.parentDegrees(data))*MathUtils.degreesToRadians;
@@ -50,8 +56,9 @@ public final class ResizeHandles {
         if (width<=0 || height<=0) { clear(); return; }
         local.set(center).rotateRad(angle).scl(zoom).add(x,y);
         float pad = vertices == null ? 3 : 9;
-        for (int i=0;i<4;i++) {
-            var point=handles[i].set((i<2?-1:1)*(width*zoom/2+pad),(i%2==0?-1:1)*(height*zoom/2+pad))
+        count = data.getBoolean("is_sensor",false) ? handles.length : 4;
+        for (int i=0;i<count;i++) {
+            var point=handles[i].set(X[i]*(width*zoom/2+pad),Y[i]*(height*zoom/2+pad))
                 .rotateRad(rotation).add(local);
             batch.setColor(.04f,.1f,.15f,1);
             batch.draw(pixel,point.x-5,point.y-5,10,10);
@@ -62,12 +69,19 @@ public final class ResizeHandles {
 
     public ResizeHandles begin(float x, float y) {
         if (target == null) return null;
-        for (int i=0;i<4;i++) if (handles[i].dst2(x,y)<=49) {
-            signX=i<2?-1:1;
-            signY=i%2==0?-1:1;
-            return this;
+        int nearest = -1;
+        float distance = 49;
+        for (int i=0;i<count;i++) {
+            float d = handles[i].dst2(x,y);
+            if (d <= distance) {
+                nearest = i;
+                distance = d;
+            }
         }
-        return null;
+        if (nearest < 0) return null;
+        signX=X[nearest];
+        signY=Y[nearest];
+        return this;
     }
 
     public JsonValue target() { return target; }
@@ -88,7 +102,7 @@ public final class ResizeHandles {
                 vertex.get("y").set(center.y+(vertices[i++]-center.y)*h/height,null);
             }
         } else if (FixtureGeometry.read(target).kind()==FixtureGeometry.Kind.Circle) {
-            target.get("radius").set((Math.abs(local.x)>Math.abs(local.y)?w:h)/2,null);
+            target.get("radius").set((Math.abs(local.x*signX)>Math.abs(local.y*signY)?w:h)/2,null);
         } else {
             target.get("width").set(w,null);
             target.get("height").set(h,null);

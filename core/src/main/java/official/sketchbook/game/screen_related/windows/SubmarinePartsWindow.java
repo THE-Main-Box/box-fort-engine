@@ -1,13 +1,15 @@
 package official.sketchbook.game.screen_related.windows;
 
 import com.badlogic.gdx.scenes.scene2d.ui.Skin;
+import com.badlogic.gdx.scenes.scene2d.ui.TextButton;
+import com.badlogic.gdx.scenes.scene2d.Actor;
+import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
 import com.badlogic.gdx.utils.JsonValue;
 import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.game.components_related.interfaces.interaction.*;
 import official.sketchbook.game.components_related.vehicle.base.VehicleComponentTypeRegistry;
 import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDockComponent;
 import official.sketchbook.game.serialization.editor.SubmarineEdits;
-import official.sketchbook.game.serialization.editor.WallDoor;
 
 import java.util.Map;
 import java.util.function.Consumer;
@@ -56,7 +58,6 @@ final class SubmarinePartsWindow extends EditorPopup {
         option("+ Node", () -> finish(SubmarineEdits.node(submarine)));
         if (submarine.has("nodes") && submarine.get("nodes").size > 0) {
             option("+ Part", () -> chooseNode(selected, node -> finish(SubmarineEdits.part(node))));
-            option("+ Top door", () -> choosePart(selected, part -> doorOpening(WallDoor.ceiling(part))));
             option("+ Wall", () -> choosePart(selected, part -> finish(SubmarineEdits.wall(part))));
             option("+ Interior", () -> choosePart(selected, part -> finish(SubmarineEdits.interior(part))));
             option("Components  >", () -> components(selected));
@@ -79,26 +80,8 @@ final class SubmarinePartsWindow extends EditorPopup {
                 var spec = entry.getValue().getAnnotation(Editable.class);
                 if (spec != null) option("+ " + spec.name(), () -> finish(SubmarineEdits.component(node,entry.getKey())));
             });
-            option("+ Top door", () -> choosePart(node, part -> doorOpening(WallDoor.ceiling(part))));
             if (submarine.get("nodes").size>1) option("Choose another node", () -> components(null));
         });
-    }
-
-    void doorOpening(JsonValue wall) {
-        if (!WallDoor.supports(wall)) {
-            status.setText("Choose a rectangular wall in the hierarchy");
-            return;
-        }
-        clearRows();
-        getTitleLabel().setText("Door  /  Cut opening");
-        float length = WallDoor.length(wall);
-        rows.add(label("Split wall at center and install a door")).row();
-        rows.add(label("Wall length  " + length + " px")).row();
-        for (int width : new int[]{24,32,40,48,64,80,96}) {
-            if (width <= length-2)
-                option("Install door  /  " + width + " px", () -> finish(WallDoor.install(wall,width)));
-        }
-        if (length < 26) status.setText("Wall too short for a 24 px door");
     }
 
     private String nodeName(JsonValue node) {
@@ -138,20 +121,25 @@ final class SubmarinePartsWindow extends EditorPopup {
         clearRows();
         var node = trigger.parent.parent;
         String source = trigger.getString("id");
-        getTitleLabel().setText("Connect  /  Choose target");
-        rows.add(label(nodeName(node)+"  /  "+name(trigger))).row();
+        getTitleLabel().setText("Wiring  /  Toggle links");
+        rows.add(label("From   "+nodeName(node)+"  /  "+name(trigger))).row();
         for (var target : node.get("component_list")) {
             if (target == trigger || !supports(target,WirableObjectII.class)) continue;
             String id = target.getString("id");
             var wire = SubmarineEdits.connection(node,source,id);
-            if (wire == null) option("Connect  /  "+name(target), () -> {
-                SubmarineEdits.wire(node,source,id);
-                finish(trigger);
+            var toggle = new TextButton((wire == null ? "[   ]   " : "[x]   ")+name(target),skin);
+            toggle.setChecked(wire != null);
+            toggle.addListener(new ChangeListener() {
+                @Override public void changed(ChangeEvent event, Actor actor) {
+                    var current = SubmarineEdits.connection(node,source,id);
+                    if (current == null) SubmarineEdits.wire(node,source,id);
+                    else SubmarineEdits.disconnectTarget(current,id);
+                    added.accept(trigger);
+                    toggle.setText((current == null ? "[x]   " : "[   ]   ")+name(target));
+                }
             });
-            else option("Disconnect  /  "+name(target), () -> {
-                SubmarineEdits.disconnectTarget(wire,id);
-                finish(trigger);
-            });
+            toggle.getLabel().setEllipsis(true);
+            rows.add(toggle).height(28).row();
         }
         if (rows.getChildren().size == 1) status.setText("Add a compatible target to this node");
         option("< Choose another trigger", this::triggers);

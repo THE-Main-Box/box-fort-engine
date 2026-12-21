@@ -3,6 +3,7 @@ package official.sketchbook.game.screen_related.windows;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import official.sketchbook.game.serialization.editor.SubmarineEdits;
+import official.sketchbook.game.serialization.editor.WallSplit;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.Batch;
@@ -36,6 +37,7 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
     private final Vector2 marker = new Vector2();
     private JsonValue sampled;
     private String sample;
+    WallSplit split;
     JsonValue selection;
     Layer filter;
 
@@ -106,6 +108,11 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
                 if (!inspector.canEdit()) return false;
                 boolean right = button == Input.Buttons.RIGHT;
                 if (!right && button != Input.Buttons.LEFT) return false;
+                if (split != null) {
+                    if (right) return false;
+                    moveCut(x,y);
+                    return true;
+                }
                 if (hull.drawing()) {
                     if (right) hull.undo();
                     else for (var section : sections)
@@ -113,13 +120,13 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
                     return true;
                 }
                 if (right && !editingHull()) return false;
-                if (!right && (hit = rotation.begin(x+drawX,y+drawY)) != null) {
+                resize = right ? null : handles.begin(x+drawX,y+drawY);
+                if (!right && resize == null && (hit = rotation.begin(x+drawX,y+drawY)) != null) {
                     rotating = rotation;
                     rotation = new RotationHandle();
                     dragged = true;
                     return true;
                 }
-                resize = right ? null : handles.begin(x+drawX,y+drawY);
                 if (resize != null) handles = new ResizeHandles();
                 if (resize != null) hit = resize.target();
                 else if (!right && (hit = rotation.pivot(x+drawX,y+drawY)) != null) {
@@ -145,6 +152,7 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
                     originY = panY+y;
                     return;
                 }
+                if (split != null) { moveCut(x,y); return; }
                 if (hit == null || event.isTouchFocusCancel()) return;
                 if (rotating != null) {
                     rotating.drag(x+drawX,y+drawY,Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT)
@@ -177,6 +185,11 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
         fit();
     }
 
+    private void moveCut(float x,float y) {
+        for (var section : sections)
+            if (section.node == split.node) split.point(local(section,x,y),grid());
+    }
+
     void build(JsonValue submarine, List<PaletteColor> palette) {
         sampled = null;
         sections.clear();
@@ -187,7 +200,7 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
         var point = new Vector2();
         for (var node : submarine.get("nodes")) {
             var drawing = new NodeDrawing();
-            drawing.build(node,filter == Layer.DEVICE,selection);
+            drawing.build(split != null && split.node == node ? split.preview : node,filter == Layer.DEVICE,selection);
             drawing.applyPalette(palette);
             var section = new Section(node, drawing, node.getFloat("offset_x", 0), node.getFloat("offset_y", 0),
                 node.getFloat("rotation", 0) * MathUtils.degreesToRadians);
@@ -215,7 +228,7 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
     boolean matchesFilter(JsonValue source) {
         if (filter == null) return true;
         for (var section : sections) for (var shape : section.drawing.shapes) {
-            if (shape.layer() == filter && (shape.source() == source || shape.source() == source.parent)) return true;
+            if (shape.layer() == filter && shape.matches(source)) return true;
         }
         return false;
     }
@@ -337,6 +350,12 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
             float x = getX()+originX+section.x*scale, y = getY()+originY+section.y*scale;
             var drawing = section.drawing;
             drawing.drawPreview(batch,pixel,x,y,section.radians,scale,filter,selection);
+            if (split != null) {
+                if (section.node == split.node) {
+                    drawing.drawOutlines(batch,pixel,x,y,section.radians,scale,split.first,split.second,filter);
+                }
+                continue;
+            }
             drawing.drawOutlines(batch, pixel, x, y, section.radians, scale, selection, filter);
             if (editingHull() && section.node.has("exterior")) {
                 batch.setColor(.6f,.85f,1,1);
@@ -358,10 +377,7 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
             for (var shape : drawing.shapes) {
                 if (editingHull() && (hull.drawing() || selection != shape.source())) continue;
                 if (filter != null && filter != shape.layer()) continue;
-                var source = shape.source();
-                if (selection != null && (selection == source || (source.isArray() && selection.parent == source)
-                    || (shape.layer()==Layer.DEVICE && selection.parent==source
-                        && ("door_fix_data".equals(selection.name) || "fix_data".equals(selection.name))))) {
+                if (shape.matches(selection)) {
                     handles.draw(batch,pixel,shape,x,y,section.radians,scale);
                 }
             }
