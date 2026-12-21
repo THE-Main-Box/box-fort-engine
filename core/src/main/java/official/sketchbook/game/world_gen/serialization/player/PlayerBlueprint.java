@@ -36,7 +36,7 @@ public final class PlayerBlueprint implements EmbeddedSaveData {
         bp.rotation = transform.rotation.z;
         bp.mass = liquid.getMass();
         bp.volume = liquid.getVolume();
-        bp.canInteract = liquid.isCanInteract();
+        bp.canInteract = liquid.isInteractionEnabled();
         bp.forcedNeutralMass = player.isForcedNeutralMass();
         return bp;
     }

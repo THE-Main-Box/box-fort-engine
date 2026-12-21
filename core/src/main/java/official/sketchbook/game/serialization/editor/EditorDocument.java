@@ -93,6 +93,7 @@ public final class EditorDocument {
         var loaded = decode(root);
         if (loaded instanceof SubmarineState state) loaded = state.submarine;
         if (loaded instanceof SubmarineBlueprint sub) {
+            if (sub.nodes.isEmpty()) throw new IOException("Add a node before saving");
             SubmarineEdits.validateConnections(sub);
             for (var node : sub.nodes) {
                 if (!node.exterior.isEmpty()) HullFixtures.polygons(node.exterior);

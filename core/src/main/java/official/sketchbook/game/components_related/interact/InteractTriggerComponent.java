@@ -8,16 +8,16 @@ import official.sketchbook.game.components_related.interfaces.interaction.Proxim
 import official.sketchbook.engine.components.interfaces.util.Component;
 import official.sketchbook.engine.components.objects.TimerComponent;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Set;
 
 public class InteractTriggerComponent implements Component {
 
     /// Objeto dono do componente
     private InteractionTriggerer triggererObject;
 
-    /// Lista de objetos capazes de interagirmos
-    private List<InteractableObjectII> interactableList;
+    // Várias fixtures do mesmo ator podem tocar o mesmo sensor simultaneamente.
+    private final LinkedHashMap<InteractableObjectII,Integer> contacts = new LinkedHashMap<>();
 
     /// Cache do objeto interativo mais próximo
     private InteractableObjectII cachedNearest;
@@ -39,7 +39,6 @@ public class InteractTriggerComponent implements Component {
     public InteractTriggerComponent(InteractionTriggerer triggererObject) {
         this.triggererObject = triggererObject;
 
-        this.interactableList = new ArrayList<>();
         this.holdTimer = new TimerComponent();
 
         initObject();
@@ -54,10 +53,7 @@ public class InteractTriggerComponent implements Component {
 
     /// Adiciona um objeto e notifica uma atualização
     public void addInteractable(InteractableObjectII interactable) {
-        //Se a lista não possuir o objeto a ser mandado
-        if (interactableList.contains(interactable)) return;
-        //Adicionamos
-        interactableList.add(interactable);
+        if (contacts.merge(interactable,1,Integer::sum) > 1) return;
         //Marcamos para atualizar a pipeline
         nearestDirty = true;
 
@@ -69,8 +65,13 @@ public class InteractTriggerComponent implements Component {
 
     /// Remove um objeto e notifica uma atualização
     public void removeInteractable(InteractableObjectII interactable) {
-        //Se o objeto existir e foi removido
-        if (!interactableList.remove(interactable)) return;
+        int count = contacts.getOrDefault(interactable,0);
+        if (count == 0) return;
+        if (count > 1) {
+            contacts.put(interactable,count-1);
+            return;
+        }
+        contacts.remove(interactable);
         //Marcamos para atualizar a pipeline
         nearestDirty = true;
         //Se o que foi removido foi o que estava mais próximo e estávamos segurando para interagir,
@@ -181,9 +182,9 @@ public class InteractTriggerComponent implements Component {
     }
 
     ///Cálcula o objeto interativo próximo
-    private static InteractableObjectII computeNearest(
-        List<InteractableObjectII> list,
-        Vector2 origin
+    private static <T extends InteractableObjectII> T computeNearest(
+        Set<InteractableObjectII> list,
+        Vector2 origin, Class<T> type
     ) {
         //Early exit para lidar com listas vázias, e evitar alocação de dados real durante runtime
         if(list.isEmpty()) return null;
@@ -195,11 +196,9 @@ public class InteractTriggerComponent implements Component {
         float nearestDist = Float.MAX_VALUE;
 
         //Para cada objeto da lista de interativos passada
-        for (int i = 0; i < list.size(); i++) {
-
-            InteractableObjectII obj = list.get(i);
+        for (var obj : list) {
             //Se o objeto não puder interagir ignoramos ele
-            if (!obj.canInteract()) continue;
+            if (!type.isInstance(obj) || !obj.canInteract()) continue;
             //Tentamos obter a distancia usando o "Vector2" presente para obter as coordenadas
             float dist = origin.dst2(obj.getCoordinatesInMeters());
 
@@ -213,12 +212,20 @@ public class InteractTriggerComponent implements Component {
         }
 
         //Retornamos o que pudermos
-        return nearest;
+        return type.cast(nearest);
+    }
+
+    public boolean inRange(InteractableObjectII target) {
+        return !disposed && contacts.containsKey(target);
+    }
+
+    public <T extends InteractableObjectII> T nearest(Class<T> type) {
+        return computeNearest(contacts.keySet(),triggererObject.getCoordinatesInMeters(),type);
     }
 
     ///Tenta buscar o objeto interativo mais próximo
     private InteractableObjectII computeNearest() {
-        return computeNearest(interactableList, triggererObject.getCoordinatesInMeters());
+        return nearest(InteractableObjectII.class);
     }
 
     // --- Helpers ---
@@ -235,12 +242,12 @@ public class InteractTriggerComponent implements Component {
 
     @Override
     public void executeDispose() {
-        interactableList.clear();
+        contacts.clear();
     }
 
     @Override
     public void nullifyReferences() {
-        interactableList = null;
+        contacts.clear();
         triggererObject = null;
         cachedNearest = null;
     }

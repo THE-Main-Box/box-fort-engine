@@ -16,7 +16,8 @@ public abstract class LiquidInteractionComponent implements Component {
 
     protected final MovementComponent moveC;
 
-    protected boolean canInteract = true;
+    private boolean canInteract = true;
+    private boolean sheltered;
     protected boolean inLiquid;
     protected boolean needsUpdateCurrentLiquidData = true;
     protected boolean needsUpdateCurrentRegion = true;
@@ -143,13 +144,29 @@ public abstract class LiquidInteractionComponent implements Component {
         floatEffectValue = 0;
     }
 
-    public boolean isCanInteract() {
+    /** Permissão persistente, independente da posição atual do objeto. */
+    public boolean isInteractionEnabled() {
         return canInteract;
     }
 
-    public void setCanInteract(boolean canInteract) {
-        if (this.canInteract == canInteract) return;
-        this.canInteract = canInteract;
+    public boolean isCanInteract() {
+        return canInteract && !sheltered;
+    }
+
+    public void setCanInteract(boolean enabled) {
+        canInteract = enabled;
+        if (!enabled) stopInteraction();
+    }
+
+    /** Mantém os contatos com a água para retomar a simulação ao sair da área seca. */
+    public void setSheltered(boolean sheltered) {
+        this.sheltered = sheltered;
+        if (sheltered) stopInteraction();
+    }
+
+    private void stopInteraction() {
+        cachedSubmersionFraction = 0;
+        applyChange(false);
     }
 
     public float getMass() {
@@ -184,7 +201,7 @@ public abstract class LiquidInteractionComponent implements Component {
     }
 
     public boolean isSubmergedAtLeast(float fraction) {
-        return canInteract && inLiquid && cachedSubmersionFraction + 0.00001f >= fraction;
+        return isCanInteract() && inLiquid && cachedSubmersionFraction + 0.00001f >= fraction;
     }
 
     public float getCachedSubmersionFraction() {
@@ -209,7 +226,7 @@ public abstract class LiquidInteractionComponent implements Component {
 
     /** Usa o mesmo líquido que determina a resistência física nas regiões sobrepostas. */
     public LiquidData getMovementLiquid() {
-        return inLiquid && canInteract ? highestDragLiquidBuffer : null;
+        return inLiquid && isCanInteract() ? highestDragLiquidBuffer : null;
     }
 
     public boolean isInLiquid() {

@@ -37,6 +37,9 @@ public final class VehicleBallastTankComponent extends VehicleBaseComponent
             return new BallastConfig(MathUtils.clamp(percent, 0, 100) / 100f);
         }
 
+        @Override public float fraction() { return fillRatio; }
+        @Override public BallastConfig atFraction(float fraction) { return new BallastConfig(fraction); }
+
         @Override public String displayValue() { return Math.round(fillRatio*100) + "%"; }
 
         public static BallastConfig read(SaveData data) {

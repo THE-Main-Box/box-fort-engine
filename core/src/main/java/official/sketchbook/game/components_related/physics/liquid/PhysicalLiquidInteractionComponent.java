@@ -263,14 +263,14 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
 
     @Override
     public void update(float delta) {
-        if (canInteract && !waveContacts.isEmpty()) updateWaveContacts(delta);
+        if (isCanInteract() && !waveContacts.isEmpty()) updateWaveContacts(delta);
         updateLiquidState();
         updateSimulation(delta);
     }
 
     @Override
     protected void updateSimulation(float delta) {
-        boolean shouldSimulate = canInteract && !liquidAndRegionMap.isEmpty();
+        boolean shouldSimulate = isCanInteract() && !liquidAndRegionMap.isEmpty();
 
         cachedSubmersionFraction = shouldSimulate ? sampleSubmersion() : 0f;
         applyChange(shouldSimulate);

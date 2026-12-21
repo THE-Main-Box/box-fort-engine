@@ -262,6 +262,23 @@ public class JumpComponent implements Component {
 
     }
 
+    /** O controlador já confirmou o contato com um suporte escalável. */
+    public void jumpFromSupport() {
+        if (!yAxis.canMove) return;
+        jumpBufferTimer.stop();
+        jumpBufferTimer.reset();
+        launch();
+    }
+
+    private void launch() {
+        physicsC.applyTrajectoryImpulse(jumpForce,0);
+        jumpedFromGround = true;
+        jumping = true;
+        falling = false;
+        coyoteTimer.stop();
+        coyoteTimer.reset();
+    }
+
     /// Pula ou cancela um pulo
     private void executeJump(boolean cancel) {
         if (!cancel && yAxis.canMove) {
@@ -278,18 +295,7 @@ public class JumpComponent implements Component {
                     );
                 }
 
-                // Aplica o impulso inicial do pulo
-                physicsC.applyTrajectoryImpulse(
-                    jumpForce,
-                    0
-                );
-
-                jumpedFromGround = true;
-                jumping = true;
-                falling = false;
-
-                coyoteTimer.stop();
-                coyoteTimer.reset();
+                launch();
             }
         } else {
             if (jumping && toMeters(yAxis.velocity)> fallSpeedAfterJCancel) {

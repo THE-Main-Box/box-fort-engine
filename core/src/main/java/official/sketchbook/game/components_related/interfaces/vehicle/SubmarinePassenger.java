@@ -26,7 +26,7 @@ public interface SubmarinePassenger extends VehiclePassenger, ObjectMassContribu
     default void onVehicleExit(VehicleSection section) {
         if (section instanceof SubmarineNode) {
             getVehiclePassengerPhysicsC().setCurrentSection(null);
-            getLiquidInteractionC().setCanInteract(true);
+            getLiquidInteractionC().setSheltered(false);
         }
     }
 
@@ -34,7 +34,7 @@ public interface SubmarinePassenger extends VehiclePassenger, ObjectMassContribu
     default void onVehicleEnter(VehicleSection newSection) {
         if (newSection instanceof SubmarineNode) {
             getVehiclePassengerPhysicsC().setCurrentSection(newSection);
-            getLiquidInteractionC().setCanInteract(false);
+            getLiquidInteractionC().setSheltered(true);
         }
     }
 

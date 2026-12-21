@@ -2,10 +2,15 @@ package official.sketchbook.game.screen_related.windows;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
+import com.badlogic.gdx.math.MathUtils;
+import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.Batch;
 import com.badlogic.gdx.scenes.scene2d.Actor;
+import com.badlogic.gdx.scenes.scene2d.InputListener;
+import com.badlogic.gdx.scenes.scene2d.InputEvent;
+import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
 import com.badlogic.gdx.scenes.scene2d.Touchable;
 import com.badlogic.gdx.scenes.scene2d.ui.*;
 import com.badlogic.gdx.utils.viewport.ScreenViewport;
@@ -30,12 +35,22 @@ public final class ControllerHud extends MenuPanel {
     private VehicleControllerComponent controller;
     private Player player;
     private int cursor;
+    private float preferredWidth = 510, preferredHeight;
+    private float left = Float.NaN, top;
+    private final Slider.SliderStyle sliderStyle = new Slider.SliderStyle();
 
     public ControllerHud(Main app) {
         super(app,new ScreenViewport(),15);
         style.up=skin.newDrawable("pixel",Color.valueOf("384453"));
         style.down=style.checked=skin.newDrawable("pixel",Color.valueOf("19695E"));
         style.over=skin.newDrawable("pixel",Color.valueOf("46617C"));
+        sliderStyle.background = skin.newDrawable("pixel",Color.valueOf("384453"));
+        sliderStyle.knobBefore = skin.newDrawable("pixel",Color.valueOf("389B95"));
+        sliderStyle.background.setMinHeight(5);
+        sliderStyle.knobBefore.setMinHeight(5);
+        sliderStyle.knob = skin.newDrawable("pixel",Color.valueOf("BDEEEB"));
+        sliderStyle.knob.setMinWidth(12);
+        sliderStyle.knob.setMinHeight(18);
         panel.setBackground(skin.newDrawable("pixel",Color.valueOf("141A22F5")));
         panel.pad(12);
         rows.top();
@@ -80,8 +95,81 @@ public final class ControllerHud extends MenuPanel {
         return label;
     }
 
+    private TextButton pushButton(String text, Runnable action) {
+        var button = new TextButton(text,skin);
+        button.addListener(new ChangeListener() {
+            @Override public void changed(ChangeEvent event, Actor actor) {
+                event.cancel();
+                action.run();
+            }
+        });
+        return button;
+    }
+
+    private void resizePanel() {
+        float width = Math.min(preferredWidth,Math.max(1,stage.getWidth()-16));
+        float height = preferredHeight > 0 ? preferredHeight : Math.max(150,rows.getPrefHeight()+96);
+        panel.setSize(width,Math.min(height,Math.max(1,stage.getHeight()-16)));
+        if (Float.isNaN(left)) {
+            panel.setPosition(stage.getWidth()/2,stage.getHeight()/2,Align.center);
+        } else {
+            placePanel(left,top);
+        }
+    }
+
+    private void placePanel(float x,float y) {
+        left = MathUtils.clamp(x,0,Math.max(0,stage.getWidth()-panel.getWidth()));
+        top = MathUtils.clamp(y,0,Math.max(0,stage.getHeight()-panel.getHeight()));
+        panel.setPosition(Math.round(left),Math.round(stage.getHeight()-top),Align.topLeft);
+    }
+
+    private Actor dragHandle() {
+        var title = label("::   Terminal  /  "+controller.getId(),Color.SKY);
+        title.setTouchable(Touchable.enabled);
+        title.addListener(new InputListener() {
+            private float dx,dy;
+            @Override public boolean touchDown(InputEvent event,float x,float y,int pointer,int button) {
+                if (button != Input.Buttons.LEFT) return false;
+                dx = event.getStageX()-panel.getX();
+                dy = event.getStageY()-panel.getTop();
+                return true;
+            }
+
+            @Override public void touchDragged(InputEvent event,float x,float y,int pointer) {
+                placePanel(event.getStageX()-dx,stage.getHeight()-event.getStageY()+dy);
+            }
+        });
+        return title;
+    }
+
+    private Actor resizeHandle() {
+        var grip = label("//",Color.SKY);
+        grip.setAlignment(Align.center);
+        grip.setTouchable(Touchable.enabled);
+        grip.addListener(new InputListener() {
+            private float x,y,width,height;
+            @Override public boolean touchDown(InputEvent event,float localX,float localY,int pointer,int button) {
+                if (button != Input.Buttons.LEFT) return false;
+                x = event.getStageX();
+                y = event.getStageY();
+                left = panel.getX();
+                top = stage.getHeight()-panel.getTop();
+                width = panel.getWidth();
+                height = panel.getHeight();
+                return true;
+            }
+
+            @Override public void touchDragged(InputEvent event,float localX,float localY,int pointer) {
+                preferredWidth = Math.max(350,Math.min(stage.getWidth()-16,width+event.getStageX()-x));
+                preferredHeight = Math.max(150,Math.min(stage.getHeight()-16,height-event.getStageY()+y));
+                resizePanel();
+            }
+        });
+        return grip;
+    }
+
     private TextButton arrow(int direction,Runnable action) {
-        var button = createButton("",action);
+        var button = pushButton("",action);
         var icon = new Actor() {
             @Override public void draw(Batch batch,float alpha) {
                 float old=batch.getPackedColor();
@@ -97,15 +185,35 @@ public final class ControllerHud extends MenuPanel {
         return button;
     }
 
+    private Slider slider(Table controls,int index,float min,float max,java.util.function.Consumer<Float> change) {
+        var slider = new Slider(min,max,.01f,false,sliderStyle);
+        slider.setDisabled(min == max);
+        slider.addListener(new ChangeListener() {
+            @Override public void changed(ChangeEvent event,Actor actor) {
+                cursor = index;
+                change.accept(Math.round(slider.getValue()*100)/100f);
+            }
+        });
+        controls.row();
+        controls.add(slider).colspan(4).growX().minWidth(0).height(24).padTop(3);
+        return slider;
+    }
+
+    private static void sync(Slider slider,float value) {
+        if (slider.isDragging()) return;
+        slider.setProgrammaticChangeEvents(false);
+        slider.setValue(value);
+        slider.setProgrammaticChangeEvents(true);
+    }
+
     private void rebuild() {
         refresh.clear();
         groupRows.clear();
         rows.clearChildren();
         panel.clearChildren();
-        float width=Math.min(510,stage.getWidth()-16);
         var header=new Table();
-        header.add(label("Terminal  /  "+controller.getId(),Color.SKY)).growX().minWidth(0);
-        header.add(createButton("Esc   Close",this::close)).size(106,30);
+        header.add(dragHandle()).growX().height(30).minWidth(0);
+        header.add(pushButton("Esc   Close",this::close)).size(106,30);
         panel.add(header).growX().padBottom(8).row();
         boolean anySwitch = false, anyApply = false;
         for (var group : controller.getGroups()) {
@@ -120,13 +228,9 @@ public final class ControllerHud extends MenuPanel {
             refresh.add(() -> title.setColor(cursor==index ? Color.SKY : Color.WHITE));
             if (channel.hasApply()) {
                 anyApply = true;
-                var apply = createButton("Apply", () -> {
+                var apply = pushButton("Apply", () -> {
                     cursor=index;
                     channel.apply();
-                });
-                apply.setProgrammaticChangeEvents(false);
-                apply.addListener(new com.badlogic.gdx.scenes.scene2d.utils.ChangeListener() {
-                    @Override public void changed(ChangeEvent event, Actor actor) { apply.setChecked(false); }
                 });
                 line.add(apply).size(88,30).padRight(4);
             }
@@ -171,15 +275,20 @@ public final class ControllerHud extends MenuPanel {
                     var up=arrow(1,()->{ cursor=index; channel.adjust(motor,1); });
                     controls.add(down).size(40,27).padRight(2);
                     controls.add(up).size(40,27);
+                    var power = slider(controls,index,motor.getMinPower(),motor.getMaxPower(),
+                        value -> channel.setPower(motor,value));
                     refresh.add(() -> {
                         var config=(VehicleEngineConfig)group.getConfig(motor);
-                        state.setText(motor.isBroken() ? "Broken" : String.format(Locale.ROOT,"Power  %.1f",config.power()));
+                        sync(power,config.power());
+                        state.setText(motor.isBroken() ? "Broken" : String.format(Locale.ROOT,"Power  %.2f",config.power()));
                     });
                 } else if (channel.value(target) != null) {
                     controls.add(state).width(146);
                     controls.add(arrow(-1,()->{ cursor=index; channel.adjust(target,-1); })).size(40,27).padRight(2);
                     controls.add(arrow(1,()->{ cursor=index; channel.adjust(target,1); })).size(40,27);
+                    var setting = slider(controls,index,0,1,value -> channel.setFraction(target,value));
                     refresh.add(() -> {
+                        sync(setting,channel.value(target).fraction());
                         String current = target instanceof VehicleBallastTankComponent tank
                             ? "Fill " + Math.round(tank.getFillRatio()*100) + "% > " : "";
                         state.setText(current + channel.value(target).displayValue());
@@ -193,10 +302,13 @@ public final class ControllerHud extends MenuPanel {
         }
         if (groupRows.isEmpty()) rows.add(label("No commands configured",Color.LIGHT_GRAY)).growX().row();
         panel.add(scroll).grow().minSize(0).row();
-        panel.add(label("Left / Right   Select     Up / Down   Adjust" + (anyApply ? "     Enter   Apply" : anySwitch ? "     Enter   Switch" : ""), Color.LIGHT_GRAY))
-            .growX().minWidth(0).padTop(8);
-        panel.setSize(width,Math.min(stage.getHeight()-16,Math.max(150,rows.getPrefHeight()+96)));
-        panel.setPosition((stage.getWidth()-width)/2,(stage.getHeight()-panel.getHeight())/2);
+        var footer = new Table();
+        footer.add(label("Left / Right   Select     Up / Down   Adjust" + (anyApply ? "     Enter   Apply" : anySwitch ? "     Enter   Switch" : ""), Color.LIGHT_GRAY))
+            .growX().minWidth(0);
+        footer.add(resizeHandle()).size(26,22);
+        panel.add(footer).growX().minWidth(0).padTop(6);
+        refresh.forEach(Runnable::run);
+        resizePanel();
         scroll.setScrollY(0);
     }
 

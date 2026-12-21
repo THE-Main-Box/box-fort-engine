@@ -75,6 +75,11 @@ public final class ControllerChannel {
         if (config != null) pending.put(target, config.adjusted(direction));
     }
 
+    public void setFraction(WiringControllableObjectII target,float fraction) {
+        var config = value(target);
+        if (config != null) pending.put(target,config.atFraction(MathUtils.clamp(fraction,0,1)));
+    }
+
     public void apply() {
         for (var target : group.getTargets()) {
             var config = value(target);
@@ -88,8 +93,12 @@ public final class ControllerChannel {
 
     public void adjust(VehicleEngineComponent motor,int direction) {
         if (!(group.getConfig(motor) instanceof VehicleEngineConfig command)) return;
-        float next = MathUtils.clamp(Math.round(command.power()*10 + direction)/10f,
-            motor.getMinPower(),motor.getMaxPower());
+        setPower(motor,Math.round(command.power()*100 + direction*10)/100f);
+    }
+
+    public void setPower(VehicleEngineComponent motor,float power) {
+        if (!(group.getConfig(motor) instanceof VehicleEngineConfig command)) return;
+        float next = MathUtils.clamp(power,motor.getMinPower(),motor.getMaxPower());
         boolean running = engaged() && motor.isActive();
         group.setConfig(motor,new VehicleEngineConfig(next,command.active()));
         if (running) motor.setPower(next);

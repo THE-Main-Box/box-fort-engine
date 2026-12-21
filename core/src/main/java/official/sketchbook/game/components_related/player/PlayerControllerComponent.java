@@ -3,7 +3,12 @@ package official.sketchbook.game.components_related.player;
 import official.sketchbook.engine.components.base.KeyBoundControllerComponent;
 import official.sketchbook.game.components_related.vehicle.pieces.logical.VehicleControllerComponent;
 import official.sketchbook.game.gameObject_related.player.Player;
+import official.sketchbook.game.components_related.interfaces.interaction.Climbable;
+import official.sketchbook.game.components_related.interfaces.interaction.ProximityInteractableObjectII;
+import official.sketchbook.game.components_related.movement.ClimbMotion;
 import official.sketchbook.game.util.values.ControlKeys;
+
+import static official.sketchbook.PhysicsConfiguration.toMeters;
 
 public class PlayerControllerComponent extends KeyBoundControllerComponent {
 
@@ -11,12 +16,15 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
 
     public Player player;
 
+    private final ClimbMotion motion = new ClimbMotion();
+    private Climbable support;
     private boolean upPressed, downPressed, leftPressed, rightPressed;
     private int lastHorizontal;
     private boolean inputEnabled = true;
 
     public void setInputEnabled(boolean enabled) {
         if (inputEnabled && !enabled) {
+            support = null;
             terminalRequest = null;
             for (int key : keyBindings.keySet()) handleKeyUp(key);
             player.applyMovementInput(0, 0);
@@ -48,7 +56,22 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
         return request;
     }
 
+    public void climb(Climbable target) {
+        if (!inputEnabled || Boolean.TRUE.equals(keyStates.get(ControlKeys.jump)) || target == null || !player.getTriggerC().inRange(target) || !target.canInteract()) return;
+        support = target;
+        player.applyMovementInput(0,0);
+        var data = player.getMoveC().dataComponent;
+        data.xAxis.resetMovement();
+        data.yAxis.resetMovement();
+    }
+
     public void interact(boolean pressed) {
+        if (pressed && support != null) {
+            var nearby = player.getTriggerC().nearest(ProximityInteractableObjectII.class);
+            if (nearby != null && nearby != support) nearby.interact(player);
+            else support = null;
+            return;
+        }
         if (pressed) {
             player.getTriggerC().onInteractPress();
         } else {
@@ -57,14 +80,26 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
     }
 
     public void up(boolean pressed) {
-//        this.upPressed = pressed;
+        upPressed = pressed;
+        if (pressed && support == null) climb(player.getTriggerC().nearest(Climbable.class));
     }
 
     public void down(boolean pressed) {
-        this.downPressed = pressed;
+        downPressed = pressed;
+        if (pressed && support == null) climb(player.getTriggerC().nearest(Climbable.class));
     }
 
     public void jump(boolean pressed) {
+        if (pressed && support != null) {
+            var current = support;
+            support = null;
+            if (current.canInteract() && player.getTriggerC().inRange(current)) {
+                motion.release(player.getBody(),current);
+                player.getMoveC().dataComponent.yAxis.resetMovement();
+                player.getJumpC().jumpFromSupport();
+                return;
+            }
+        }
         player.jump(!pressed);
     }
 
@@ -86,9 +121,19 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
         int x = leftPressed && rightPressed ? lastHorizontal : direction(leftPressed, rightPressed);
         if (x != 0) player.getTransform().mirrorX = x < 0;
 
-        int y = direction(downPressed, upPressed);
+        if (support != null) {
+            int climbDirection = direction(downPressed,upPressed);
+            if ((x != 0 && climbDirection == 0) || !support.canInteract() || !player.getTriggerC().inRange(support)) support = null;
+            else {
+                var walk = player.getMoveC().dataComponent.xAxis;
+                float speed = toMeters(Math.min(walk.maxMoveVel,walk.maxVel));
+                boolean atEnd = motion.move(player.getBody(),support,climbDirection,speed,delta);
+                if (!atEnd || x == 0) return;
+                support = null;
+            }
+        }
+        int y = downPressed ? -1 : 0;
         if (player.getLiquidInteractionC().isInLiquid() && !canSwimUp()) {
-            y = Math.min(y, 0);
             var axis = player.getMoveC().dataComponent.yAxis;
             if (axis.velocity > 0) {
                 axis.resetMovement();
@@ -112,6 +157,7 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
     public void initObject() {}
 
     public void nullifyReferences() {
+        support = null;
         player = null;
     }
 

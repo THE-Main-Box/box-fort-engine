@@ -6,6 +6,7 @@ import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.JsonValue;
 import official.sketchbook.game.serialization.editor.SubmarineEdits;
+import official.sketchbook.engine.world_gen.blueprint.FixtureGeometry;
 
 /** O pivô é a origem local da peça. O arraste usa a diferença angular no espaço da tela. */
 public final class RotationHandle {
@@ -89,9 +90,14 @@ public final class RotationHandle {
             center.rotateRad(angle).scl(scale).add(x,y);
         }
         float degrees = angle*MathUtils.radiansToDegrees + parent + (item == node ? 0 : degrees(item));
-        knob.set(36,0).rotateDeg(degrees).add(center);
+        float arm = 36;
+        if (target.getBoolean("is_sensor",false)) {
+            float edge = FixtureGeometry.read(target).width()*scale/2 + 3;
+            if (Math.abs(arm-edge) < 16) arm = edge+16;
+        }
+        knob.set(arm,0).rotateDeg(degrees).add(center);
         batch.setColor(.94f,.49f,1,1);
-        batch.draw(pixel,center.x,center.y-1,0,1,36,2,1,1,degrees,0,0,1,1,false,false);
+        batch.draw(pixel,center.x,center.y-1,0,1,arm,2,1,1,degrees,0,0,1,1,false,false);
         batch.draw(pixel,center.x-3,center.y-3,6,6);
         batch.draw(pixel,knob.x-5,knob.y-5,10,10);
         batch.setColor(.15f,.10f,.2f,1);

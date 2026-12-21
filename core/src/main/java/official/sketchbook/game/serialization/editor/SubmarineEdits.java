@@ -74,6 +74,11 @@ public final class SubmarineEdits {
     public static JsonValue node(JsonValue submarine) {
         var node = ObjectFactory.hullNode();
         int index = submarine.has("nodes") ? submarine.get("nodes").size : 0;
+        // A remoção de um node intermediário pode deixar a próxima posição ocupada.
+        var occupied = new HashSet<Float>();
+        if (submarine.has("nodes")) for (var existing : submarine.get("nodes"))
+            occupied.add(existing.getFloat("offset_x",0));
+        while (occupied.contains(index * 160f)) index++;
         node.offsetX = index * 160;
         node.id = "node_" + UUID.randomUUID().toString().substring(0,8);
         return append(submarine, "nodes", SaveDataJson.toTree(node.toSaveData()));
@@ -162,17 +167,30 @@ public final class SubmarineEdits {
         return box(x, 32, 40, INTERACTABLE.bit(), INTERACTABLE_TRIGGERER.bit(), true).toFixtureData(0,0);
     }
 
+    public static JsonValue removeNode(JsonValue node) {
+        var nodes = node.parent;
+        var next = node.next != null ? node.next : node.prev;
+        node.remove();
+        if (node.has("component_list")) for (var component : node.get("component_list"))
+            disconnectComponent(nodes,component.getString("id"));
+        return next != null ? next : nodes.parent;
+    }
+
     public static JsonValue removeComponent(JsonValue component) {
         var components = component.parent;
         var nodes = components.parent.parent;
         var id = component.getString("id");
         component.remove();
+        disconnectComponent(nodes,id);
+        return components;
+    }
+
+    private static void disconnectComponent(JsonValue nodes, String id) {
         for (var node : nodes) {
             if (node.has("wiring")) disconnect(node.get("wiring").get("wirings"), id);
             if (node.has("component_list")) for (var other : node.get("component_list"))
                 disconnect(other.get("groups"), id);
         }
-        return components;
     }
 
     private static void disconnect(JsonValue links, String id) {
@@ -186,15 +204,18 @@ public final class SubmarineEdits {
     }
 
     // Distribui os marcadores novos sem deslocar as peças já posicionadas.
-    private static float freeOffset(JsonValue node, boolean dock) {
+    private static float freeOffset(JsonValue node, String type) {
         var components = node.get("component_list");
+        boolean dock = type.equals(VehicleDockDoorComponent.TYPE_KEY) || type.equals(VehicleDockComponent.TYPE_KEY);
+        boolean ladder = type.equals("vehicle_ladder");
         float x = dock ? 60 : 0;
         if (components == null) return x;
         for (int i = 0; ; i++) {
             boolean occupied = false;
             for (var other : components) {
+                if (ladder && !type.equals(other.getString("__type",""))) continue;
                 var origin = origin(other);
-                if (Math.abs(origin.getFloat("offset_x",0)-x) < 12 && Math.abs(origin.getFloat("offset_y",0)) < 12) {
+                if (Math.abs(origin.getFloat("offset_x",0)-x) < 12 && (ladder || Math.abs(origin.getFloat("offset_y",0)) < 12)) {
                     occupied = true;
                     break;
                 }
@@ -210,7 +231,7 @@ public final class SubmarineEdits {
 
     public static JsonValue component(JsonValue node, String type) {
         String id = newId(type);
-        float x = freeOffset(node, type.equals(VehicleDockDoorComponent.TYPE_KEY) || type.equals(VehicleDockComponent.TYPE_KEY));
+        float x = freeOffset(node,type);
         var door = box(x, 6, 40, VEHICLE.bit(), VEHICLE_PASSENGER.bit(), false).toFixtureData(0,0);
         var dock = box(x, 2.5f, 60, VEHICLE.bit(), VEHICLE.bit(), false).toFixtureData(0,0);
         var sensor = box(x, 22, 60, DOCK.bit(), DOCK.bit(), true).toFixtureData(0,0);
@@ -224,6 +245,11 @@ public final class SubmarineEdits {
             case VehicleDockComponent.TYPE_KEY -> new VehicleDockComponent(id, dock, sensor, direction, weld).toSaveData();
             case VehicleDockDoorComponent.TYPE_KEY -> new VehicleDockDoorComponent(id, dock, sensor, direction, weld,
                 door, trigger(x), 3,20,10,60,5,VEHICLE.bit(),VEHICLE_PASSENGER.bit()).toSaveData();
+            case "vehicle_ladder" -> {
+                var ladder = box(x,16,72,INTERACTABLE.bit(),INTERACTABLE_TRIGGERER.bit(),true);
+                ladder.offsetY = 16;
+                yield new SaveData().putTypeKey(type).put("id",id).put("trigger_fix_data",ladder.toSaveData());
+            }
             case "vehicle_button" -> new SaveData().putTypeKey(type).put("id", id)
                 .put("trigger_fix_data", FixtureDataBlueprint.toBlueprint(trigger(x)).toSaveData());
             case VehicleBallastTankComponent.TYPE_KEY -> new SaveData().putTypeKey(type).put("id", id)

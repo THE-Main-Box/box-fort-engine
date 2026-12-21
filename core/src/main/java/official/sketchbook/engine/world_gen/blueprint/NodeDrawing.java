@@ -24,7 +24,21 @@ public final class NodeDrawing {
         Layer(String fill) { this.fill = Color.valueOf(fill); }
     }
 
-    public record Shape(JsonValue source, Layer layer, float[] points, short[] indices, Texture image) {}
+    /** source identifica o objeto selecionável. geometry identifica os dados que geraram os vértices. */
+    public record Shape(JsonValue source, Layer layer, float[] points, short[] indices, Texture image,
+                        JsonValue geometry) {
+        public Shape(JsonValue source, Layer layer, float[] points, short[] indices, Texture image) {
+            this(source,layer,points,indices,image,source);
+        }
+
+        public boolean matches(JsonValue selection) {
+            return selection != null && (selection == source || selection == geometry
+                || (source.isArray() && selection.parent == source)
+                || (layer == Layer.DEVICE && geometry.parent == selection
+                    && geometry == selection.get("trigger_fix_data") && !selection.has("fix_data")
+                    && !selection.has("door_fix_data")));
+        }
+    }
     public final ArrayList<Shape> shapes = new ArrayList<>();
     public final Rectangle bounds = new Rectangle();
     private final EarClippingTriangulator triangulator = new EarClippingTriangulator();
@@ -107,8 +121,8 @@ public final class NodeDrawing {
         x += data.getFloat("offset_x",0);
         y += data.getFloat("offset_y",0);
         var points = rotate(geometry.outline(x,y),x,y,data.getFloat("rotation",0));
-        if (geometry.kind() == FixtureGeometry.Kind.Box) add(source, layer, points);
-        else polygon(source, layer, points);
+        var indices = geometry.kind() == FixtureGeometry.Kind.Box ? QUAD : triangulator.computeTriangles(points).toArray();
+        shapes.add(new Shape(source,layer,points,indices,null,data));
     }
 
     public void build(JsonValue node) { build(node,false); }
@@ -166,6 +180,10 @@ public final class NodeDrawing {
                 for (var data : device) {
                     if (data.isObject() && data.name.endsWith("fix_data")) fixture(data,data,Layer.DEVICE,0,0);
                 }
+                continue;
+            }
+            if ("vehicle_ladder".equals(device.getString("__type","")) && device.has("trigger_fix_data")) {
+                fixture(device,device.get("trigger_fix_data"),Layer.DEVICE,0,0);
                 continue;
             }
             var door = switch (device.getString("__type","")) {
@@ -240,6 +258,23 @@ public final class NodeDrawing {
         drawLayers(batch,texture,x,y,radians,scale,focus,selection,true);
     }
 
+    private void ladder(Batch batch, Texture pixel, float scale, float opacity) {
+        float x=quad[0], y=quad[1], dx=quad[5]-x, dy=quad[6]-y;
+        float width=Vector2.len(dx,dy), height=Vector2.dst(x,y,quad[15],quad[16]);
+        float angle=MathUtils.atan2(dy,dx)*MathUtils.radiansToDegrees;
+        float thickness=Math.min(width/3,2*scale);
+        float old=batch.getPackedColor();
+        batch.setColor(.92f,.73f,.38f,opacity);
+        batch.draw(pixel,x,y,0,0,thickness,height,1,1,angle,0,0,1,1,false,false);
+        batch.draw(pixel,x+dx,y+dy,0,0,-thickness,height,1,1,angle,0,0,1,1,false,false);
+        int count=MathUtils.clamp(Math.round(height/(8*scale)),1,256);
+        for (int i=0;i<count;i++) {
+            float t=(i+.5f)/count;
+            batch.draw(pixel,x+t*(quad[15]-x),y+t*(quad[16]-y),0,0,width,thickness,1,1,angle,0,0,1,1,false,false);
+        }
+        batch.setPackedColor(old);
+    }
+
     private void drawLayers(Batch batch, Texture texture, float x, float y, float radians, float scale,
                             Layer filter, JsonValue selection, boolean preview) {
         float cos=MathUtils.cos(radians)*scale, sin=MathUtils.sin(radians)*scale;
@@ -277,7 +312,10 @@ public final class NodeDrawing {
                         quad[5*k+4]=(src.getFloat("src_y",0)+quad[5*k+4]*src.getFloat("src_height"))/shape.image.getHeight();
                     }
                 }
-                batch.draw(shape.image==null?texture:shape.image,quad,0,20);
+                if (shape.layer == Layer.DEVICE && indices == QUAD
+                    && "vehicle_ladder".equals(shape.source.getString("__type",""))) {
+                    ladder(batch,texture,scale,opacity);
+                } else batch.draw(shape.image==null?texture:shape.image,quad,0,20);
             }
         }
     }
@@ -289,9 +327,7 @@ public final class NodeDrawing {
     private static boolean selected(JsonValue selected, Shape shape) {
         if (selected == null || selected.parent == null || "submarine".equals(selected.name)) return false;
         var source = shape.source;
-        if (source == selected || source.isArray() && selected.parent == source) return true;
-        if (shape.layer == Layer.DEVICE && selected.parent == source)
-            return selected == source.get("door_fix_data") || (selected == source.get("fix_data") && !source.has("door_fix_data"));
+        if (shape.matches(selected)) return true;
         for (var parent = source.parent; parent != null; parent = parent.parent)
             if (parent == selected) return true;
         return false;
@@ -299,10 +335,15 @@ public final class NodeDrawing {
 
     public void drawOutlines(Batch batch,Texture texture,float x,float y,float radians,float scale,
                              JsonValue selected,Layer filter) {
+        drawOutlines(batch,texture,x,y,radians,scale,selected,null,filter);
+    }
+
+    public void drawOutlines(Batch batch,Texture texture,float x,float y,float radians,float scale,
+                             JsonValue selected,JsonValue other,Layer filter) {
         float previous=batch.getPackedColor();
         float cos=MathUtils.cos(radians)*scale, sin=MathUtils.sin(radians)*scale;
         for (int pass=0;pass<2;pass++) for (Shape shape : shapes) {
-            boolean active = (filter == null || filter == shape.layer) && selected(selected,shape);
+            boolean active = (filter == null || filter == shape.layer) && (selected(selected,shape) || selected(other,shape));
             if (active != (pass == 1)) continue;
             boolean focused = filter != null && filter == shape.layer;
             if (!active && !focused && shape.layer==Layer.IMAGE && shape.image!=null) continue;
