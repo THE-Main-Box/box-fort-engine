@@ -2,15 +2,18 @@ package official.sketchbook.game.components_related.vehicle.pieces.logical;
 
 import com.badlogic.gdx.math.MathUtils;
 import official.sketchbook.engine.components.sys_utils.system_utilitary.ControllerGroup;
-import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleBallastTankComponent;
-import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleBallastTankComponent.BallastConfig;
+import official.sketchbook.game.components_related.interfaces.interaction.AdjustableConfig;
+import official.sketchbook.game.components_related.interfaces.interaction.WirableConfigurable;
+import official.sketchbook.game.components_related.interfaces.interaction.WiringControllableObjectII;
+import java.util.IdentityHashMap;
 import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDockComponent;
 import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDockComponent.DockConfig;
 import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleEngineComponent;
 
-/** A alavanca atua nos motores e docks. O lastro tem ajuste numérico direto. */
+/** A alavanca e os valores preparados para aplicação são independentes. */
 public final class ControllerChannel {
     private final ControllerGroup group;
+    private final IdentityHashMap<WiringControllableObjectII, AdjustableConfig> pending = new IdentityHashMap<>();
 
     public ControllerChannel(ControllerGroup group) { this.group = group; }
 
@@ -56,10 +59,31 @@ public final class ControllerChannel {
         }
     }
 
-    public void adjust(VehicleBallastTankComponent tank, int direction) {
-        if (!(group.getConfig(tank) instanceof BallastConfig) || !tank.canInteractByWire()) return;
-        tank.adjustFill(direction);
-        group.setConfig(tank,new BallastConfig(tank.getFillRatio()));
+    public boolean hasApply() {
+        for (var target : group.getTargets())
+            if (group.getConfig(target) instanceof AdjustableConfig) return true;
+        return false;
+    }
+
+    public AdjustableConfig value(WiringControllableObjectII target) {
+        if (pending.containsKey(target)) return pending.get(target);
+        return group.getConfig(target) instanceof AdjustableConfig config ? config : null;
+    }
+
+    public void adjust(WiringControllableObjectII target, int direction) {
+        var config = value(target);
+        if (config != null) pending.put(target, config.adjusted(direction));
+    }
+
+    public void apply() {
+        for (var target : group.getTargets()) {
+            var config = value(target);
+            if (config == null || !(target instanceof WirableConfigurable device) || !target.canInteractByWire()) continue;
+            group.setConfig(target,config);
+            device.setCurrentConfiguration(config);
+            target.interactByWiring();
+            pending.remove(target);
+        }
     }
 
     public void adjust(VehicleEngineComponent motor,int direction) {

@@ -43,6 +43,7 @@ public class SubmarinePartBlueprint implements EmbeddedSaveData {
      * desta part recebe este valor como globalOffsetX/Y na hora de gerar
      * o FixtureData final.
      */
+    @SaveField(required = false) public float rotation;
     @SaveField(value = "offset_x", required = false) public float offsetX;
     @SaveField(value = "offset_y", required = false) public float offsetY;
 
@@ -83,6 +84,7 @@ public class SubmarinePartBlueprint implements EmbeddedSaveData {
             part.getInternalMarginDown()
         );
 
+        this.rotation = part.rotation;
         this.images.addAll(part.images);
         this.interiors.addAll(part.interiors);
         updateOffsets(offsetX, offsetY);
@@ -129,6 +131,7 @@ public class SubmarinePartBlueprint implements EmbeddedSaveData {
             marginDown,
             fixtureDataList
         );
+        part.rotation = rotation;
         part.images = images;
         part.interiors = interiors;
         return part;

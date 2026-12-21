@@ -35,6 +35,7 @@ public final class EditorScreen extends WindowPanel {
     private final Table bar = new Table();
     private SplitPane left, right;
     private float leftSize, rightSize;
+    private int previousWidth;
     private final Label title;
     private final TextButton exitButton;
 
@@ -84,6 +85,7 @@ public final class EditorScreen extends WindowPanel {
         right = new SplitPane(workspace, new Container<>(inspector).fill().minWidth(0), false, splitStyle);
         left = new SplitPane(new Container<>(project).fill().minWidth(0), right, false, splitStyle);
         float width = Math.max(1, Gdx.graphics.getWidth());
+        previousWidth = (int)width;
         leftSize = Math.min(.42f, 280 / width);
         compact = width < 960;
         rightSize = compact ? .5f : 1 - 370 / (width * (1 - leftSize));
@@ -224,14 +226,27 @@ public final class EditorScreen extends WindowPanel {
 
     @Override
     public void resize(int width, int height) {
+        if (width <= 0 || height <= 0) return;
         super.resize(width, height);
-        if (compact != (width < 960)) {
+        if (previousWidth != width) {
+            boolean wasCompact = compact;
+            boolean projectHidden = left.getSplitAmount() <= .01f;
+            boolean inspectorHidden = right.getSplitAmount() >= .99f;
+            float projectWidth = (projectHidden ? leftSize : left.getSplitAmount()) * previousWidth;
+            float inspectorWidth = wasCompact ? 370 : (1 - (inspectorHidden ? rightSize : right.getSplitAmount()))
+                * previousWidth * (1 - left.getSplitAmount());
             compact = width < 960;
-            leftSize = Math.min(.42f, 280f / width);
-            if (left.getSplitAmount() > .01f) left.setSplitAmount(leftSize);
-            if (!compact) rightSize = 1 - 370f / (width * (1 - leftSize));
-            right.setSplitAmount(compact ? (showDetails && inspector.canLeave() ? 1 : 0) : rightSize);
+            previousWidth = width;
+            leftSize = Math.min(.42f,projectWidth / width);
+            if (!projectHidden) left.setSplitAmount(leftSize);
+            if (compact) {
+                if (!wasCompact) right.setSplitAmount(showDetails ? 1 : 0);
+            } else {
+                rightSize = 1 - Math.min(.55f, inspectorWidth / (width * (1 - left.getSplitAmount())));
+                right.setSplitAmount(!wasCompact && inspectorHidden ? 1 : rightSize);
+            }
         }
+        workspace.invalidateHierarchy();
         for (var actor : bar.getChildren()) {
             if (actor instanceof TextButton button) button.setStyle(style);
         }

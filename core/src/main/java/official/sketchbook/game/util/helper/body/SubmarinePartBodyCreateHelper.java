@@ -1,6 +1,10 @@
 package official.sketchbook.game.util.helper.body;
 
 import com.badlogic.gdx.physics.box2d.*;
+import com.badlogic.gdx.math.Rectangle;
+import com.badlogic.gdx.math.Vector2;
+import official.sketchbook.engine.world_gen.blueprint.FixtureGeometry;
+import static official.sketchbook.engine.world_gen.blueprint.embedded.InteriorBlueprint.DEFAULT_INSET;
 import official.sketchbook.engine.components.coordinates.Transform;
 import official.sketchbook.engine.util.helper.body.BodyCreatorHelper;
 import official.sketchbook.engine.util.helper.body.FixtureData;
@@ -53,8 +57,9 @@ public class SubmarinePartBodyCreateHelper {
             // Compatibilidade com blueprints anteriores ao desenho do casco.
             for (SubmarinePart part : parts) {
                 if (!part.isBoundsCalculated()) continue;
-                def.shape = BodyCreatorHelper.createBoxShape(toPixels(part.getWidth()),toPixels(part.getHeight()),
-                    toPixels(part.getCenterX()),toPixels(part.getCenterY()));
+                var rect = localBounds(part);
+                var center = position(part,rect.x+rect.width/2,rect.y+rect.height/2);
+                def.shape = BodyCreatorHelper.createBoxShape(rect.width,rect.height,center.x,center.y,part.rotation);
                 external.createFixture(def).setUserData(new GameObjectTag(ObjectType.VEHICLE,part));
                 def.shape.dispose();
             }
@@ -99,7 +104,7 @@ public class SubmarinePartBodyCreateHelper {
             for (int j = 0; j < part.fixtureDataList.size(); j++) {
                 FixtureData data = part.fixtureDataList.get(j);
 
-                List<Fixture> fixtures = BodyCreatorHelper.createFixturesFromData(data, internal);
+                List<Fixture> fixtures = BodyCreatorHelper.createFixturesFromData(data, internal, part.rotation);
 
                 for (int k = 0; k < fixtures.size(); k++) {
                     Fixture fix = fixtures.get(k);
@@ -122,42 +127,43 @@ public class SubmarinePartBodyCreateHelper {
         return internal;
     }
 
-    /// Criamos o sensor que determina qual é a area interna do sub
-    public static void createInternalAreaSensor(Body body, SubmarinePart part) {
-
-        if (!part.interiors.isEmpty()) {
-            var origin = part.fixtureDataList.get(0);
-            for (var room : part.interiors) {
-                addSensor(body, part, room.width, room.height,
-                    origin.globalOffsetX + room.x, origin.globalOffsetY + room.y);
-            }
-            return;
+    private static Rectangle localBounds(SubmarinePart part) {
+        var bounds = new Rectangle();
+        boolean first = true;
+        for (var f : part.fixtureDataList) {
+            if (f.isSensor()) continue;
+            var rect = FixtureGeometry.read(f).bounds(f.offsetX,f.offsetY,f.rotation);
+            if (first) bounds.set(rect);
+            else bounds.merge(rect);
+            first = false;
         }
-
-        float toInteriorMargin = official.sketchbook.engine.world_gen.blueprint.embedded.InteriorBlueprint.DEFAULT_INSET;
-
-        // fallback seguro: usa bounds já calculado (independente do formato original)
-        float marginLeft = (toInteriorMargin + part.getInternalMarginLeft()) / PPM;
-        float marginRight = (toInteriorMargin + part.getInternalMarginRight()) / PPM;
-        float marginUp = (toInteriorMargin + part.getInternalMarginUp()) / PPM;
-        float marginDown = (toInteriorMargin + part.getInternalMarginDown()) / PPM;
-
-        float minX = part.getInternalMinX() + marginLeft;
-        float maxX = part.getInternalMaxX() - marginRight;
-        float minY = part.getInternalMinY() + marginDown;
-        float maxY = part.getInternalMaxY() - marginUp;
-
-        float width = maxX - minX;
-        float height = maxY - minY;
-        float centerX = (minX + maxX) / 2f;
-        float centerY = (minY + maxY) / 2f;
-
-        addSensor(body, part, width * PPM, height * PPM, centerX * PPM, centerY * PPM);
+        return bounds;
     }
 
-    private static void addSensor(Body body, SubmarinePart part, float width, float height, float x, float y) {
+    private static Vector2 position(SubmarinePart part, float x, float y) {
+        var origin = part.fixtureDataList.get(0);
+        return new Vector2(x,y).rotateDeg(part.rotation).add(origin.globalOffsetX,origin.globalOffsetY);
+    }
+
+    public static void createInternalAreaSensor(Body body, SubmarinePart part) {
+        if (!part.interiors.isEmpty()) {
+            for (var room : part.interiors)
+                addSensor(body,part,room.width,room.height,room.x,room.y,room.rotation);
+            return;
+        }
+        var rect = localBounds(part);
+        float left = DEFAULT_INSET + part.getInternalMarginLeft();
+        float bottom = DEFAULT_INSET + part.getInternalMarginDown();
+        float width = rect.width - left - DEFAULT_INSET - part.getInternalMarginRight();
+        float height = rect.height - bottom - DEFAULT_INSET - part.getInternalMarginUp();
+        addSensor(body,part,width,height,rect.x+left+width/2,rect.y+bottom+height/2,0);
+    }
+
+    private static void addSensor(Body body, SubmarinePart part, float width, float height,
+                                  float x, float y, float degrees) {
         if (width <= 0 || height <= 0) return;
-        Shape shape = BodyCreatorHelper.createBoxShape(width, height, x, y);
+        var center = position(part,x,y);
+        Shape shape = BodyCreatorHelper.createBoxShape(width,height,center.x,center.y,part.rotation+degrees);
 
         FixtureDef def = new FixtureDef();
         def.shape = shape;

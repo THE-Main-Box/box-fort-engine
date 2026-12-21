@@ -1,6 +1,8 @@
 package official.sketchbook.engine.world_gen.blueprint;
 
 import com.badlogic.gdx.math.MathUtils;
+import com.badlogic.gdx.math.Rectangle;
+import official.sketchbook.engine.util.helper.body.FixtureData;
 import com.badlogic.gdx.utils.JsonValue;
 
 /** Dimensões externas em pixels, seguindo a precedência de BodyCreatorHelper. */
@@ -13,6 +15,20 @@ public record FixtureGeometry(float width, float height, Kind kind) {
         if (w > 0 && h > 0) return new FixtureGeometry(w,h,Kind.Capsule);
         float diameter = data.getFloat("radius",0)*2;
         return new FixtureGeometry(diameter,diameter,Kind.Circle);
+    }
+
+    public static FixtureGeometry read(FixtureData data) {
+        if (data.isCapsule()) return new FixtureGeometry(data.width,data.height,Kind.Capsule);
+        if (data.isCircle()) return new FixtureGeometry(data.radius*2,data.radius*2,Kind.Circle);
+        return new FixtureGeometry(data.width,data.height,Kind.Box);
+    }
+
+    public Rectangle bounds(float x, float y, float degrees) {
+        float cos = Math.abs(MathUtils.cosDeg(degrees)), sin = Math.abs(MathUtils.sinDeg(degrees));
+        float radius = kind == Kind.Box ? 0 : Math.min(width,height)/2;
+        float hw = (width/2-radius)*cos + (height/2-radius)*sin + radius;
+        float hh = (width/2-radius)*sin + (height/2-radius)*cos + radius;
+        return new Rectangle(x-hw,y-hh,2*hw,2*hh);
     }
 
     public void write(JsonValue data, Kind type) {

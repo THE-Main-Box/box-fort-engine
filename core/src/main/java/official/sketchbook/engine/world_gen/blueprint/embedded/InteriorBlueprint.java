@@ -8,6 +8,7 @@ import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveD
 @Editable(kind = Editable.Kind.EMBEDDED, name = "Interior")
 public final class InteriorBlueprint implements EmbeddedSaveData {
     public static final float DEFAULT_INSET = 2f;
+    @SaveField(required = false) public float rotation;
     @SaveField public float x;
     @SaveField public float y;
     @SaveField public float width;

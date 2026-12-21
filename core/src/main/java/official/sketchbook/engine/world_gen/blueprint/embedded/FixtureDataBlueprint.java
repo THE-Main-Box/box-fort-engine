@@ -22,6 +22,7 @@ public class FixtureDataBlueprint
     @SaveField public float friction;
     @SaveField(value = "offset_x") public float offsetX;
     @SaveField(value = "offset_y") public float offsetY;
+    @SaveField(required = false) public float rotation;
     @SaveField public float radius;
     @SaveField public float width;
     @SaveField public float height;
@@ -39,6 +40,7 @@ public class FixtureDataBlueprint
         fb.friction = data.friction;
         fb.offsetX = data.offsetX;
         fb.offsetY = data.offsetY;
+        fb.rotation = data.rotation;
         fb.radius = data.radius;
         fb.width = data.width;
         fb.height = data.height;
@@ -67,7 +69,7 @@ public class FixtureDataBlueprint
             categoryBit,
             maskBit,
             isCircle,
-            isSensor
+            isSensor, rotation
         );
     }
 }
