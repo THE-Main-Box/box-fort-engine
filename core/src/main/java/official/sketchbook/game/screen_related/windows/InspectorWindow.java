@@ -9,6 +9,7 @@ import com.badlogic.gdx.scenes.scene2d.ui.*;
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
 import com.badlogic.gdx.utils.JsonValue;
 import official.sketchbook.game.screen_related.utils.DockedWindow;
+import official.sketchbook.engine.world_gen.blueprint.FixtureGeometry;
 import official.sketchbook.game.serialization.editor.EditorDocument;
 import official.sketchbook.game.serialization.editor.EnumCatalog;
 import official.sketchbook.game.util.path.SerializationPaths;
@@ -18,6 +19,7 @@ import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Function;
 
 public final class InspectorWindow extends DockedWindow {
     private record Page(String title, JsonValue node) {}
@@ -37,6 +39,10 @@ public final class InspectorWindow extends DockedWindow {
     private int roomId;
     private Runnable afterSave = () -> {};
 
+    private Function<JsonValue, Actor> actions = value -> null;
+
+    void actions(Function<JsonValue, Actor> provider) { actions = provider; }
+
     private Runnable onEdit = () -> {};
 
     public void onEdit(Runnable action) { onEdit = action; }
@@ -49,6 +55,14 @@ public final class InspectorWindow extends DockedWindow {
         if (selection() != node) pages.push(new Page(title, node));
         rebuild();
         return true;
+    }
+
+    public boolean canEdit() { return document != null && valid(); }
+
+    public void edited(JsonValue value) {
+        document.indexChanges();
+        changed();
+        inspect(value.name == null ? "Selection" : value.name, value);
     }
 
     public void onSaved(Runnable action) { afterSave = action; }
@@ -174,6 +188,25 @@ public final class InspectorWindow extends DockedWindow {
             return;
         }
         document.prepareLiquid(page.node());
+        var data = page.node();
+        var contextual = actions.apply(data);
+        if (contextual != null) rows.add(contextual).colspan(2).growX().minWidth(0).pad(4).row();
+        boolean fixture = data.has("is_circle") && data.has("width") && data.has("height") && data.has("radius");
+        if (fixture) {
+            var shapes = new Table();
+            var geometry = FixtureGeometry.read(data);
+            for (var kind : FixtureGeometry.Kind.values()) {
+                var choice = button(kind.name(), () -> {
+                    if (!valid()) return;
+                    FixtureGeometry.read(data).write(data,kind);
+                    changed();
+                    rebuild();
+                });
+                choice.setChecked(geometry.kind() == kind);
+                shapes.add(choice).growX().uniformX().height(26);
+            }
+            rows.add(shapes).colspan(2).growX().pad(4).row();
+        }
         boolean rgb = RgbPicker.matches(page.node());
         boolean gradient = page.node().has("same_color_gradient_shadow");
         if (gradient || "liquid".equals(page.node().getString("__type", ""))) {
@@ -211,6 +244,11 @@ public final class InspectorWindow extends DockedWindow {
         for (JsonValue value : page.node()) {
             String key = value.name == null ? "[" + index + "]" : value.name;
             index++;
+            if (fixture) {
+                boolean circle = FixtureGeometry.read(data).kind() == FixtureGeometry.Kind.Circle;
+                if (key.equals("is_circle") || (circle && (key.equals("width") || key.equals("height")))
+                    || (!circle && key.equals("radius"))) continue;
+            }
             if (rgb && key.matches("red|green|blue|r|g|b")) continue;
             String itemName = page.node().isArray() ? document.identifier(value) : null;
             if (itemName != null) {
@@ -227,7 +265,9 @@ public final class InspectorWindow extends DockedWindow {
                 continue;
             }
             var title = label(switch (key) {
+                case "room_mode" -> "Saved mode";
                 case "same_color_gradient_shadow" -> "Use surface RGB";
+                case "fill_ratio" -> "Fill ratio (0-1)";
                 case "gradient_shadow_scale" -> "Shadow scale (0-1)";
                 default -> key.replace('_', ' ');
             });
@@ -257,7 +297,7 @@ public final class InspectorWindow extends DockedWindow {
             return label(sizes.toString());
         }
         if (key.equals("world_file") || key.equals("room_id")
-            || (value.parent.has("room_mode") && (key.equals("id") || key.equals("room_mode")))) {
+            || (value.parent.has("room_mode") && (key.equals("id") || key.equals("room_mode") || key.equals("force_inactive")))) {
             return label(value.asString());
         }
         if (key.startsWith("__") || value.isNull()) {
@@ -293,7 +333,10 @@ public final class InspectorWindow extends DockedWindow {
         input.setName(key);
         listen(input, () -> {
             try {
-                if (key.equals("gradient_shadow_scale")) {
+                if ((key.equals("width") || key.equals("height") || key.equals("radius"))
+                    && document.submarine() != null && Float.parseFloat(input.getText()) <= 0)
+                    throw new NumberFormatException();
+                if (key.equals("gradient_shadow_scale") || key.equals("fill_ratio")) {
                     float scale = Float.parseFloat(input.getText());
                     if (scale < 0 || scale > 1) throw new NumberFormatException();
                 }

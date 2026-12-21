@@ -36,6 +36,7 @@ final class HierarchyPanel extends Table {
     private final Table rows = new Table();
     private final ScrollPane scroll = new ScrollPane(rows, new ScrollPane.ScrollPaneStyle());
     private final Label status;
+    private int pickerRoom = -1;
 
     HierarchyPanel(Skin skin, StateHierarchy tree, ProjectFileTypes types, ProjectActions actions, BooleanSupplier canSwitch) {
         this.skin = skin;
@@ -55,6 +56,11 @@ final class HierarchyPanel extends Table {
 
     void showSelection() {
         status.setStyle(new Label.LabelStyle(skin.get(TextButton.TextButtonStyle.class).font, Color.SALMON));
+        pickerRoom = -1;
+        drawSelection();
+    }
+
+    private void drawSelection() {
         rows.clearChildren();
         status.setText("");
         scroll.setScrollY(0);
@@ -69,10 +75,9 @@ final class HierarchyPanel extends Table {
             section("Rooms");
             if (doc.world.rooms.isEmpty()) hint("Choose a room blueprint below.");
             for (var room : doc.world.rooms) {
-                row("#" + room.id + "   " + room.name + "   /   " + room.mode.name(), "Open", () -> tree.selectRoom(room.id));
+                row("#" + room.id + "   " + room.name + "   /   " + room.effectiveMode(RoomObjects.hasGlobal(tree.objects(), SaveSlots.worldFile().name(), room.id)).name(), "Open", () -> tree.selectRoom(room.id));
             }
-            section("Add room from blueprint");
-            blueprints(Gdx.files.external(SerializationPaths.ROOT + SerializationPaths.Blueprints.BP_ROOT), null);
+            picker(null);
         } else {
             room(doc, doc.world.room(tree.roomId()));
         }
@@ -82,22 +87,31 @@ final class HierarchyPanel extends Table {
         String world = SaveSlots.worldFile().name();
         heading(world + "   /   Room #" + room.id);
         section(room.name);
-        hint(switch (room.mode) {
+        boolean global = RoomObjects.hasGlobal(tree.objects(), world, room.id);
+        hint(switch (room.effectiveMode(global)) {
             case ACTIVE -> "Active  /  Visible and running during Test";
-            case SIMULATED -> "Simulated  /  Runs in the background";
-            case INACTIVE -> "Inactive  /  Paused until activated";
+            case SIMULATED -> room.mode == RoomMode.SIMULATED ? "Simulated  /  Manual" : "Simulated  /  Global object";
+            case INACTIVE -> room.forceInactive ? "Forced inactive  /  Paused" : "Inactive  /  Automatic";
         });
         var controls = new Table();
         controls.defaults().height(28).space(3).growX();
         if (room.mode != RoomMode.ACTIVE) {
             controls.add(button("Set active", () -> {
+                room.forceInactive = false;
                 doc.world.activate(room.id, RoomMode.INACTIVE);
                 doc.save();
                 refresh(room.id);
             }));
             boolean simulated = room.mode == RoomMode.SIMULATED;
-            controls.add(button(simulated ? "Stop simulation" : "Simulate", () -> {
-                room.mode = simulated ? RoomMode.INACTIVE : RoomMode.SIMULATED;
+            controls.add(button(simulated || room.forceInactive ? "Auto" : "Simulate", () -> {
+                room.mode = simulated || room.forceInactive ? RoomMode.INACTIVE : RoomMode.SIMULATED;
+                room.forceInactive = false;
+                doc.save();
+                refresh(room.id);
+            }));
+            if (!room.forceInactive) controls.add(button("Force inactive", () -> {
+                room.mode = RoomMode.INACTIVE;
+                room.forceInactive = true;
                 doc.save();
                 refresh(room.id);
             }));
@@ -120,35 +134,57 @@ final class HierarchyPanel extends Table {
             })).size(72, 29).padLeft(3);
             rows.add(line).growX().padBottom(3).row();
         }
-        section("Create from blueprint");
-        blueprints(Gdx.files.external(SerializationPaths.ROOT + SerializationPaths.Blueprints.BP_ROOT), room);
+        picker(room);
         section("Move or attach saved objects");
         if (members.size() == tree.objects().size()) hint("No other states in this save");
-        for (var entry : tree.objects()) {
-            if (entry.in(world, room.id)) continue;
-            boolean detached = entry.roomId() < 1;
-            String source = detached ? "Unassigned" : entry.world() + " / #" + entry.roomId();
-            row(entry.label() + "\n" + source, detached ? "Attach" : "Move here", () -> {
-                doc.assign(entry, room.id);
-                refresh(room.id);
-            });
+        for (var kind : RoomObjects.Kind.values()) {
+            boolean first = true;
+            for (var entry : tree.objects()) {
+                if (entry.kind() != kind || entry.in(world, room.id)) continue;
+                if (first) heading(kind.category);
+                first = false;
+                boolean detached = entry.roomId() < 1;
+                String source = detached ? "Unassigned" : entry.world() + " / #" + entry.roomId();
+                row(entry.label() + "\n" + source, detached ? "Attach" : "Move here", () -> {
+                    doc.assign(entry, room.id);
+                    refresh(room.id);
+                });
+            }
         }
     }
 
+    private void picker(RoomState room) {
+        int id = room == null ? 0 : room.id;
+        boolean open = pickerRoom == id;
+        String title = room == null ? "Add room from blueprint" : "Create from blueprint";
+        rows.add(button((open ? "-  " : "+  ") + title, () -> {
+            pickerRoom = open ? -1 : id;
+            float y = scroll.getScrollY();
+            drawSelection();
+            scroll.setScrollY(y);
+            scroll.updateVisualScroll();
+        })).growX().height(30).padTop(8).row();
+        if (open) blueprints(Gdx.files.external(SerializationPaths.ROOT + SerializationPaths.Blueprints.BP_ROOT), room);
+    }
+
     private void blueprints(FileHandle directory, RoomState target) {
+        blueprints(directory, target, "");
+    }
+
+    private void blueprints(FileHandle directory, RoomState target, String prefix) {
         var files = directory.list();
         Arrays.sort(files, Comparator.comparing(FileHandle::name));
         for (var file : files) {
             if (java.nio.file.Files.isSymbolicLink(file.file().toPath())) continue;
             if (file.isDirectory()) {
-                blueprints(file, target);
+                blueprints(file, target, prefix + file.name() + "/");
                 continue;
             }
             if (!file.extension().equalsIgnoreCase("json")) continue;
             var type = types.identify(file);
             if (type == null || type.kind() != Editable.Kind.BLUEPRINT) continue;
             if ((types.model(type) == RoomBlueprint.class) != (target == null)) continue;
-            row(type.name() + "   " + file.name(), target == null ? "+ Room" : "+ Create", () -> {
+            row(prefix + file.name(), target == null ? "+ Room" : "+ Create", () -> {
                 factory.fromBlueprint(file, types.model(type), target == null ? 0 : target.id);
                 tree.reload();
                 var rooms = tree.document().world.rooms;

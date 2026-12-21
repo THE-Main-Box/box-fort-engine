@@ -16,6 +16,8 @@ public class Submarine extends BaseRoomGameObject implements
     MultiLiquidInteractableObjectII,
     Vehicle,
     CompositeRenderableObjectII {
+    public static final RoomObjectScope SCOPE = RoomObjectScope.GLOBAL;
+
 
     private final List<SubmarineNode> submarineNodeList;
 
@@ -37,7 +39,7 @@ public class Submarine extends BaseRoomGameObject implements
         super(
             worldDataManager,
             ownerRoom,
-            RoomObjectScope.GLOBAL
+            SCOPE
         );
 
         this.name = name;

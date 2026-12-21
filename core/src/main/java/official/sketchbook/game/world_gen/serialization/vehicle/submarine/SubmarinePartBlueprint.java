@@ -10,6 +10,7 @@ import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveData;
 import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBlueprint;
 
+import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,6 +20,8 @@ public class SubmarinePartBlueprint implements EmbeddedSaveData {
     public static final String TYPE_KEY = "submarine_part_blueprint";
     @SaveField
     public int id;
+    @SaveField(required = false)
+    public List<SaveData> images = new ArrayList<>();
     @SaveField(required = false)
     public List<InteriorBlueprint> interiors = new ArrayList<>();
     @SaveField(identifier = true)
@@ -80,6 +83,7 @@ public class SubmarinePartBlueprint implements EmbeddedSaveData {
             part.getInternalMarginDown()
         );
 
+        this.images.addAll(part.images);
         this.interiors.addAll(part.interiors);
         updateOffsets(offsetX, offsetY);
         for (var fixture : part.fixtureDataList) {
@@ -125,6 +129,7 @@ public class SubmarinePartBlueprint implements EmbeddedSaveData {
             marginDown,
             fixtureDataList
         );
+        part.images = images;
         part.interiors = interiors;
         return part;
     }

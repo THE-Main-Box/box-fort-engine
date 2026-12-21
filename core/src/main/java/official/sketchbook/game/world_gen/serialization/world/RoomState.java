@@ -23,6 +23,15 @@ import official.sketchbook.game.world_gen.generation_strategies.LiquidGeneration
 @SaveType("room_state")
 public final class RoomState implements EmbeddedSaveData {
     @SaveField(value = "room_mode", required = false) public RoomMode mode = RoomMode.INACTIVE;
+    @SaveField(value = "force_inactive", required = false) public boolean forceInactive;
+
+    /** A simulação automática não altera o modo escolhido no arquivo. */
+    public RoomMode effectiveMode(boolean hasGlobal) {
+        if (mode == RoomMode.ACTIVE) return mode;
+        if (forceInactive) return RoomMode.INACTIVE;
+        return hasGlobal ? RoomMode.SIMULATED : mode;
+    }
+
     @SaveField(value = "blueprint_id", required = false) public int blueprintId;
 
     @SaveField public int version = 1;

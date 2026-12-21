@@ -49,6 +49,8 @@ public class Player extends AnimatedRenderableRoomGameObject
     MovableLiquidObjectII,
     SubmarinePassenger,
     InteractionTriggerer {
+    public static final RoomObjectScope SCOPE = RoomObjectScope.GLOBAL;
+
 
     private boolean inScreen = true;
 
@@ -90,7 +92,7 @@ public class Player extends AnimatedRenderableRoomGameObject
         super(
             worldDataManager,
             ownerRoom,
-            RoomObjectScope.GLOBAL,
+            SCOPE,
             x,
             y,
             z,

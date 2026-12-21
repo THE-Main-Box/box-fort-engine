@@ -83,7 +83,9 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     private boolean dockEnabled = true;
 
     @Editable(kind = Editable.Kind.EMBEDDED, name = "Dock config")
-    public record DockConfig(boolean enabled) implements WiringConfig {}
+    public record DockConfig(boolean enabled, Boolean docked) implements WiringConfig {
+        public DockConfig(boolean enabled) { this(enabled, null); }
+    }
 
     private DockConfig currentConfig;
     private boolean commandPending;
@@ -239,6 +241,7 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     @Override
     public void executeInteraction(InteractionTriggerer triggerer) {
         toggleDock();
+        shootInteractionBySelf();
     }
 
     /// Fio
@@ -246,7 +249,8 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     public void executeWiringInteraction() {
         if (commandPending) {
             commandPending = false;
-            setDockEnabled(currentConfig.enabled());
+            if (currentConfig.docked() == null) setDockEnabled(currentConfig.enabled());
+            else requestCoupling(currentConfig.docked());
         } else {
             toggleDock();
         }
@@ -267,14 +271,33 @@ public class VehicleDockComponent extends VehicleInteractableComponent
 
     @Override
     public SaveData saveWiringConfig(WiringConfig config) {
-        return config instanceof DockConfig dock
-            ? new SaveData().put("dock_enabled", dock.enabled()) : null;
+        if (!(config instanceof DockConfig dock)) return null;
+        var state = new SaveData().put("dock_enabled", dock.enabled());
+        if (dock.docked() != null) state.put("docked",dock.docked());
+        return state;
     }
 
     @Override
     public void loadWiringConfig(SaveData data) {
-        currentConfig = new DockConfig(data.getBooleanRequired("dock_enabled"));
+        currentConfig = new DockConfig(data.getBooleanRequired("dock_enabled"),
+            data.has("docked") ? data.getBooleanRequired("docked") : null);
         commandPending = false;
+    }
+
+    /** O manager aplica os pedidos entre steps. Soltar mantém a porta disponível. */
+    public boolean requestCoupling(boolean docked) {
+        var manager = getOwner().getDockingManagerC();
+        if (!docked) {
+            var connection = manager.findActiveDock(this);
+            if (connection != null) manager.requestUndock(this,connection.remote());
+            return true;
+        }
+        setDockEnabled(true);
+        if (isDocked()) return true;
+        var candidate = findCandidate();
+        if (candidate == null) return false;
+        manager.requestDock(this,candidate);
+        return true;
     }
 
     @Override

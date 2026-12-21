@@ -78,6 +78,8 @@ public class VehicleEngineComponent extends VehicleBaseComponent implements
 
     /// Config atual do motor ? usada pelo grupo de controle
     private VehicleEngineConfig currentConfig;
+    private boolean commandPending;
+    private float wirePower;
 
     /// Construtor "vivo" ? usado quando o jogo cria o motor diretamente
     public VehicleEngineComponent(
@@ -113,6 +115,7 @@ public class VehicleEngineComponent extends VehicleBaseComponent implements
 
         this.transform = new Transform();
         this.currentConfig = new VehicleEngineConfig(defaultPower);
+        wirePower = targetPower;
     }
 
     /// Construtor vazio ? exigido pra reflection (registry). Fica em
@@ -173,7 +176,15 @@ public class VehicleEngineComponent extends VehicleBaseComponent implements
 
     @Override
     public void executeWiringInteraction() {
-        this.active = Objects.requireNonNullElseGet(currentConfig.active(), () -> !active);
+        if (commandPending) {
+            commandPending = false;
+            active = Objects.requireNonNullElseGet(currentConfig.active(), () -> !active);
+        } else {
+            // O pulso do fio independe do último preset carregado pelo controlador.
+            active = !active;
+            if (active) setPower(wirePower);
+        }
+        if (targetPower != 0) wirePower = targetPower;
 
         if (!active) {
             power = 0f;
@@ -200,6 +211,7 @@ public class VehicleEngineComponent extends VehicleBaseComponent implements
     public void setCurrentConfiguration(WiringConfig config) {
         if (!(config instanceof VehicleEngineConfig)) return;
         this.currentConfig = (VehicleEngineConfig) config;
+        commandPending = true;
         this.targetPower = MathUtils.clamp(currentConfig.power(), minPower, maxPower);
     }
 
@@ -256,5 +268,7 @@ public class VehicleEngineComponent extends VehicleBaseComponent implements
         targetPower = power;
         type = VehicleComponentType.PHYSICAL_INTERNAL;
         currentConfig = new VehicleEngineConfig(power, active);
+        wirePower = power;
+        commandPending = false;
     }
 }

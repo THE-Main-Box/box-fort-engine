@@ -1,0 +1,211 @@
+package official.sketchbook.game.screen_related.windows;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.Batch;
+import com.badlogic.gdx.scenes.scene2d.Actor;
+import com.badlogic.gdx.scenes.scene2d.Touchable;
+import com.badlogic.gdx.scenes.scene2d.ui.*;
+import com.badlogic.gdx.utils.viewport.ScreenViewport;
+import official.sketchbook.Main;
+import official.sketchbook.game.components_related.vehicle.pieces.logical.*;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleBallastTankComponent;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleBallastTankComponent.BallastConfig;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDockComponent;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleEngineComponent;
+import official.sketchbook.game.gameObject_related.player.Player;
+import official.sketchbook.game.screen_related.utils.MenuPanel;
+
+import java.util.ArrayList;
+import java.util.Locale;
+
+public final class ControllerHud extends MenuPanel {
+    private final Table panel = new Table(), rows = new Table();
+    private final ScrollPane scroll = new ScrollPane(rows,new ScrollPane.ScrollPaneStyle());
+    private final ArrayList<Runnable> refresh = new ArrayList<>();
+    private final ArrayList<Table> groupRows = new ArrayList<>();
+    private VehicleControllerComponent controller;
+    private Player player;
+    private int cursor;
+
+    public ControllerHud(Main app) {
+        super(app,new ScreenViewport(),15);
+        style.up=skin.newDrawable("pixel",Color.valueOf("384453"));
+        style.down=style.checked=skin.newDrawable("pixel",Color.valueOf("19695E"));
+        style.over=skin.newDrawable("pixel",Color.valueOf("46617C"));
+        panel.setBackground(skin.newDrawable("pixel",Color.valueOf("141A22F5")));
+        panel.pad(12);
+        rows.top();
+        scroll.setFlickScroll(false);
+        scroll.setScrollingDisabled(true,false);
+        scroll.setFadeScrollBars(false);
+        scroll.getStyle().vScrollKnob=skin.newDrawable("pixel",Color.GRAY);
+        scroll.getStyle().vScrollKnob.setMinWidth(4);
+        scroll.getStyle().vScrollKnob.setMinHeight(20);
+        stage.addActor(panel);
+    }
+
+    public boolean open() { return controller != null; }
+
+    public void open(Player operator,VehicleControllerComponent device) {
+        player=operator;
+        controller=device;
+        cursor=0;
+        player.getControllerC().setInputEnabled(false);
+        rebuild();
+        show();
+        stage.setScrollFocus(scroll);
+    }
+
+    public void close() {
+        if (!open()) return;
+        hide();
+        player.getControllerC().setInputEnabled(true);
+        controller=null;
+        player=null;
+        rows.clearChildren();
+        groupRows.clear();
+        refresh.clear();
+    }
+
+    private Label label(String title,Color color) {
+        var label=new Label(title,new Label.LabelStyle(style.font,color));
+        label.setEllipsis(true);
+        return label;
+    }
+
+    private TextButton arrow(int direction,Runnable action) {
+        var button = createButton("",action);
+        var icon = new Actor() {
+            @Override public void draw(Batch batch,float alpha) {
+                float old=batch.getPackedColor();
+                batch.setColor(Color.WHITE);
+                for (int i=0;i<6;i++) batch.draw(skin.get("pixel",Texture.class),
+                    getX()+i,getY()+(direction>0?i:5-i),12-2*i,1);
+                batch.setPackedColor(old);
+            }
+        };
+        icon.setTouchable(Touchable.disabled);
+        button.clearChildren();
+        button.add(icon).size(12,6);
+        return button;
+    }
+
+    private void rebuild() {
+        refresh.clear();
+        groupRows.clear();
+        rows.clearChildren();
+        panel.clearChildren();
+        float width=Math.min(510,stage.getWidth()-16);
+        var header=new Table();
+        header.add(label("Terminal  /  "+controller.getId(),Color.SKY)).growX().minWidth(0);
+        header.add(createButton("Esc   Close",this::close)).size(106,30);
+        panel.add(header).growX().padBottom(8).row();
+        boolean anySwitch = false;
+        for (var group : controller.getGroups()) {
+            var channel=new ControllerChannel(group);
+            var line=new Table();
+            line.setBackground(skin.newDrawable("pixel",Color.valueOf("26303B")));
+            line.pad(7);
+            var title=label(group.name,Color.WHITE);
+            line.add(title).growX().minWidth(0);
+            int index=groupRows.size();
+            groupRows.add(line);
+            refresh.add(() -> title.setColor(cursor==index ? Color.SKY : Color.WHITE));
+            if (channel.hasSwitch()) {
+                anySwitch = true;
+                var lever=createButton("",()->{
+                    cursor=index;
+                    channel.toggle();
+                });
+                var knob = new Actor() {
+                    @Override public void draw(Batch batch,float alpha) {
+                        var pixel=skin.get("pixel",Texture.class);
+                        float old=batch.getPackedColor();
+                        batch.setColor(.08f,.1f,.14f,1);
+                        batch.draw(pixel,getX(),getY(),40,16);
+                        batch.setColor(lever.isChecked()?Color.CYAN:Color.LIGHT_GRAY);
+                        batch.draw(pixel,getX()+(lever.isChecked()?22:2),getY()+2,16,12);
+                        batch.setPackedColor(old);
+                    }
+                };
+                knob.setTouchable(Touchable.disabled);
+                lever.getLabelCell().expand(0,0).width(43);
+                lever.add(knob).size(40,16);
+                lever.setProgrammaticChangeEvents(false);
+                line.add(lever).size(112,30);
+                refresh.add(() -> {
+                    boolean on=channel.engaged();
+                    lever.setChecked(on);
+                    lever.setText(on ? "ON" : "OFF");
+                });
+            }
+            rows.add(line).growX().minWidth(0).padTop(4).row();
+            if (group.isEmpty()) rows.add(label("No linked target",Color.SALMON)).growX().row();
+            for (var target : group.getTargets()) {
+                var controls=new Table();
+                controls.pad(4);
+                controls.add(label(target.getId(),Color.LIGHT_GRAY)).growX().minWidth(0);
+                var state=label("",Color.WHITE);
+                if (target instanceof VehicleEngineComponent motor && group.getConfig(target) instanceof VehicleEngineConfig) {
+                    controls.add(state).width(108);
+                    var down=arrow(-1,()->{ cursor=index; channel.adjust(motor,-1); });
+                    var up=arrow(1,()->{ cursor=index; channel.adjust(motor,1); });
+                    controls.add(down).size(40,27).padRight(2);
+                    controls.add(up).size(40,27);
+                    refresh.add(() -> {
+                        var config=(VehicleEngineConfig)group.getConfig(motor);
+                        state.setText(motor.isBroken() ? "Broken" : String.format(Locale.ROOT,"Power  %.1f",config.power()));
+                    });
+                } else if (target instanceof VehicleBallastTankComponent tank && group.getConfig(target) instanceof BallastConfig) {
+                    controls.add(state).width(108);
+                    controls.add(arrow(-1,()->{ cursor=index; channel.adjust(tank,-1); })).size(40,27).padRight(2);
+                    controls.add(arrow(1,()->{ cursor=index; channel.adjust(tank,1); })).size(40,27);
+                    refresh.add(() -> state.setText("Fill " + Math.round(tank.getFillRatio()*100) + "%"));
+                } else if (target instanceof VehicleDockComponent dock) {
+                    controls.add(state).width(155);
+                    refresh.add(() -> state.setText(!dock.isDockEnabled() ? "Disabled" : dock.isDocked() ? "Docked" : dock.canInteract() ? "Ready to dock" : "No port in range"));
+                }
+                rows.add(controls).growX().minWidth(0).row();
+            }
+        }
+        if (groupRows.isEmpty()) rows.add(label("No commands configured",Color.LIGHT_GRAY)).growX().row();
+        panel.add(scroll).grow().minSize(0).row();
+        panel.add(label("Left / Right   Select     Up / Down   Adjust" + (anySwitch ? "     Enter   Switch" : ""), Color.LIGHT_GRAY))
+            .growX().minWidth(0).padTop(8);
+        panel.setSize(width,Math.min(stage.getHeight()-16,Math.max(150,rows.getPrefHeight()+96)));
+        panel.setPosition((stage.getWidth()-width)/2,(stage.getHeight()-panel.getHeight())/2);
+        scroll.setScrollY(0);
+    }
+
+    @Override public void resize(int width,int height) {
+        super.resize(width,height);
+        if (open()) rebuild();
+    }
+
+    @Override public void render(float delta) {
+        if (controller.isDisposed() || player.getTriggerC().getNearestInteractable()!=controller) { close(); return; }
+        if (!groupRows.isEmpty()) {
+            if (Gdx.input.isKeyJustPressed(Input.Keys.RIGHT)) cursor=(cursor+1)%groupRows.size();
+            if (Gdx.input.isKeyJustPressed(Input.Keys.LEFT)) cursor=Math.floorMod(cursor-1,groupRows.size());
+            var group=controller.getGroups().get(cursor);
+            var channel=new ControllerChannel(group);
+            if (channel.hasSwitch() && Gdx.input.isKeyJustPressed(Input.Keys.ENTER)) channel.toggle();
+            int change=Gdx.input.isKeyJustPressed(Input.Keys.UP)?1:Gdx.input.isKeyJustPressed(Input.Keys.DOWN)?-1:0;
+            if (change!=0) for (var target:group.getTargets()) {
+                if (target instanceof VehicleEngineComponent motor) channel.adjust(motor,change);
+                else if (target instanceof VehicleBallastTankComponent tank) channel.adjust(tank,change);
+            }
+            if (Gdx.input.isKeyJustPressed(Input.Keys.LEFT)||Gdx.input.isKeyJustPressed(Input.Keys.RIGHT)) {
+                var line=groupRows.get(cursor);
+                scroll.scrollTo(0,line.getY()-36,0,line.getHeight()+36);
+            }
+        }
+        refresh.forEach(Runnable::run);
+        stage.act(delta);
+        stage.getViewport().apply();
+        stage.draw();
+    }
+}

@@ -16,7 +16,6 @@ import official.sketchbook.engine.world_gen.model.PlayableRoom;
 import official.sketchbook.engine.world_gen.util.PlayableRoomManager;
 import official.sketchbook.engine.world_gen.util.RoomRetentionPool;
 import official.sketchbook.game.gameObject_related.player.Player;
-import official.sketchbook.game.components_related.vehicle.pieces.logical.VehicleControllerComponent;
 
 import official.sketchbook.game.util.contact_listeners.LiquidContactListener;
 import official.sketchbook.game.util.contact_listeners.MovableObjectContactListener;
@@ -220,7 +219,6 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
 
     @Override
     protected void disposeCriticalData() {
-        VehicleControllerComponent.PendingGroupInput.clear();
         RayCastPool.getInstance(physicsWorld).dispose();
         super.disposeCriticalData();
 

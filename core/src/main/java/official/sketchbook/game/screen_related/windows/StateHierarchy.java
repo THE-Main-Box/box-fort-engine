@@ -166,7 +166,8 @@ final class StateHierarchy extends ScrollPane {
                 boolean visible = !collapsed.contains(key);
                 if (visible) {
                     row(1, branch, "#" + room.id + "   " + room.name, Color.valueOf("EAC68B"),
-                        selected && room.id == roomId && selectedObject == null, () -> select(file, room.id, null), room.mode);
+                        selected && room.id == roomId && selectedObject == null, () -> select(file, room.id, null),
+                        room.effectiveMode(RoomObjects.hasGlobal(objects, key, room.id)));
                 }
                 for (var entry : objects) {
                     if (!entry.in(key, room.id)) continue;

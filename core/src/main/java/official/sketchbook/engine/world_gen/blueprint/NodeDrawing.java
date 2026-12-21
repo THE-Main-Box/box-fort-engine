@@ -87,7 +87,17 @@ public final class NodeDrawing {
         return points;
     }
 
-    public void build(JsonValue node) {
+    private void fixture(JsonValue source, JsonValue data, Layer layer, float x, float y) {
+        var geometry = FixtureGeometry.read(data);
+        if (geometry.width() <= 0 || geometry.height() <= 0) return;
+        var points = geometry.outline(x+data.getFloat("offset_x",0),y+data.getFloat("offset_y",0));
+        if (geometry.kind() == FixtureGeometry.Kind.Box) add(source, layer, points);
+        else polygon(source, layer, points);
+    }
+
+    public void build(JsonValue node) { build(node,false); }
+
+    public void build(JsonValue node, boolean inspectFixtures) {
         shapes.clear();
         colors = node.has("colors") ? SaveDataJson.fromTree(node.get("colors")) : new SaveData();
         bounds.set(0,0,0,0);
@@ -99,11 +109,12 @@ public final class NodeDrawing {
             float x = part.getFloat("offset_x",0), y = part.getFloat("offset_y",0);
             var fixtures = part.get("fixtures");
             if (fixtures == null) continue;
+            if (inspectFixtures) for (var f : fixtures) fixture(f,f,Layer.DEVICE,x,y);
             Rectangle rect = null;
             for (var f : fixtures) {
                 if (f.getBoolean("is_sensor",false)) continue;
-                float w = f.getBoolean("is_circle",false) ? 2*f.getFloat("radius") : f.getFloat("width");
-                float h = f.getBoolean("is_circle",false) ? w : f.getFloat("height");
+                var geometry = FixtureGeometry.read(f);
+                float w = geometry.width(), h = geometry.height();
                 var r = new Rectangle(x + f.getFloat("offset_x") - w/2, y + f.getFloat("offset_y") - h/2, w,h);
                 if (rect == null) rect = r;
                 else rect.merge(r);
@@ -123,34 +134,37 @@ public final class NodeDrawing {
             }
             for (var f : fixtures) {
                 if (f.getBoolean("is_sensor",false)) continue;
-                float cx=x+f.getFloat("offset_x"), cy=y+f.getFloat("offset_y");
-                if (f.getBoolean("is_circle", false)) {
-                    float[] points = new float[64];
-                    for (int i=0; i<points.length; i+=2) {
-                        float angle = MathUtils.PI2*i/points.length;
-                        points[i]=cx+MathUtils.cos(angle)*f.getFloat("radius");
-                        points[i+1]=cy+MathUtils.sin(angle)*f.getFloat("radius");
-                    }
-                    polygon(f, Layer.WALL, points);
-                } else add(f,Layer.WALL,box(cx,cy,f.getFloat("width"),f.getFloat("height")));
+                fixture(f, f, Layer.WALL, x, y);
             }
         }
         var devices = node.get("component_list");
         if (devices != null) for (var device : devices) {
+            if (inspectFixtures) {
+                for (var data : device) {
+                    if (data.isObject() && data.name.endsWith("fix_data")) fixture(data,data,Layer.DEVICE,0,0);
+                }
+                continue;
+            }
             var door = switch (device.getString("__type","")) {
                 case "vehicle_door" -> device.get("fix_data");
                 case "vehicle_dock_door" -> device.get("door_fix_data");
                 default -> null;
             };
             if (door != null && !door.getBoolean("is_sensor",false))
-                add(device,Layer.DEVICE,box(door.getFloat("offset_x"),door.getFloat("offset_y"),
-                    door.getFloat("width"),door.getFloat("height")));
+                fixture(device,door,Layer.DEVICE,0,0);
         }
         shapes.sort(java.util.Comparator.comparing(Shape::layer));
         imageStart=shapes.size();
         images=node.get("images");
-        if (images!=null) for (var image:images) {
-            float cx=image.getFloat("offset_x",0), cy=image.getFloat("offset_y",0);
+        addImages(images,0,0);
+        if (parts != null) for (var part : parts)
+            addImages(part.get("images"),part.getFloat("offset_x",0),part.getFloat("offset_y",0));
+    }
+
+    private void addImages(JsonValue list, float offsetX, float offsetY) {
+        if (list == null) return;
+        for (var image : list) {
+            float cx=offsetX+image.getFloat("offset_x",0), cy=offsetY+image.getFloat("offset_y",0);
             float[] corners=box(0,0,image.getFloat("width"),image.getFloat("height"));
             float angle=image.getFloat("rotation",0);
             float cos=MathUtils.cosDeg(angle), sin=MathUtils.sinDeg(angle);
@@ -204,6 +218,11 @@ public final class NodeDrawing {
                     quad[5*k+2]=packed;
                     quad[5*k+3]=(k==1 || k==2)?1:0;
                     quad[5*k+4]=k<2?1:0;
+                    if (shape.image != null && shape.source.has("src_width")) {
+                        var src = shape.source;
+                        quad[5*k+3]=(src.getFloat("src_x",0)+quad[5*k+3]*src.getFloat("src_width"))/shape.image.getWidth();
+                        quad[5*k+4]=(src.getFloat("src_y",0)+quad[5*k+4]*src.getFloat("src_height"))/shape.image.getHeight();
+                    }
                 }
                 batch.draw(shape.image==null?texture:shape.image,quad,0,20);
             }

@@ -40,6 +40,8 @@ public abstract class BaseRoomGameObject extends GameObject {
     }
 
     public void setOwnerRoom(PlayableRoom ownerRoom) {
+        if (this.ownerRoom == ownerRoom) return;
+        if (this.ownerRoom != null) this.ownerRoom.removeRoomObject(this);
         this.ownerRoom = ownerRoom;
         if(ownerRoom != null){
             this.ownerRoom.addNewRoomGameObject(this);

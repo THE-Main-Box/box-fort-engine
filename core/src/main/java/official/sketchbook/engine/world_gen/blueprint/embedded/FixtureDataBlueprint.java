@@ -44,7 +44,7 @@ public class FixtureDataBlueprint
         fb.height = data.height;
         fb.categoryBit = data.categoryBit;
         fb.maskBit = data.maskBit;
-        fb.isCircle = data.isCircle();
+        fb.isCircle = data.isCircle() || data.isCapsule();
         fb.isSensor = data.isSensor();
         return fb;
     }

@@ -1,0 +1,73 @@
+package official.sketchbook.game.components_related.vehicle.pieces.logical;
+
+import com.badlogic.gdx.math.MathUtils;
+import official.sketchbook.engine.components.sys_utils.system_utilitary.ControllerGroup;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleBallastTankComponent;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleBallastTankComponent.BallastConfig;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDockComponent;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDockComponent.DockConfig;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleEngineComponent;
+
+/** A alavanca atua nos motores e docks. O lastro tem ajuste numérico direto. */
+public final class ControllerChannel {
+    private final ControllerGroup group;
+
+    public ControllerChannel(ControllerGroup group) { this.group = group; }
+
+    public boolean hasSwitch() {
+        for (var target : group.getTargets())
+            if (target instanceof VehicleEngineComponent || target instanceof VehicleDockComponent) return true;
+        return false;
+    }
+
+    public boolean engaged() {
+        if (!hasSwitch()) return false;
+        for (var target : group.getTargets()) {
+            var config = group.getConfig(target);
+            if (target instanceof VehicleEngineComponent motor && config instanceof VehicleEngineConfig command) {
+                if (motor.isBroken()) return false;
+                boolean active = !Boolean.FALSE.equals(command.active());
+                if (motor.isActive() != active) return false;
+                float power = MathUtils.clamp(command.power(), motor.getMinPower(),motor.getMaxPower());
+                if (active && !MathUtils.isEqual(motor.getTargetPower(), power)) return false;
+            } else if (target instanceof VehicleDockComponent dock && config instanceof DockConfig command) {
+                if (command.docked() == null ? dock.isDockEnabled() != command.enabled() : dock.isDocked() != command.docked())
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    public void toggle() {
+        boolean enable = !engaged();
+        for (var target : group.getTargets()) {
+            var config = group.getConfig(target);
+            if (target instanceof VehicleEngineComponent motor && config instanceof VehicleEngineConfig command) {
+                if (!motor.canInteractByWire()) continue;
+                motor.setCurrentConfiguration(enable ? command : new VehicleEngineConfig(command.power(), !motor.isActive()));
+                motor.interactByWiring();
+            } else if (target instanceof VehicleDockComponent dock && config instanceof DockConfig command) {
+                if (enable) {
+                    dock.setCurrentConfiguration(command);
+                    dock.interactByWiring();
+                } else if (command.docked() == null) dock.setDockEnabled(!command.enabled());
+                else dock.requestCoupling(!command.docked());
+            }
+        }
+    }
+
+    public void adjust(VehicleBallastTankComponent tank, int direction) {
+        if (!(group.getConfig(tank) instanceof BallastConfig) || !tank.canInteractByWire()) return;
+        tank.adjustFill(direction);
+        group.setConfig(tank,new BallastConfig(tank.getFillRatio()));
+    }
+
+    public void adjust(VehicleEngineComponent motor,int direction) {
+        if (!(group.getConfig(motor) instanceof VehicleEngineConfig command)) return;
+        float next = MathUtils.clamp(Math.round(command.power()*10 + direction)/10f,
+            motor.getMinPower(),motor.getMaxPower());
+        boolean running = engaged() && motor.isActive();
+        group.setConfig(motor,new VehicleEngineConfig(next,command.active()));
+        if (running) motor.setPower(next);
+    }
+}

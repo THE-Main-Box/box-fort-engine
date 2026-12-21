@@ -1,5 +1,8 @@
 package official.sketchbook.game.screen_related.windows;
 
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
+import official.sketchbook.game.serialization.editor.SubmarineEdits;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.Batch;
@@ -9,7 +12,9 @@ import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
-import com.badlogic.gdx.scenes.scene2d.utils.ClickListener;
+import com.badlogic.gdx.scenes.scene2d.InputListener;
+import official.sketchbook.game.screen_related.utils.VisualMove;
+import official.sketchbook.game.screen_related.utils.ResizeHandles;
 import com.badlogic.gdx.utils.JsonValue;
 import official.sketchbook.engine.world_gen.blueprint.BlueprintImages;
 import official.sketchbook.engine.world_gen.blueprint.NodeDrawing;
@@ -33,26 +38,126 @@ final class SubmarinePanel extends Actor {
     JsonValue selection;
     Layer filter;
 
-    SubmarinePanel(Texture pixel, Consumer<JsonValue> select) {
+    final HullTool hull = new HullTool();
+    private int hullGrid = 1;
+    private int objectGrid = 8;
+
+    int grid() { return filter == Layer.EXTERIOR ? hullGrid : objectGrid; }
+
+    void cycleGrid() {
+        int next = switch (grid()) { case 1 -> 4; case 4 -> 8; case 8 -> 16; case 16 -> 0; default -> 1; };
+        if (filter == Layer.EXTERIOR) hullGrid = next;
+        else objectGrid = next;
+    }
+
+    private boolean fit = true;
+    private float angle, drawX, drawY;
+    private ResizeHandles handles = new ResizeHandles();
+
+    void fit() { fit = true; }
+
+    SubmarinePanel(Texture pixel, Consumer<JsonValue> select, InspectorWindow inspector) {
         this.pixel = pixel;
-        addListener(new ClickListener() {
-            @Override public void clicked(InputEvent event, float x, float y) {
-                var hit = pick(x, y);
-                if (hit != null) select.accept(hit);
+        addListener(new InputListener() {
+            private JsonValue hit;
+            private VisualMove move;
+            private ResizeHandles resize;
+            private float startX, startY;
+            private boolean dragged, panning;
+            private float panX, panY;
+
+            @Override public boolean mouseMoved(InputEvent event, float x, float y) {
+                getStage().setScrollFocus(SubmarinePanel.this);
+                return true;
+            }
+
+            @Override public void exit(InputEvent event, float x, float y, int pointer, Actor to) {
+                if (pointer == -1 && getStage() != null && getStage().getScrollFocus() == SubmarinePanel.this)
+                    getStage().setScrollFocus(null);
+            }
+
+            @Override public boolean scrolled(InputEvent event, float x, float y, float dx, float dy) {
+                if (hit != null || panning || scale <= 0) return false;
+                float zoom = MathUtils.clamp(scale * (float)Math.pow(1.2,-dy), .01f, 128f);
+                originX = x + (originX-x)*zoom/scale;
+                originY = y + (originY-y)*zoom/scale;
+                scale = zoom;
+                return true;
+            }
+
+            @Override public boolean touchDown(InputEvent event, float x, float y, int pointer, int button) {
+                if (pointer != 0 || scale <= 0 || panning || hit != null) return false;
+                if (button == Input.Buttons.MIDDLE ||
+                    (button == Input.Buttons.LEFT && Gdx.input.isKeyPressed(Input.Keys.SPACE))) {
+                    panning = true;
+                    panX = originX-x;
+                    panY = originY-y;
+                    return true;
+                }
+                if (!inspector.canEdit()) return false;
+                boolean right = button == Input.Buttons.RIGHT;
+                if (!right && button != Input.Buttons.LEFT) return false;
+                if (hull.drawing()) {
+                    if (right) hull.undo();
+                    else for (var section : sections)
+                        if (hull.targets(section.node)) hull.add(local(section,x,y),grid());
+                    return true;
+                }
+                if (right && filter != Layer.EXTERIOR) return false;
+                resize = right ? null : handles.begin(x+drawX,y+drawY);
+                if (resize != null) handles = new ResizeHandles();
+                hit = resize != null ? resize.target() : pick(x,y,right,inspector);
+                if (right) {
+                    if (hit != null && hit.parent.size > 3) inspector.edited(SubmarineEdits.removeVertex(hit));
+                    hit = null;
+                    return true;
+                }
+                if (hit == null) return false;
+                move = resize == null ? new VisualMove(hit, angle, scale) : null;
+                startX = x;
+                startY = y;
+                dragged = false;
+                return true;
+            }
+
+            @Override public void touchDragged(InputEvent event, float x, float y, int pointer) {
+                if (panning) {
+                    originX = panX+x;
+                    originY = panY+y;
+                    return;
+                }
+                if (hit == null || event.isTouchFocusCancel()) return;
+                if (!dragged && Vector2.dst2(x,y,startX,startY) < 9) return;
+                dragged = true;
+                if (resize != null) resize.apply(x-startX,y-startY,grid());
+                else move.apply(x-startX,y-startY, grid());
+                inspector.edited(hit);
+            }
+
+            @Override public void touchUp(InputEvent event, float x, float y, int pointer, int button) {
+                if (panning) { panning = false; return; }
+                if (!dragged && !event.isTouchFocusCancel() && hit != null) {
+                    if (filter == Layer.EXTERIOR) inspector.inspect("Hull", hit);
+                    else select.accept(hit);
+                }
+                hit = null;
+                move = null;
             }
         });
     }
 
+    @Override protected void sizeChanged() { fit(); }
+
     void build(JsonValue submarine, List<PaletteColor> palette) {
         sampled = null;
         sections.clear();
-        scale = 0;
+        if (submarine == null) scale = 0;
         if (submarine == null || !submarine.has("nodes")) return;
         boolean first = true;
         var point = new Vector2();
         for (var node : submarine.get("nodes")) {
             var drawing = new NodeDrawing();
-            drawing.build(node);
+            drawing.build(node,filter == Layer.DEVICE);
             drawing.applyPalette(palette);
             var section = new Section(node, drawing, node.getFloat("offset_x", 0), node.getFloat("offset_y", 0),
                 node.getFloat("rotation", 0) * MathUtils.degreesToRadians);
@@ -69,12 +174,38 @@ final class SubmarinePanel extends Actor {
         }
     }
 
-    private JsonValue pick(float x, float y) {
-        if (scale <= 0) return null;
-        var point = new Vector2();
+    private Vector2 local(Section section, float x, float y) {
+        return new Vector2((x-originX)/scale-section.x, (y-originY)/scale-section.y).rotateRad(-section.radians);
+    }
+
+    private JsonValue pick(float x, float y, boolean right, InspectorWindow inspector) {
+        if (filter == Layer.EXTERIOR) {
+            for (int i = sections.size()-1; i >= 0; i--) {
+                var section = sections.get(i);
+                var polygon = section.node.get("exterior");
+                if (polygon == null) continue;
+                int size = polygon.size;
+                var vertex = HullTool.pick(polygon,local(section,x,y),scale,!right);
+                if (vertex == null) continue;
+                angle = section.radians;
+                if (size != polygon.size) inspector.edited(vertex);
+                return vertex;
+            }
+            if (right) return null;
+        }
         for (int i = sections.size()-1; i >= 0; i--) {
             var section = sections.get(i);
-            point.set((x-originX)/scale - section.x, (y-originY)/scale - section.y).rotateRad(-section.radians);
+            var point = local(section,x,y);
+            angle = section.radians;
+            if (filter == null && section.node.has("component_list")) {
+                if (selection != null && selection.parent == section.node.get("component_list")
+                    && locateSelection(section.node) && point.dst2(marker)*scale*scale <= 49) return selection;
+                for (var device : section.node.get("component_list")) {
+                    var origin = device.has("trigger_fix_data") ? device.get("trigger_fix_data") : device;
+                    if (origin.has("offset_x") && point.dst2(origin.getFloat("offset_x"), origin.getFloat("offset_y",0))
+                        * scale * scale <= 49) return device;
+                }
+            }
             var shapes = section.drawing.shapes;
             for (int j = shapes.size()-1; j >= 0; j--) {
                 var shape = shapes.get(j);
@@ -89,12 +220,22 @@ final class SubmarinePanel extends Actor {
     }
 
     String heading(JsonValue selected) {
-        return sampled != null && sampled == selected ? sample : "Outline";
+        if (hull.drawing()) return hull.hint();
+        if (filter == Layer.EXTERIOR && selected != null && selected.parent != null) {
+            if ("exterior".equals(selected.parent.name))
+                return "Drag or use arrows   /   Edit X, Y in Inspector   /   Del";
+            if ("exterior".equals(selected.name))
+                return "Green handles resize   /   Blue points edit   /   Click edge to add";
+        }
+        if (filter == Layer.EXTERIOR) return "Drag vertex   Click edge to add   Right click to remove";
+        return sampled != null && sampled == selected ? sample : "Outline    /    Pan: middle drag or Space + drag";
     }
 
     // A imagem é lida apenas no clique. A textura compartilhada continua sob controle do jogo.
     private void sample(JsonValue image, Vector2 local) {
         sampled = image;
+        var part = official.sketchbook.game.serialization.editor.SubmarineEdits.ancestor(image,"part_list");
+        if (part != null) local.sub(part.getFloat("offset_x",0), part.getFloat("offset_y",0));
         local.sub(image.getFloat("offset_x", 0), image.getFloat("offset_y", 0))
             .rotateDeg(-image.getFloat("rotation", 0));
         float u = .5f + local.x/image.getFloat("width");
@@ -102,8 +243,9 @@ final class SubmarinePanel extends Actor {
         try {
             var pixels = new Pixmap(BlueprintImages.resolve(image.getString("asset")));
             try {
-                int x = MathUtils.clamp((int)(u*pixels.getWidth()), 0, pixels.getWidth()-1);
-                int y = MathUtils.clamp((int)(v*pixels.getHeight()), 0, pixels.getHeight()-1);
+                int w = image.getInt("src_width", pixels.getWidth()), h = image.getInt("src_height", pixels.getHeight());
+                int x = image.getInt("src_x",0) + MathUtils.clamp((int)(u*w),0,w-1);
+                int y = image.getInt("src_y",0) + MathUtils.clamp((int)(v*h),0,h-1);
                 int rgba = pixels.getPixel(x, y);
                 sample = "Outline    (" + x + ", " + y + ")    RGB  " + (rgba >>> 24) + ", "
                     + (rgba >>> 16 & 255) + ", " + (rgba >>> 8 & 255) + "    A  " + (rgba & 255);
@@ -116,17 +258,26 @@ final class SubmarinePanel extends Actor {
     }
 
     @Override public void draw(Batch batch, float alpha) {
+        handles.clear();
+        // Tables sem transformação deslocam o ator apenas durante o desenho.
+        drawX = getX();
+        drawY = getY();
         if (getWidth() < 32 || getHeight() < 32 || sections.isEmpty()) return;
-        scale = Math.min((getWidth()-32)/Math.max(1, bounds.width), (getHeight()-32)/Math.max(1, bounds.height));
-        originX = getWidth()/2 - (bounds.x + bounds.width/2)*scale;
-        originY = getHeight()/2 - (bounds.y + bounds.height/2)*scale;
+        if (fit || scale <= 0) {
+            fit = false;
+            scale = Math.min((getWidth()-32)/Math.max(1, bounds.width), (getHeight()-32)/Math.max(1, bounds.height));
+            originX = getWidth()/2 - (bounds.x + bounds.width/2)*scale;
+            originY = getHeight()/2 - (bounds.y + bounds.height/2)*scale;
+        }
         if (scale <= 0 || !Float.isFinite(originX) || !Float.isFinite(originY)) return;
+        batch.flush();
+        if (!clipBegin()) return;
         float old = batch.getPackedColor();
         batch.setColor(.10f, .115f, .135f, 1);
         batch.draw(pixel, getX(), getY(), getWidth(), getHeight());
         batch.setColor(.16f, .18f, .21f, 1);
-        float step = 16*scale;
-        while (step < 18) step *= 2;
+        float step = (grid() == 0 ? 16 : grid())*scale;
+        while (step < 6) step *= 2;
         for (float x = (originX%step+step)%step; x < getWidth(); x += step)
             batch.draw(pixel, getX()+x, getY(), 1, getHeight());
         for (float y = (originY%step+step)%step; y < getHeight(); y += step)
@@ -137,6 +288,33 @@ final class SubmarinePanel extends Actor {
             if (filter != Layer.IMAGE) drawing.draw(batch, pixel, x, y, section.radians, scale, filter);
             if (filter == null || filter == Layer.IMAGE) drawing.drawImages(batch, x, y, section.radians, scale);
             drawing.drawOutlines(batch, pixel, x, y, section.radians, scale, selection, filter);
+            if (filter == Layer.EXTERIOR && section.node.has("exterior")) {
+                batch.setColor(.6f,.85f,1,1);
+                for (var vertex : section.node.get("exterior")) {
+                    marker.set(vertex.getFloat("x"),vertex.getFloat("y")).rotateRad(section.radians).scl(scale).add(x,y);
+                    batch.draw(pixel,marker.x-3,marker.y-3,6,6);
+                }
+            }
+            if (filter == null && section.node.has("component_list")) {
+                batch.setColor(1,.63f,.3f,1);
+                for (var device : section.node.get("component_list")) {
+                    var origin = device.has("trigger_fix_data") ? device.get("trigger_fix_data") : device;
+                    if (!origin.has("offset_x")) continue;
+                    marker.set(origin.getFloat("offset_x"),origin.getFloat("offset_y",0)).rotateRad(section.radians).scl(scale).add(x,y);
+                    batch.draw(pixel,marker.x-3,marker.y-3,6,6);
+                }
+            }
+            if (hull.targets(section.node)) hull.draw(batch,pixel,x,y,section.radians,scale);
+            for (var shape : drawing.shapes) {
+                if (filter == Layer.EXTERIOR && (hull.drawing() || selection != shape.source())) continue;
+                if (filter != null && filter != shape.layer()) continue;
+                var source = shape.source();
+                if (selection != null && (selection == source || (source.isArray() && selection.parent == source)
+                    || (shape.layer()==Layer.DEVICE && selection.parent==source
+                        && ("door_fix_data".equals(selection.name) || "fix_data".equals(selection.name))))) {
+                    handles.draw(batch,pixel,shape,x,y,section.radians,scale);
+                }
+            }
             if (locateSelection(section.node)) {
                 marker.rotateRad(section.radians).scl(scale).add(x, y);
                 if (marker.x < getX() || marker.x > getX()+getWidth()
@@ -146,6 +324,8 @@ final class SubmarinePanel extends Actor {
             }
         }
         batch.setPackedColor(old);
+        batch.flush();
+        clipEnd();
     }
 
     private boolean locateSelection(JsonValue node) {
