@@ -1,6 +1,7 @@
 package official.sketchbook.game.components_related.interact;
 
 
+import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.game.components_related.interfaces.interaction.WirableObjectII;
 import official.sketchbook.game.components_related.interfaces.interaction.WiringTriggerer;
@@ -247,6 +248,7 @@ public class WiringTriggererManagementComponent
 
     // ============================================================
     // A fiação só é resolvida após a criação de todos os componentes do node.
+    @Editable(kind = Editable.Kind.EMBEDDED, name = "Wire")
     public static final class Wiring implements EmbeddedSaveData {
         @SaveField("triggerer_id") String triggererId;
         @SaveField(value = "target_ids", required = false) List<String> targetIds = new ArrayList<>();

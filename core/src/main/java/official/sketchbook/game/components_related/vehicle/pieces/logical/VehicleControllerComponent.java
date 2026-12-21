@@ -46,7 +46,8 @@ public class VehicleControllerComponent extends VehicleInteractableComponent {
 
     @Override
     public void executeInteraction(InteractionTriggerer triggerer) {
-        PendingGroupInput.set(this);
+        if (triggerer instanceof official.sketchbook.game.gameObject_related.player.Player player)
+            player.getControllerC().requestTerminal(this);
     }
 
     @Override
@@ -101,34 +102,6 @@ public class VehicleControllerComponent extends VehicleInteractableComponent {
     public void resolveReferences(Map<String, VehicleBaseComponent> byId) {
         for (int i = 0; i < groups.size(); i++) {
             groups.get(i).resolveReferences(byId);
-        }
-    }
-
-    public static class PendingGroupInput {
-        private static VehicleControllerComponent pendingController = null;
-
-        public static void set(VehicleControllerComponent controller) {
-            pendingController = controller;
-            System.out.println("Controller ativo: " + controller.id);
-            System.out.println("Grupos disponíveis:");
-            for (int i = 0; i < controller.groups.size(); i++) {
-                System.out.println("  [" + i + "] " + controller.groups.get(i).name);
-            }
-            System.out.println("Chame PendingGroupInput.trigger(index) para acionar um grupo.");
-        }
-
-        public static void trigger(int index) {
-            if (pendingController == null) return;
-            if (index < 0 || index >= pendingController.groups.size()) return;
-            pendingController.triggerGroup(pendingController.groups.get(index));
-        }
-
-        public static void clear() {
-            pendingController = null;
-        }
-
-        public static boolean hasPending() {
-            return pendingController != null;
         }
     }
 }

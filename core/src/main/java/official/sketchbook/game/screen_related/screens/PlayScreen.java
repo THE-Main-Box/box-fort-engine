@@ -17,6 +17,8 @@ import official.sketchbook.game.projectile_related.model.Bullet;
 import official.sketchbook.game.screen_related.objectManagementSystem.GameRenderSystem;
 import official.sketchbook.game.screen_related.objectManagementSystem.GameUpdateSystem;
 import official.sketchbook.game.screen_related.utils.MenuPanel;
+import official.sketchbook.game.screen_related.windows.ControllerHud;
+import official.sketchbook.game.components_related.vehicle.pieces.logical.VehicleControllerComponent;
 
 import static official.sketchbook.DebugConfiguration.*;
 import static official.sketchbook.GameConfiguration.*;
@@ -29,6 +31,7 @@ public final class PlayScreen extends BaseScreen {
     private OrthographicCameraManager gameCameraManager;
     private BitmapFont font;
     private MenuPanel pauseMenu;
+    private ControllerHud terminal;
     private boolean pauseVisible;
 
     private GameObjectDataManager worldManager;
@@ -58,6 +61,7 @@ public final class PlayScreen extends BaseScreen {
         this.font = new BitmapFont();
         this.font.getRegion().getTexture().setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
 
+        terminal = new ControllerHud(app);
         pauseMenu = new MenuPanel(app);
         pauseMenu.addButton("Resume", () -> app.setCurrentScreenByGameState(PLAYING));
         pauseMenu.addButton("Reset", app::resetGame);
@@ -125,9 +129,11 @@ public final class PlayScreen extends BaseScreen {
     @Override
     public void render(float delta) {
         if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
-            app.setCurrentScreenByGameState(currentState == PAUSED ? PLAYING : PAUSED);
+            if (terminal.open()) terminal.close();
+            else app.setCurrentScreenByGameState(currentState == PAUSED ? PLAYING : PAUSED);
         }
         if (currentState == PAUSED) {
+            terminal.close();
             if (!pauseVisible) {
                 pauseVisible = true;
                 pauseMenu.show();
@@ -146,14 +152,25 @@ public final class PlayScreen extends BaseScreen {
         }
         if (rooms.size() > 1 && (Gdx.input.isKeyJustPressed(Input.Keys.PAGE_UP)
             || Gdx.input.isKeyJustPressed(Input.Keys.PAGE_DOWN))) {
+            terminal.close();
             rooms.cycle(Gdx.input.isKeyJustPressed(Input.Keys.PAGE_DOWN) ? 1 : -1);
         }
         if (worldManager != rooms.active()) bindRoom();
         if (worldManager.mainPlayer != null && Gdx.input.isKeyJustPressed(Input.Keys.F6)) {
+            terminal.close();
             freeCamera = !freeCamera;
             worldManager.setTrackingPlayer(!freeCamera);
         }
         super.render(delta);
+        var player = worldManager.mainPlayer;
+        if (player != null && !freeCamera && !terminal.open()) {
+            var request = player.getControllerC().takeTerminalRequest();
+            if (request != null && request == player.getTriggerC().getNearestInteractable()) terminal.open(player,request);
+        }
+        if (terminal.open()) {
+            terminal.render(delta);
+            gameCameraManager.getViewport().apply();
+        }
     }
 
     @Override
@@ -201,6 +218,11 @@ public final class PlayScreen extends BaseScreen {
             String key = Input.Keys.toString(official.sketchbook.game.util.values.ControlKeys.interact);
             font.draw(batch, "["+key+"] "+(door.isOpen()?"Fechar porta":"Abrir porta"), 16, 32);
         }
+        if (!terminal.open() && !freeCamera && worldManager.mainPlayer != null
+            && worldManager.mainPlayer.getTriggerC().getNearestInteractable() instanceof VehicleControllerComponent) {
+            String key = Input.Keys.toString(official.sketchbook.game.util.values.ControlKeys.interact);
+            font.draw(batch,"["+key+"] Terminal",16,32);
+        }
         if (show_fps_ups_metrics) {
             font.draw(                              //Mostra o fps
                 batch,
@@ -242,6 +264,8 @@ public final class PlayScreen extends BaseScreen {
 
     @Override
     public void dispose() {
+        terminal.close();
+        terminal.dispose();
         testEmitter.dispose();
         super.dispose();
         pauseMenu.dispose();
@@ -253,6 +277,7 @@ public final class PlayScreen extends BaseScreen {
         super.resize(width, height);
         resizeUiCamera(uiCameraManager, width, height);
         pauseMenu.resize(width, height);
+        terminal.resize(width,height);
         gameCameraManager.getViewport().update(width, height, false);
     }
 

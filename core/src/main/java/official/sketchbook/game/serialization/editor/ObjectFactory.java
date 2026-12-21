@@ -70,12 +70,22 @@ public final class ObjectFactory {
             color.b = Math.round(layer.fill.b * 255);
             submarine.palette.add(color);
         }
+        submarine.nodes.add(hullNode());
+        return submarine;
+    }
+
+    static SubmarineNodeBlueprint hullNode() {
         var node = new SubmarineNodeBlueprint();
         node.id = "hull";
         node.exterior.add(new Vector2(-60, -30));
         node.exterior.add(new Vector2(-60, 30));
         node.exterior.add(new Vector2(60, 30));
         node.exterior.add(new Vector2(60, -30));
+        node.partList.add(corridor());
+        return node;
+    }
+
+    static SubmarinePartBlueprint corridor() {
         var part = new SubmarinePartBlueprint(1, "hull", 2, 0, 0, 0, 0);
         for (int y : new int[]{-25, 25}) {
             var fixture = new FixtureDataBlueprint();
@@ -87,9 +97,7 @@ public final class ObjectFactory {
             fixture.maskBit = CollisionLayers.VEHICLE_PASSENGER.bit();
             part.fixtures.add(fixture);
         }
-        node.partList.add(part);
-        submarine.nodes.add(node);
-        return submarine;
+        return part;
     }
 
     public FileHandle fromBlueprint(FileHandle file, Class<?> type, int roomId) throws IOException {

@@ -2,20 +2,45 @@ package official.sketchbook.game.components_related.vehicle.pieces.physical;
 
 import official.sketchbook.engine.dataSavingSys.Editable;
 import com.badlogic.gdx.math.Vector2;
+import com.badlogic.gdx.math.MathUtils;
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.dataSavingSys.SaveType;
 import official.sketchbook.engine.util.exceptions.LocalToPersistenceDataCoherenceException;
 import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import official.sketchbook.game.components_related.interfaces.liquid.ObjectMassContributor;
+import official.sketchbook.game.components_related.interfaces.interaction.SerializableWirableConfigurable;
+import official.sketchbook.game.components_related.interfaces.interaction.WiringConfig;
+import official.sketchbook.game.components_related.interfaces.interaction.WiringControllableObjectII;
 import official.sketchbook.game.components_related.vehicle.base.VehicleBaseComponent;
 import official.sketchbook.game.util.enumerators.VehicleComponentType;
 
 import static official.sketchbook.PhysicsConfiguration.toMeters;
 
 /** Lastro externo. A capacidade é a massa de água em kg com o tanque cheio. */
-@SaveType("vehicle_ballast_tank")
-@Editable(kind = Editable.Kind.EMBEDDED, name = "Ballast tank")
-public final class VehicleBallastTankComponent extends VehicleBaseComponent implements ObjectMassContributor {
+@SaveType(VehicleBallastTankComponent.TYPE_KEY)
+@Editable(kind = Editable.Kind.EMBEDDED, name = "Ballast tank", config = VehicleBallastTankComponent.BallastConfig.class)
+public final class VehicleBallastTankComponent extends VehicleBaseComponent
+    implements ObjectMassContributor, WiringControllableObjectII, SerializableWirableConfigurable {
+
+    public static final String TYPE_KEY = "vehicle_ballast_tank";
+
+    @Editable(kind = Editable.Kind.EMBEDDED, name = "Ballast config")
+    public record BallastConfig(float fillRatio) implements WiringConfig {
+        public BallastConfig {
+            if (!Float.isFinite(fillRatio) || fillRatio < 0 || fillRatio > 1)
+                throw new IllegalArgumentException("Ballast fill_ratio must be between 0 and 1");
+        }
+
+        public static BallastConfig read(SaveData data) {
+            return new BallastConfig(data.getFloatRequired("fill_ratio"));
+        }
+
+        public SaveData save() { return new SaveData().put("fill_ratio",fillRatio); }
+    }
+
+    private BallastConfig currentConfig = new BallastConfig(1);
+    private boolean commandPending;
+
     @SaveField("offset_x") private float offsetX;
     @SaveField("offset_y") private float offsetY;
     @SaveField("capacity_kg") private float capacityKg;
@@ -36,6 +61,38 @@ public final class VehicleBallastTankComponent extends VehicleBaseComponent impl
         }
         setFillRatio(fillRatio);
         localPoint.set(toMeters(offsetX), toMeters(offsetY));
+    }
+
+    @Override public boolean canInteractByWire() { return !isDisposed(); }
+
+    @Override public void executeWiringInteraction() {
+        if (commandPending) setFillRatio(currentConfig.fillRatio());
+        else adjustFill(1);
+        commandPending = false;
+    }
+
+    @Override public void setCurrentConfiguration(WiringConfig config) {
+        if (config instanceof BallastConfig command) {
+            currentConfig = command;
+            commandPending = true;
+        }
+    }
+
+    @Override public BallastConfig getCurrentConfiguration() { return currentConfig; }
+
+    @Override public SaveData saveWiringConfig(WiringConfig config) {
+        return config instanceof BallastConfig command ? command.save() : null;
+    }
+
+    @Override public void loadWiringConfig(SaveData data) {
+        currentConfig = BallastConfig.read(data);
+        commandPending = false;
+    }
+
+    public void adjustFill(int direction) {
+        if (!canInteractByWire()) return;
+        float percent = fillRatio * 100f + Integer.signum(direction) * 5;
+        setFillRatio(MathUtils.clamp(percent, 0, 100) / 100f);
     }
 
     public float getFillRatio() {

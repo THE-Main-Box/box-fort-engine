@@ -255,13 +255,25 @@ final class ProjectActions extends Table {
         close();
         var content = open("Delete room #" + room.id + "?");
         content.add(label(room.name)).row();
-        content.add(label("Objects will be detached and kept in this save. The blueprint is preserved.")).row();
+        content.add(label("Local contents will be removed. Global objects are unassigned unless selected below. The blueprint is kept.")).row();
+        var count = document.objects().stream().filter(e -> e.in(SaveSlots.worldFile().name(),room.id)
+            && e.kind().scope == official.sketchbook.engine.util.enumerators.RoomObjectScope.GLOBAL).count();
+        var include = new TextButton("[ ] Also delete global objects (" + count + ")",skin);
+        if (count > 0) {
+            include.addListener(new ChangeListener() {
+                @Override public void changed(ChangeEvent event, Actor actor) {
+                    include.setText((include.isChecked() ? "[x]" : "[ ]") + " Also delete global objects (" + count + ")");
+                    include.getLabel().setColor(include.isChecked() ? Color.SALMON : Color.WHITE);
+                }
+            });
+            content.add(include).height(32).row();
+        }
         if (room.mode == RoomMode.ACTIVE) {
             var next = document.world.rooms.stream().filter(r -> r != room).findFirst();
             content.add(label(next.map(r -> "New active room #" + r.id).orElse("The world will be empty."))).row();
         }
         content.add(confirmation("Confirm Delete", () -> {
-            document.deleteRoom(room.id);
+            document.deleteRoom(room.id,include.isChecked());
             complete();
         })).height(32);
         showDialog();

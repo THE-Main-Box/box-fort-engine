@@ -20,7 +20,7 @@ import java.util.Map;
 @Editable(kind = Editable.Kind.EMBEDDED, name = "Control group")
 public class ControllerGroup implements EmbeddedSaveData {
 
-    public String name;
+    @SaveField(identifier = true) public String name;
 
     private final ArrayList<WiringControllableObjectII> targets;
     private final IdentityHashMap<WiringControllableObjectII, WiringConfig> configMap;

@@ -60,7 +60,9 @@ public final class WorldDocument {
         if (!original.equals(file.readString("UTF-8"))) throw new IOException("File changed on disk");
     }
 
-    public void deleteRoom(int id) throws IOException {
+    public void deleteRoom(int id) throws IOException { deleteRoom(id,false); }
+
+    public void deleteRoom(int id, boolean includeGlobals) throws IOException {
         check(file, original);
         var room = world.room(id);
         var entries = objects();
@@ -68,16 +70,16 @@ public final class WorldDocument {
         if (room.mode == RoomMode.ACTIVE && !world.rooms.isEmpty()) world.rooms.get(0).mode = RoomMode.ACTIVE;
         var backup = Files.createTempDirectory(file.parent().file().toPath(), ".room-backup-");
         Files.writeString(backup.resolve(file.name() + ".bak"), original);
-        persist(entries, id, backup);
+        persist(entries, id, backup, includeGlobals);
     }
 
     public void save() throws IOException {
         // Fixa os saves antigos sem room_id antes de mudar a sala ativa.
         boolean switching = initialRoom != 0 && world.active().id != initialRoom;
-        persist(switching ? objects() : List.of(), 0, null);
+        persist(switching ? objects() : List.of(), 0, null, false);
     }
 
-    private void persist(List<RoomObjects.Entry> entries, int removed, java.nio.file.Path backup) throws IOException {
+    private void persist(List<RoomObjects.Entry> entries, int removed, java.nio.file.Path backup, boolean includeGlobals) throws IOException {
         var text = encode();
         check(file, original);
         var changed = new ArrayList<RoomObjects.Entry>();
@@ -88,7 +90,10 @@ public final class WorldDocument {
                 if (!detach && !entry.implicit()) continue;
                 if (backup != null) Files.writeString(backup.resolve(entry.file().parent().name() + "-" +
                     entry.file().name() + ".bak"), entry.original());
-                writeAssignment(entry, detach ? RoomObjects.DETACHED : entry.roomId());
+                if (detach && (includeGlobals || entry.kind().scope == official.sketchbook.engine.util.enumerators.RoomObjectScope.LOCAL)) {
+                    check(entry.file(), entry.original());
+                    Files.delete(entry.file().file().toPath());
+                } else writeAssignment(entry, detach ? RoomObjects.DETACHED : entry.roomId());
                 changed.add(entry);
             }
             EditorDocument.write(file, text);
@@ -125,6 +130,8 @@ public final class WorldDocument {
                 rooms.addChild(SaveDataJson.toTree(state.toSaveData()));
             } else {
                 var room = rooms.get(i);
+                room.remove("force_inactive");
+                room.addChild("force_inactive", new JsonValue(state.forceInactive));
                 room.remove("room_mode");
                 room.addChild("room_mode", new JsonValue(state.mode.name()));
             }

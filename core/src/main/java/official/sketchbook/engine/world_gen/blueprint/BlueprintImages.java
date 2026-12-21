@@ -15,7 +15,7 @@ public final class BlueprintImages {
     private BlueprintImages() {}
 
     public static void init(FileHandle folder) { library=folder; }
-    private static boolean supported(FileHandle file) {
+    public static boolean supported(FileHandle file) {
         return formats.contains(file.extension().toLowerCase(Locale.ROOT));
     }
 

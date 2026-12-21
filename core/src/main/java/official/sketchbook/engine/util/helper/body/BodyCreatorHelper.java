@@ -28,7 +28,7 @@ public class BodyCreatorHelper {
     public static List<Fixture> createFixturesFromData(FixtureData data, Body target) {
         List<Fixture> created = new ArrayList<>();
 
-        if (data.isCapsule()) {
+        if (data.isCapsule() && data.width != data.height) {
             int before = target.getFixtureList().size;
 
             createCapsuleFixture(
@@ -55,9 +55,9 @@ public class BodyCreatorHelper {
 
         Shape shape = null;
 
-        if (data.isCircle()) {
+        if (data.isCircle() || data.isCapsule()) {
             shape = createCircleShape(
-                data.radius,
+                data.isCapsule() ? data.width/2 : data.radius,
                 data.offsetX + data.globalOffsetX,
                 data.offsetY + data.globalOffsetY
             );

@@ -67,6 +67,10 @@ public final class SubmarineOutline {
 
     private String title(JsonValue value, int index) {
         String parent = value.parent.name;
+        if (SubmarineEdits.isGroup(value)) return value.getString("name", "Group " + index);
+        if ("wirings".equals(parent))
+            return "Wire  " + value.getString("triggerer_id", "?") + "  >  "
+                + (value.has("target_ids") ? String.join(", ",value.get("target_ids").asStringArray()) : "");
         if ("exterior".equals(parent))
             return "Vertex " + index + "    (" + value.getString("x", "?") + ", " + value.getString("y", "?") + ")";
         if ("images".equals(parent))
@@ -81,6 +85,7 @@ public final class SubmarineOutline {
                 case "exterior" -> value.size == 0 ? "Outer hull (from parts)" : "Outer hull";
                 case "part_list" -> "Internal parts";
                 case "component_list" -> "Components";
+                case "groups" -> "Command groups";
                 case "images" -> "Images";
                 case "colors" -> "Layer colors";
                 default -> Character.toUpperCase(value.name.charAt(0)) + value.name.substring(1).replace('_', ' ');

@@ -44,6 +44,8 @@ public final class EditorDocument {
         return model == SubmarineState.class ? root.get("submarine") : null;
     }
 
+    public void indexChanges() { fields.index(root, model); }
+
     public Editable editable(JsonValue node) {
         var type = fields.model(node);
         return type == null ? null : type.getAnnotation(Editable.class);
@@ -76,6 +78,7 @@ public final class EditorDocument {
         var loaded = decode(root);
         if (loaded instanceof SubmarineState state) loaded = state.submarine;
         if (loaded instanceof SubmarineBlueprint sub) {
+            SubmarineEdits.validateConnections(sub);
             for (var node : sub.nodes) {
                 if (!node.exterior.isEmpty()) HullFixtures.polygons(node.exterior);
             }

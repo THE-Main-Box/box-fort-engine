@@ -9,6 +9,10 @@ import official.sketchbook.game.world_gen.serialization.player.PlayerBlueprint;
 import official.sketchbook.game.world_gen.serialization.player.PlayerState;
 import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineState;
 
+import official.sketchbook.engine.util.enumerators.RoomObjectScope;
+import official.sketchbook.game.gameObject_related.player.Player;
+import official.sketchbook.game.gameObject_related.vehicle.Submarine;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -19,7 +23,16 @@ public final class RoomObjects {
     public static final int DETACHED = -1;
     private RoomObjects() {}
 
-    public enum Kind { PLAYER, SUBMARINE }
+    public enum Kind {
+        PLAYER("Entities",Player.SCOPE), SUBMARINE("Vehicles",Submarine.SCOPE);
+        public final RoomObjectScope scope;
+        public final String category;
+        Kind(String category, RoomObjectScope scope) { this.category = category; this.scope = scope; }
+    }
+
+    public static boolean hasGlobal(List<Entry> entries, String world, int room) {
+        return entries.stream().anyMatch(e -> e.kind.scope == RoomObjectScope.GLOBAL && e.in(world, room));
+    }
 
     public record Entry(FileHandle file, String original, String world, int roomId, Kind kind, boolean implicit) {
         public boolean in(String filename, int id) {

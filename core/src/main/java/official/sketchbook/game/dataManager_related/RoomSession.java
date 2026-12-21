@@ -24,7 +24,7 @@ public final class RoomSession implements Disposable {
     public RoomSession() {
         try {
             for (var room : loader.world.rooms) {
-                if (room.mode != RoomMode.INACTIVE) load(room);
+                if (room.mode != RoomMode.INACTIVE || loader.hasGlobal(room)) load(room);
             }
         } catch (RuntimeException error) {
             dispose();
@@ -54,6 +54,7 @@ public final class RoomSession implements Disposable {
     /** Pode ser chamado entre steps, inclusive por uma futura regra de proximidade. */
     public void setSimulated(int id, boolean enabled) {
         var room = loader.world.room(id);
+        room.forceInactive = !enabled;
         var mode = enabled ? RoomMode.SIMULATED : RoomMode.INACTIVE;
         if (room == current) {
             onLeave = mode;
@@ -84,11 +85,24 @@ public final class RoomSession implements Disposable {
 
     public void update(float delta) {
         for (var room : loader.world.rooms) {
-            if (room.mode == RoomMode.INACTIVE) continue;
             var manager = loaded.get(room.id);
+            if (manager == null) continue;
+            var instance = (PhysicalPlayableRoom) manager.getCurrentRoom();
+            boolean global = instance.roomGameObjectList.stream().anyMatch(obj ->
+                obj.roomScope == official.sketchbook.engine.util.enumerators.RoomObjectScope.GLOBAL);
+            var mode = room.effectiveMode(global);
+            if (mode == RoomMode.INACTIVE) {
+                if (!global && !room.forceInactive) {
+                    room.capture(instance, manager);
+                    loaded.remove(room.id);
+                    manager.disposeGraphics();
+                    manager.dispose();
+                }
+                continue;
+            }
             manager.update(delta);
             manager.postUpdate();
-            if (room.mode == RoomMode.SIMULATED) RayCastPool.getInstance(manager.getPhysicsWorld()).freeAllActive();
+            if (mode == RoomMode.SIMULATED) RayCastPool.getInstance(manager.getPhysicsWorld()).freeAllActive();
         }
     }
 

@@ -1,6 +1,5 @@
 package official.sketchbook.game.components_related.player;
 
-import com.badlogic.gdx.Input;
 import official.sketchbook.engine.components.base.KeyBoundControllerComponent;
 import official.sketchbook.game.components_related.vehicle.pieces.logical.VehicleControllerComponent;
 import official.sketchbook.game.gameObject_related.player.Player;
@@ -18,6 +17,7 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
 
     public void setInputEnabled(boolean enabled) {
         if (inputEnabled && !enabled) {
+            terminalRequest = null;
             for (int key : keyBindings.keySet()) handleKeyUp(key);
             player.applyMovementInput(0, 0);
         }
@@ -34,10 +34,18 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
         this.bindKey(ControlKeys.jump, this::jump);
         this.bindKey(ControlKeys.interact, this::interact);
 
-        // TODO: remover quando HUD de controller estiver implementado
-        this.bindKey(Input.Keys.NUM_0, pressed -> { if (pressed) VehicleControllerComponent.PendingGroupInput.trigger(0); });
-        this.bindKey(Input.Keys.NUM_1, pressed -> { if (pressed) VehicleControllerComponent.PendingGroupInput.trigger(1); });
-        this.bindKey(Input.Keys.NUM_2, pressed -> { if (pressed) VehicleControllerComponent.PendingGroupInput.trigger(2); });
+    }
+
+    private VehicleControllerComponent terminalRequest;
+
+    public void requestTerminal(VehicleControllerComponent terminal) {
+        if (inputEnabled) terminalRequest = terminal;
+    }
+
+    public VehicleControllerComponent takeTerminalRequest() {
+        var request = terminalRequest;
+        terminalRequest = null;
+        return request;
     }
 
     public void interact(boolean pressed) {

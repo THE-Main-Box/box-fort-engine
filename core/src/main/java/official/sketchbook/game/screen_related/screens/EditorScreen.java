@@ -18,6 +18,7 @@ import official.sketchbook.game.screen_related.windows.SubmarineWindow;
 import com.badlogic.gdx.scenes.scene2d.ui.SplitPane;
 import com.badlogic.gdx.scenes.scene2d.ui.Container;
 import official.sketchbook.game.screen_related.utils.WindowPanel;
+import official.sketchbook.game.screen_related.utils.PanelNavigation;
 import official.sketchbook.game.screen_related.windows.ProjectFilesWindow;
 import official.sketchbook.game.screen_related.windows.ProjectFileTypes;
 import official.sketchbook.game.world_gen.serialization.world.WorldSave;
@@ -93,8 +94,14 @@ public final class EditorScreen extends WindowPanel {
         panel.add(bar).growX().row();
         panel.add(left).grow().minSize(0);
         stage.addActor(panel);
+        var roomNav = new PanelNavigation(project.details());
+        var fields = new PanelNavigation(inspector);
         stage.addCaptureListener(new InputListener() {
             @Override public boolean keyDown(InputEvent event, int key) {
+                if (submarine.modal()) {
+                    submarine.popupKey(key);
+                    return false;
+                }
                 if (project.modal()) {
                     if (key != Input.Keys.ENTER || !project.confirm()) return false;
                     event.stop();
@@ -106,17 +113,44 @@ public final class EditorScreen extends WindowPanel {
                     inspector.save();
                 } else if (stage.getKeyboardFocus() instanceof com.badlogic.gdx.scenes.scene2d.ui.TextField) {
                     if (key != Input.Keys.ENTER) return false;
-                    stage.setKeyboardFocus(null);
-                } else if (stage.getKeyboardFocus() == submarine && !ctrl) return false;
-                else if (!project.shortcut(key, ctrl)) return false;
+                    stage.setKeyboardFocus(inspector);
+                } else if (ctrl && key == Input.Keys.D && workspace.getActor() == submarine
+                    && (stage.getKeyboardFocus() == submarine || stage.getKeyboardFocus() == inspector)) {
+                    submarine.duplicateSelection();
+                } else if (key == Input.Keys.TAB) {
+                    var focus = stage.getKeyboardFocus();
+                    roomNav.reset();
+                    fields.reset();
+                    if (focus == inspector) stage.setKeyboardFocus(null);
+                    else if (focus == workspace.getActor() || !workspace.getActor().isVisible()) {
+                        if (right.getSplitAmount() >= .99f) toggleInspector();
+                        stage.setKeyboardFocus(inspector);
+                        fields.key(Input.Keys.DOWN);
+                    } else {
+                        if (compact) right.setSplitAmount(1);
+                        stage.setKeyboardFocus(workspace.getActor());
+                        if (workspace.getActor() == submarine) submarine.focusOutline();
+                        else roomNav.key(Input.Keys.DOWN);
+                    }
+                } else if (!ctrl && stage.getKeyboardFocus() != null) {
+                    var focus = stage.getKeyboardFocus();
+                    if (focus == submarine) submarine.navigate(key);
+                    else if (focus == project.details()) roomNav.key(key);
+                    else if (focus == inspector) fields.key(key);
+                    else return false;
+                } else if (!project.shortcut(key, ctrl)) return false;
                 event.stop();
                 return true;
             }
         });
         panel.addCaptureListener(new InputListener() {
             @Override public boolean touchDown(InputEvent event, float x, float y, int pointer, int button) {
-                if (event.getTarget().isDescendantOf(submarine)) stage.setKeyboardFocus(submarine);
-                else if (stage.getKeyboardFocus() == submarine) stage.setKeyboardFocus(null);
+                roomNav.reset();
+                fields.reset();
+                var target = event.getTarget();
+                if (target.isDescendantOf(workspace.getActor())) stage.setKeyboardFocus(workspace.getActor());
+                else if (target.isDescendantOf(inspector)) stage.setKeyboardFocus(inspector);
+                else stage.setKeyboardFocus(null);
                 return false;
             }
 
@@ -210,7 +244,10 @@ public final class EditorScreen extends WindowPanel {
 
     @Override
     public void update(float delta) {
-        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE) && !project.closeDialog()) exit();
+        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+            if (submarine.modal()) submarine.closePopup();
+            else if (!project.closeDialog() && !submarine.cancelDrawing()) exit();
+        }
     }
 
     private void exit() {
