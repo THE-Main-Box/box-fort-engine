@@ -28,64 +28,29 @@ public class FixtureData {
         isCircle,
         isSensor;
 
-    public FixtureData(
-        float globalOffsetX,
-        float globalOffsetY,
-        float offsetX,
-        float offsetY,
-        float radius,
-        float width,
-        float height,
-        short categoryBit,
-        short maskBit,
-        boolean isCircle,
-        boolean isSensor
-    ) {
-        this.density = 0;
-        this.restitution = 0;
-        this.friction = 0;
+    /** Ângulo local em graus, relativo à peça. */
+    public final float rotation;
 
-        this.globalOffsetX = globalOffsetX;
-        this.globalOffsetY = globalOffsetY;
-        this.offsetX = offsetX;
-        this.offsetY = offsetY;
-        this.radius = radius;
-        this.width = width;
-        this.height = height;
-        this.categoryBit = categoryBit;
-        this.maskBit = maskBit;
-        this.isCircle = isCircle;
-        this.isSensor = isSensor;
+    public FixtureData(float globalOffsetX, float globalOffsetY, float offsetX, float offsetY,
+                       float radius, float width, float height, short categoryBit, short maskBit,
+                       boolean isCircle, boolean isSensor) {
+        this(0,0,0,globalOffsetX,globalOffsetY,offsetX,offsetY,radius,width,height,
+            categoryBit,maskBit,isCircle,isSensor,0);
     }
 
-    public FixtureData(
-        float globalOffsetX,
-        float globalOffsetY,
-        float offsetX,
-        float offsetY,
-        float radius,
-        float width,
-        float height,
-        int categoryBit,
-        int maskBit,
-        boolean isCircle,
-        boolean isSensor
-    ) {
-        this.density = 0;
-        this.restitution = 0;
-        this.friction = 0;
+    public FixtureData(float globalOffsetX, float globalOffsetY, float offsetX, float offsetY,
+                       float radius, float width, float height, int categoryBit, int maskBit,
+                       boolean isCircle, boolean isSensor) {
+        this(0,0,0,globalOffsetX,globalOffsetY,offsetX,offsetY,radius,width,height,
+            categoryBit,maskBit,isCircle,isSensor,0);
+    }
 
-        this.globalOffsetX = globalOffsetX;
-        this.globalOffsetY = globalOffsetY;
-        this.offsetX = offsetX;
-        this.offsetY = offsetY;
-        this.radius = radius;
-        this.width = width;
-        this.height = height;
-        this.categoryBit = (short) categoryBit;
-        this.maskBit = (short) maskBit;
-        this.isCircle = isCircle;
-        this.isSensor = isSensor;
+    public FixtureData(float density, float restitution, float friction,
+                       float globalOffsetX, float globalOffsetY, float offsetX, float offsetY,
+                       float radius, float width, float height, int categoryBit, int maskBit,
+                       boolean isCircle, boolean isSensor) {
+        this(density,restitution,friction,globalOffsetX,globalOffsetY,offsetX,offsetY,radius,width,height,
+            categoryBit,maskBit,isCircle,isSensor,0);
     }
 
     public FixtureData(
@@ -102,8 +67,10 @@ public class FixtureData {
         int categoryBit,
         int maskBit,
         boolean isCircle,
-        boolean isSensor
+        boolean isSensor,
+        float rotation
     ) {
+        this.rotation = rotation;
         this.density = density;
         this.restitution = restitution;
         this.friction = friction;

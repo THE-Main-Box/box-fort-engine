@@ -14,6 +14,7 @@ import official.sketchbook.game.screen_related.utils.DockedWindow;
 import official.sketchbook.game.screen_related.utils.VisualMove;
 import official.sketchbook.game.serialization.editor.EditorDocument;
 import official.sketchbook.game.serialization.editor.SubmarineEdits;
+import official.sketchbook.game.serialization.editor.WallDoor;
 import official.sketchbook.game.serialization.editor.SubmarineOutline;
 import official.sketchbook.game.serialization.editor.SubmarineOutline.Item;
 
@@ -36,7 +37,7 @@ public final class SubmarineWindow extends DockedWindow {
     private EditorPopup popup;
     private EditorDocument document;
     private SubmarineOutline outline;
-    private boolean refresh;
+    private boolean refresh, narrow;
 
     public boolean modal() { return popup != null && popup.getStage() != null; }
     public void closePopup() { if (modal()) popup.hide(null); }
@@ -65,7 +66,16 @@ public final class SubmarineWindow extends DockedWindow {
         top.add(preview).grow().minSize(0);
         var bottom = new Table();
         heading = button("Outline", () -> select(document.submarine()));
-        bottom.add(heading).growX().height(26).row();
+        var header = new Table();
+        header.add(button("Hierarchy", () -> select(document.submarine()))).width(94).height(26);
+        header.add(heading).growX().minWidth(0).height(26);
+        header.add(button("Collapse", () -> {
+            expanded.clear();
+            if (outline != null) for (var root : outline.roots)
+                if (root.source() != null) expanded.put(root.source(),false);
+            rebuildRows();
+        })).width(82).height(26);
+        bottom.add(header).growX().minWidth(0).row();
         rows.top().pad(4);
         scroll.setScrollingDisabled(true, false);
         scroll.setFlickScroll(false);
@@ -77,7 +87,7 @@ public final class SubmarineWindow extends DockedWindow {
         var handle = skin.newDrawable("pixel", Color.valueOf("454951"));
         handle.setMinHeight(6);
         var split = new SplitPane(top, bottom, true, new SplitPane.SplitPaneStyle(handle));
-        split.setSplitAmount(.43f);
+        split.setSplitAmount(.52f);
         add(split).grow().minSize(0);
         rebuildFilters();
     }
@@ -86,7 +96,9 @@ public final class SubmarineWindow extends DockedWindow {
         if (inspector.document().submarine() == null || source.parent == null) return null;
         var actions = new Table();
         actions.defaults().growX().minWidth(0).height(26).padRight(1);
-        if (SubmarineEdits.isGroup(source)) {
+        if (WallDoor.supports(source)) {
+            actions.add(button("+ Door in wall", () -> partsMenu("door",source)));
+        } else if (SubmarineEdits.isGroup(source)) {
             actions.add(button("+ Target", () -> partsMenu("target",source)));
             actions.add(button("Copy", () -> duplicate(source)));
             actions.add(button("Delete group", () -> deleteGroup(source)));
@@ -140,6 +152,7 @@ public final class SubmarineWindow extends DockedWindow {
             rebuildFilters();
         });
         switch (mode) {
+            case "door" -> parts.doorOpening(context);
             case "components" -> parts.components(context);
             case "target" -> parts.addTarget(context);
             case "draw" -> parts.chooseNode(context, node -> {
@@ -157,7 +170,7 @@ public final class SubmarineWindow extends DockedWindow {
     private void drawHull(JsonValue node) {
         if (!inspector.canEdit() || preview.hull.drawing()) return;
         inspector.inspect("Node", node);
-        preview.filter = Layer.EXTERIOR;
+        if (preview.filter != Layer.EXTERIOR) preview.filter = null;
         preview.hull.start(node);
         refresh = true;
         rebuildFilters();
@@ -234,6 +247,14 @@ public final class SubmarineWindow extends DockedWindow {
         dialog.open(getStage());
     }
 
+    @Override protected void sizeChanged() {
+        super.sizeChanged();
+        if (narrow != (getWidth() < 460)) {
+            narrow = getWidth() < 460;
+            rebuildFilters();
+        }
+    }
+
     private void rebuildFilters() {
         rows.setTouchable(preview.hull.drawing() ? Touchable.disabled : Touchable.childrenOnly);
         tools.clearChildren();
@@ -245,7 +266,7 @@ public final class SubmarineWindow extends DockedWindow {
             tools.add(button("Cancel", this::cancelDrawing));
         } else {
             tools.add(button("+ Add", () -> partsMenu("add")));
-            tools.add(button("+ Component", () -> partsMenu("components"))).prefWidth(122);
+            if (!narrow) tools.add(button("+ Component", () -> partsMenu("components"))).prefWidth(122);
             if (preview.filter == Layer.EXTERIOR && document != null && document.submarine().has("nodes")
                 && document.submarine().get("nodes").size > 0)
                 tools.add(button("Draw hull", () -> partsMenu("draw")));
@@ -269,9 +290,9 @@ public final class SubmarineWindow extends DockedWindow {
         }
         filter("All", null);
         filter("Hull", Layer.EXTERIOR);
-        filter("Interior", Layer.INTERIOR);
+        filter(narrow ? "Inside" : "Interior", Layer.INTERIOR);
         filter("Walls", Layer.WALL);
-        filter("Fixtures", Layer.DEVICE);
+        filter(narrow ? "Shapes" : "Fixtures", Layer.DEVICE);
         filter("Images", Layer.IMAGE);
     }
 
@@ -341,12 +362,25 @@ public final class SubmarineWindow extends DockedWindow {
             }
         }
         var selected = inspector.selection();
-        heading.setText(preview.heading(selected));
+        heading.setText(narrow && !preview.hull.drawing()
+            ? (official.sketchbook.game.screen_related.utils.RotationHandle.data(selected) != null ? "Pink: rotate" : "Pan: middle drag")
+            : preview.heading(selected));
         if (preview.selection != selected) {
+            boolean previousHull = preview.editingHull();
+            var previous = preview.selection;
             preview.selection = selected;
+            if (preview.filter == null && (fixtureSelection(previous) || fixtureSelection(selected)) && outline != null)
+                preview.build(document.submarine(),outline.palette);
+            if (previousHull != preview.editingHull()) rebuildFilters();
+            rebuildRows();
             if (selected != null && selected != document.root && selected != document.submarine()) reveal(selected);
-            buttons.forEach((node, button) -> button.setChecked(node == selected));
         }
+    }
+
+    private static boolean fixtureSelection(JsonValue value) {
+        if (value == null || value.parent == null) return false;
+        return "component_list".equals(value.parent.name) || "fixtures".equals(value.parent.name)
+            || value.name != null && value.name.endsWith("fix_data");
     }
 
     public void focusOutline() {
@@ -370,7 +404,7 @@ public final class SubmarineWindow extends DockedWindow {
                 if (vertex) removeVertex(source);
                 return true;
             }
-            if (vertex && preview.filter == Layer.EXTERIOR && inspector.canEdit()) {
+            if (vertex && preview.editingHull() && inspector.canEdit()) {
                 int dx = key == Keys.LEFT ? -1 : key == Keys.RIGHT ? 1 : 0;
                 int dy = key == Keys.DOWN ? -1 : key == Keys.UP ? 1 : 0;
                 if (dx != 0 || dy != 0) {
@@ -410,14 +444,13 @@ public final class SubmarineWindow extends DockedWindow {
     }
 
     private boolean isOpen(JsonValue source) {
-        return expanded.getOrDefault(source, source.parent == document.submarine()
-            || "nodes".equals(source.parent.name) || "component_list".equals(source.name));
+        return expanded.getOrDefault(source, "nodes".equals(source.parent.name) || "component_list".equals(source.name));
     }
 
     private void select(JsonValue source) {
         if (source == null || preview.hull.drawing() || !inspector.canEdit()) return;
-        if ("exterior".equals(source.name) || source.parent != null && "exterior".equals(source.parent.name)) {
-            preview.filter = Layer.EXTERIOR;
+        if (preview.filter != null && !preview.matchesFilter(source)) {
+            preview.filter = null;
             refresh = true;
             rebuildFilters();
         }
@@ -426,7 +459,7 @@ public final class SubmarineWindow extends DockedWindow {
         String title = button == null ? "Submarine" : button.getText().toString();
         inspector.inspect(title, source);
         if (button != null) button.setChecked(inspector.selection() == source);
-        showInspector.run();
+        if (getStage().getWidth() >= 960) showInspector.run();
     }
 
     private void reveal(JsonValue source) {
@@ -465,7 +498,15 @@ public final class SubmarineWindow extends DockedWindow {
             swatch.setColor(item.color().color());
             line.add(swatch).size(26, 17).padRight(5);
         }
+        boolean node = source != null && source.parent != null && "nodes".equals(source.parent.name);
+        boolean active = source != null && source == inspector.selection();
         var entry = button(item.title(), () -> select(source));
+        var style = new TextButton.TextButtonStyle(entry.getStyle());
+        style.up = skin.newDrawable("pixel",Color.valueOf(node ? "364957" : depth%2==0 ? "292D33" : "24282D"));
+        style.checked = skin.newDrawable("pixel",Color.valueOf("285879"));
+        style.checkedFontColor = Color.WHITE;
+        style.fontColor = node ? Color.valueOf("C3E7FA") : !item.children().isEmpty() ? Color.valueOf("A6C6D8") : Color.LIGHT_GRAY;
+        entry.setStyle(style);
         entry.getLabel().setAlignment(Align.left);
         entry.padLeft(7);
         if (source == null) {
@@ -476,35 +517,38 @@ public final class SubmarineWindow extends DockedWindow {
             buttons.put(source, entry);
             visible.add(item);
         }
-        line.add(entry).growX().minWidth(0).height(23);
+        line.add(entry).growX().minWidth(0).height(node ? 28 : 24);
         if (source != null && source.parent != null) {
-            if ("nodes".equals(source.parent.name)) {
+            if (node) {
                 line.add(button("Draw hull", () -> drawHull(source))).width(98).height(23).padLeft(1);
                 line.add(button("+ Component", () -> partsMenu("components",source))).width(116).height(23).padLeft(1);
             } else if ("component_list".equals(source.parent.name)) {
                 if (SubmarineEdits.isController(source))
                     line.add(button("+ Group", () -> addGroup(source))).width(84).height(23).padLeft(1);
-                line.add(button("Copy", () -> duplicate(source))).width(58).height(23).padLeft(1);
-                line.add(button("Delete", () -> deleteComponent(source))).width(74).height(23).padLeft(1);
+                if (active) line.add(button("Copy", () -> duplicate(source))).width(58).height(23).padLeft(1);
+                if (active) line.add(button("Delete", () -> deleteComponent(source))).width(74).height(23).padLeft(1);
             } else if ("groups".equals(source.name) && SubmarineEdits.isController(source.parent)) {
                 line.add(button("+ Group", () -> addGroup(source.parent))).width(84).height(23).padLeft(1);
             } else if (SubmarineEdits.isGroup(source)) {
                 line.add(button("+ Target", () -> partsMenu("target",source))).width(94).height(23).padLeft(1);
-                line.add(button("Copy", () -> duplicate(source))).width(58).height(23).padLeft(1);
-                line.add(button("Delete", () -> deleteGroup(source))).width(74).height(23).padLeft(1);
-            } else if ("exterior".equals(source.parent.name)) {
+                if (active) line.add(button("Copy", () -> duplicate(source))).width(58).height(23).padLeft(1);
+                if (active) line.add(button("Delete", () -> deleteGroup(source))).width(74).height(23).padLeft(1);
+            } else if (WallDoor.supports(source)) {
+                line.add(button("+ Door", () -> partsMenu("door",source))).width(72).height(23).padLeft(1);
+            } else if (active && "exterior".equals(source.parent.name)) {
                 line.add(button("+ Point", () -> splitVertex(source))).width(78).height(23).padLeft(1);
                 if (source.parent.size > 3)
                     line.add(button("Delete", () -> removeVertex(source))).width(74).height(23).padLeft(1);
             }
         }
-        rows.add(line).growX().minWidth(0).padLeft(14*depth).padBottom(1).row();
+        rows.add(line).growX().minWidth(0).padLeft(14*depth).padTop(node ? 5 : 0).padBottom(1).row();
         if (open) for (var child : item.children()) row(child, depth+1);
     }
 
     private TextButton button(String title, Runnable action) {
         var button = new TextButton(title, skin);
         button.setProgrammaticChangeEvents(false);
+        button.getLabelCell().minWidth(0);
         button.getLabel().setEllipsis(true);
         button.addListener(new ChangeListener() {
             @Override public void changed(ChangeEvent event, Actor actor) {

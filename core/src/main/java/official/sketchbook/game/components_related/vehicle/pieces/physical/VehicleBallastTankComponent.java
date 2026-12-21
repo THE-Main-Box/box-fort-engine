@@ -10,6 +10,7 @@ import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import official.sketchbook.game.components_related.interfaces.liquid.ObjectMassContributor;
 import official.sketchbook.game.components_related.interfaces.interaction.SerializableWirableConfigurable;
 import official.sketchbook.game.components_related.interfaces.interaction.WiringConfig;
+import official.sketchbook.game.components_related.interfaces.interaction.AdjustableConfig;
 import official.sketchbook.game.components_related.interfaces.interaction.WiringControllableObjectII;
 import official.sketchbook.game.components_related.vehicle.base.VehicleBaseComponent;
 import official.sketchbook.game.util.enumerators.VehicleComponentType;
@@ -25,11 +26,18 @@ public final class VehicleBallastTankComponent extends VehicleBaseComponent
     public static final String TYPE_KEY = "vehicle_ballast_tank";
 
     @Editable(kind = Editable.Kind.EMBEDDED, name = "Ballast config")
-    public record BallastConfig(float fillRatio) implements WiringConfig {
+    public record BallastConfig(float fillRatio) implements AdjustableConfig {
         public BallastConfig {
             if (!Float.isFinite(fillRatio) || fillRatio < 0 || fillRatio > 1)
                 throw new IllegalArgumentException("Ballast fill_ratio must be between 0 and 1");
         }
+
+        @Override public BallastConfig adjusted(int direction) {
+            float percent = fillRatio * 100f + Integer.signum(direction) * 5;
+            return new BallastConfig(MathUtils.clamp(percent, 0, 100) / 100f);
+        }
+
+        @Override public String displayValue() { return Math.round(fillRatio*100) + "%"; }
 
         public static BallastConfig read(SaveData data) {
             return new BallastConfig(data.getFloatRequired("fill_ratio"));
@@ -91,8 +99,7 @@ public final class VehicleBallastTankComponent extends VehicleBaseComponent
 
     public void adjustFill(int direction) {
         if (!canInteractByWire()) return;
-        float percent = fillRatio * 100f + Integer.signum(direction) * 5;
-        setFillRatio(MathUtils.clamp(percent, 0, 100) / 100f);
+        setFillRatio(new BallastConfig(fillRatio).adjusted(direction).fillRatio());
     }
 
     public float getFillRatio() {

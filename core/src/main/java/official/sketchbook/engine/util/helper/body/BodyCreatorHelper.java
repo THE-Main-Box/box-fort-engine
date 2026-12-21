@@ -26,7 +26,15 @@ public class BodyCreatorHelper {
      * Retorna lista vazia se o FixtureData for inválido.
      */
     public static List<Fixture> createFixturesFromData(FixtureData data, Body target) {
+        return createFixturesFromData(data,target,0);
+    }
+
+    public static List<Fixture> createFixturesFromData(FixtureData data, Body target, float partDegrees) {
         List<Fixture> created = new ArrayList<>();
+        float cos = MathUtils.cosDeg(partDegrees), sin = MathUtils.sinDeg(partDegrees);
+        float x = data.globalOffsetX + data.offsetX*cos - data.offsetY*sin;
+        float y = data.globalOffsetY + data.offsetX*sin + data.offsetY*cos;
+        float angle = partDegrees + data.rotation;
 
         if (data.isCapsule() && data.width != data.height) {
             int before = target.getFixtureList().size;
@@ -35,13 +43,12 @@ public class BodyCreatorHelper {
                 target,
                 data.width,
                 data.height,
-                data.offsetX + data.globalOffsetX,
-                data.offsetY + data.globalOffsetY,
+                x, y,
                 data.density,
                 data.friction,
                 data.restitution,
                 data.categoryBit,
-                data.maskBit
+                data.maskBit, angle
             );
 
             for (int k = before; k < target.getFixtureList().size; k++) {
@@ -58,15 +65,13 @@ public class BodyCreatorHelper {
         if (data.isCircle() || data.isCapsule()) {
             shape = createCircleShape(
                 data.isCapsule() ? data.width/2 : data.radius,
-                data.offsetX + data.globalOffsetX,
-                data.offsetY + data.globalOffsetY
+                x, y
             );
         } else if (data.isRectangle()) {
             shape = createBoxShape(
                 data.width,
                 data.height,
-                data.offsetX + data.globalOffsetX,
-                data.offsetY + data.globalOffsetY
+                x, y, angle
             );
         }
 
@@ -305,6 +310,11 @@ public class BodyCreatorHelper {
         short category,
         short mask
     ) {
+        createCapsuleFixture(body,width,height,offsetX,offsetY,density,friction,restitution,category,mask,0);
+    }
+
+    private static void createCapsuleFixture(Body body, float width, float height, float offsetX, float offsetY,
+        float density, float friction, float restitution, short category, short mask, float degrees) {
         boolean isHorizontal = width > height;
 
         float radius = isHorizontal ? height / 2f : width / 2f;
@@ -339,6 +349,11 @@ public class BodyCreatorHelper {
         Vector2 edgeEnd2 = isHorizontal
             ? new Vector2(toMeters(halfLength - radius) + ox, toMeters(-radius) + oy)
             : new Vector2(toMeters(radius) + ox, toMeters(halfLength - radius) + oy);
+
+        if (degrees != 0) {
+            for (var p : new Vector2[]{circleOffset1,circleOffset2,edgeStart1,edgeStart2,edgeEnd1,edgeEnd2})
+                p.sub(ox,oy).rotateDeg(degrees).add(ox,oy);
+        }
 
         // círculos
         CircleShape circle1 = new CircleShape();
@@ -445,6 +460,10 @@ public class BodyCreatorHelper {
         float rX,
         float rY
     ) {
+        return createBoxShape(width,height,rX,rY,0);
+    }
+
+    public static PolygonShape createBoxShape(float width, float height, float rX, float rY, float degrees) {
         PolygonShape shape = new PolygonShape();
 
         shape.setAsBox(
@@ -454,7 +473,7 @@ public class BodyCreatorHelper {
                 toMeters(rX),
                 toMeters(rY)
             ),
-            0
+            degrees * MathUtils.degreesToRadians
         );
 
         return shape;

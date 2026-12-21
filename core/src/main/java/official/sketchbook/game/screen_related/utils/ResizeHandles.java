@@ -26,7 +26,7 @@ public final class ResizeHandles {
         if (data == null || (!data.isArray() && !data.has("width"))) return;
         target = data;
         scale = zoom;
-        rotation = angle + data.getFloat("rotation",0)*MathUtils.degreesToRadians;
+        rotation = angle + (data.getFloat("rotation",0)+RotationHandle.parentDegrees(data))*MathUtils.degreesToRadians;
         vertices = data.isArray() ? shape.points() : null;
         if (vertices != null) {
             float left=vertices[0], right=left, bottom=vertices[1], top=bottom;

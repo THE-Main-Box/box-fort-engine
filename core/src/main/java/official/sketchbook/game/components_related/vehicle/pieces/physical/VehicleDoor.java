@@ -27,6 +27,10 @@ public class VehicleDoor extends VehicleInteractableComponent
 
     public static final String TYPE_KEY = "vehicle_door";
 
+    /** Parede de montagem no editor. A física recebe as coordenadas finais no nó. */
+    @SaveField(value = "mount_part_id", required = false)
+    public int mountPartId = -1;
+
     @SaveField(value = "can_interact_by_wire", required = false)
     public boolean canInteractByWire = true;
     @SaveField(value = "can_interact", required = false)

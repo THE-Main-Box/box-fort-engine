@@ -72,8 +72,6 @@ public final class NodeDrawing {
     }
 
     private void add(JsonValue source, Layer layer, float[] points, short[] indices) {
-        if (shapes.isEmpty()) bounds.set(points[0], points[1], 0, 0);
-        for (int i = 0; i < points.length; i += 2) bounds.merge(points[i], points[i+1]);
         shapes.add(new Shape(source, layer, points, indices, null));
     }
 
@@ -87,17 +85,37 @@ public final class NodeDrawing {
         return points;
     }
 
+    private static float[] rotate(float[] vertices, float cx, float cy, float degrees) {
+        if (degrees == 0) return vertices;
+        float cos = MathUtils.cosDeg(degrees), sin = MathUtils.sinDeg(degrees);
+        for (int i=0; i<vertices.length; i+=2) {
+            float x=vertices[i]-cx, y=vertices[i+1]-cy;
+            vertices[i]=cx+x*cos-y*sin;
+            vertices[i+1]=cy+x*sin+y*cos;
+        }
+        return vertices;
+    }
+
+    private void rotateFrom(int index, JsonValue part) {
+        for (int i=index; i<shapes.size(); i++)
+            rotate(shapes.get(i).points,part.getFloat("offset_x",0),part.getFloat("offset_y",0),part.getFloat("rotation",0));
+    }
+
     private void fixture(JsonValue source, JsonValue data, Layer layer, float x, float y) {
         var geometry = FixtureGeometry.read(data);
         if (geometry.width() <= 0 || geometry.height() <= 0) return;
-        var points = geometry.outline(x+data.getFloat("offset_x",0),y+data.getFloat("offset_y",0));
+        x += data.getFloat("offset_x",0);
+        y += data.getFloat("offset_y",0);
+        var points = rotate(geometry.outline(x,y),x,y,data.getFloat("rotation",0));
         if (geometry.kind() == FixtureGeometry.Kind.Box) add(source, layer, points);
         else polygon(source, layer, points);
     }
 
     public void build(JsonValue node) { build(node,false); }
 
-    public void build(JsonValue node, boolean inspectFixtures) {
+    public void build(JsonValue node, boolean inspectFixtures) { build(node,inspectFixtures,null); }
+
+    public void build(JsonValue node, boolean inspectFixtures, JsonValue selection) {
         shapes.clear();
         colors = node.has("colors") ? SaveDataJson.fromTree(node.get("colors")) : new SaveData();
         bounds.set(0,0,0,0);
@@ -109,22 +127,26 @@ public final class NodeDrawing {
             float x = part.getFloat("offset_x",0), y = part.getFloat("offset_y",0);
             var fixtures = part.get("fixtures");
             if (fixtures == null) continue;
-            if (inspectFixtures) for (var f : fixtures) fixture(f,f,Layer.DEVICE,x,y);
+            int first = shapes.size();
+            for (var f : fixtures)
+                if (inspectFixtures || (f == selection && f.getBoolean("is_sensor",false))) fixture(f,f,Layer.DEVICE,x,y);
             Rectangle rect = null;
             for (var f : fixtures) {
                 if (f.getBoolean("is_sensor",false)) continue;
                 var geometry = FixtureGeometry.read(f);
-                float w = geometry.width(), h = geometry.height();
-                var r = new Rectangle(x + f.getFloat("offset_x") - w/2, y + f.getFloat("offset_y") - h/2, w,h);
+                var r = geometry.bounds(x+f.getFloat("offset_x",0),y+f.getFloat("offset_y",0),f.getFloat("rotation",0));
                 if (rect == null) rect = r;
                 else rect.merge(r);
             }
-            if (rect == null) continue;
+            if (rect == null) { rotateFrom(first,part); continue; }
             if (!custom) add(part, Layer.EXTERIOR, box(rect.x+rect.width/2,rect.y+rect.height/2,rect.width,rect.height));
             var rooms = part.get("interiors");
             if (rooms != null && rooms.size > 0) {
-                for (var r : rooms) add(r,Layer.INTERIOR,box(x+r.getFloat("x"), y+r.getFloat("y"),
-                    r.getFloat("width"),r.getFloat("height")));
+                for (var r : rooms) {
+                    float cx=x+r.getFloat("x"), cy=y+r.getFloat("y");
+                    add(r,Layer.INTERIOR,rotate(box(cx,cy,r.getFloat("width"),r.getFloat("height")),
+                        cx,cy,r.getFloat("rotation",0)));
+                }
             } else {
                 float left = rect.x + DEFAULT_INSET + part.getFloat("margin_left",0);
                 float bottom = rect.y + DEFAULT_INSET + part.getFloat("margin_down",0);
@@ -136,6 +158,7 @@ public final class NodeDrawing {
                 if (f.getBoolean("is_sensor",false)) continue;
                 fixture(f, f, Layer.WALL, x, y);
             }
+            rotateFrom(first,part);
         }
         var devices = node.get("component_list");
         if (devices != null) for (var device : devices) {
@@ -150,6 +173,11 @@ public final class NodeDrawing {
                 case "vehicle_dock_door" -> device.get("door_fix_data");
                 default -> null;
             };
+            if (selection != null && selection.parent == device && selection.name != null
+                && selection.name.endsWith("fix_data") && selection != door)
+                fixture(selection,selection,Layer.DEVICE,0,0);
+            if (selection == device && door == null && device.has("trigger_fix_data"))
+                fixture(device,device.get("trigger_fix_data"),Layer.DEVICE,0,0);
             if (door != null && !door.getBoolean("is_sensor",false))
                 fixture(device,door,Layer.DEVICE,0,0);
         }
@@ -157,8 +185,17 @@ public final class NodeDrawing {
         imageStart=shapes.size();
         images=node.get("images");
         addImages(images,0,0);
-        if (parts != null) for (var part : parts)
+        if (parts != null) for (var part : parts) {
+            int first = shapes.size();
             addImages(part.get("images"),part.getFloat("offset_x",0),part.getFloat("offset_y",0));
+            rotateFrom(first,part);
+        }
+        if (!shapes.isEmpty()) {
+            var start = shapes.get(0).points;
+            bounds.set(start[0],start[1],0,0);
+            for (var shape : shapes)
+                for (int i=0;i<shape.points.length;i+=2) bounds.merge(shape.points[i],shape.points[i+1]);
+        }
     }
 
     private void addImages(JsonValue list, float offsetX, float offsetY) {
@@ -195,18 +232,34 @@ public final class NodeDrawing {
 
     public void draw(Batch batch, Texture texture, float x, float y, float radians, float scale,
                      Layer filter) {
+        drawLayers(batch,texture,x,y,radians,scale,filter,null,false);
+    }
+
+    public void drawPreview(Batch batch, Texture texture, float x, float y, float radians, float scale,
+                            Layer focus, JsonValue selection) {
+        drawLayers(batch,texture,x,y,radians,scale,focus,selection,true);
+    }
+
+    private void drawLayers(Batch batch, Texture texture, float x, float y, float radians, float scale,
+                            Layer filter, JsonValue selection, boolean preview) {
         float cos=MathUtils.cos(radians)*scale, sin=MathUtils.sin(radians)*scale;
-        boolean art=filter==Layer.IMAGE;
-        int end=art?shapes.size():imageStart;
+        boolean art=!preview && filter==Layer.IMAGE;
+        int end=preview || art ? shapes.size():imageStart;
         for (int n=art?imageStart:0;n<end;n++) {
             Shape shape=shapes.get(n);
-            if (filter!=null && shape.layer!=filter) continue;
+            if (!preview && filter!=null && shape.layer!=filter) continue;
             if (shape.layer == Layer.DEVICE && !doors.isEmpty()) {
                 var open = doors.get(shape.source.getString("id",""));
                 if (open!=null && open.getAsBoolean()) continue;
             }
             if (shape.layer==Layer.IMAGE && shape.image==null) continue;
-            float packed = shape.image!=null ? Color.WHITE_FLOAT_BITS : fills.getOrDefault(shape.layer,shape.layer.fill).toFloatBits();
+            var color = shape.image!=null ? Color.WHITE : fills.getOrDefault(shape.layer,shape.layer.fill);
+            float opacity = 1;
+            if (preview && filter != null && shape.layer != filter) opacity = .25f;
+            else if (preview && filter == null && selection != null && selected(selection,shape)) opacity = 1;
+            else if (preview && filter == null && selection != null && selection.parent != null
+                && (shape.layer == Layer.IMAGE || shape.layer == Layer.INTERIOR)) opacity = .72f;
+            float packed = Color.toFloatBits(color.r,color.g,color.b,color.a*opacity);
             float[] p=shape.points;
             short[] indices=shape.indices;
             int stride=indices==QUAD ? 4 : 3;
@@ -233,18 +286,31 @@ public final class NodeDrawing {
         if (imageStart<shapes.size()) draw(batch,null,x,y,radians,scale,Layer.IMAGE);
     }
 
+    private static boolean selected(JsonValue selected, Shape shape) {
+        if (selected == null || selected.parent == null || "submarine".equals(selected.name)) return false;
+        var source = shape.source;
+        if (source == selected || source.isArray() && selected.parent == source) return true;
+        if (shape.layer == Layer.DEVICE && selected.parent == source)
+            return selected == source.get("door_fix_data") || (selected == source.get("fix_data") && !source.has("door_fix_data"));
+        for (var parent = source.parent; parent != null; parent = parent.parent)
+            if (parent == selected) return true;
+        return false;
+    }
+
     public void drawOutlines(Batch batch,Texture texture,float x,float y,float radians,float scale,
                              JsonValue selected,Layer filter) {
         float previous=batch.getPackedColor();
         float cos=MathUtils.cos(radians)*scale, sin=MathUtils.sin(radians)*scale;
-        for (Shape shape : shapes) {
-            if (filter!=null && shape.layer!=filter) continue;
-            boolean active=shape.source==selected || (selected!=null && shape.source.isArray() && shape.source==selected.parent);
-            if (!active && shape.layer==Layer.IMAGE && shape.image!=null) continue;
-            float line=active?2:1;
+        for (int pass=0;pass<2;pass++) for (Shape shape : shapes) {
+            boolean active = (filter == null || filter == shape.layer) && selected(selected,shape);
+            if (active != (pass == 1)) continue;
+            boolean focused = filter != null && filter == shape.layer;
+            if (!active && !focused && shape.layer==Layer.IMAGE && shape.image!=null) continue;
+            float line = active || focused ? 2 : 1;
             if (active) batch.setColor(Color.YELLOW);
-            else if (shape.layer==Layer.IMAGE) batch.setColor(Color.RED);
-            else batch.setColor(.45f,.8f,1f,.65f);
+            else if (shape.layer==Layer.IMAGE && shape.image==null) batch.setColor(Color.RED);
+            else if (focused) batch.setColor(.38f,.9f,1,1);
+            else batch.setColor(.45f,.8f,1f,filter == null ? .6f : .28f);
             float[] p=shape.points;
             for(int i=0;i<p.length;i+=2) {
                 int j=(i+2)%p.length;

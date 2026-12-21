@@ -12,7 +12,7 @@ import com.badlogic.gdx.utils.viewport.ScreenViewport;
 import official.sketchbook.Main;
 import official.sketchbook.game.components_related.vehicle.pieces.logical.*;
 import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleBallastTankComponent;
-import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleBallastTankComponent.BallastConfig;
+
 import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDockComponent;
 import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleEngineComponent;
 import official.sketchbook.game.gameObject_related.player.Player;
@@ -25,6 +25,7 @@ public final class ControllerHud extends MenuPanel {
     private final Table panel = new Table(), rows = new Table();
     private final ScrollPane scroll = new ScrollPane(rows,new ScrollPane.ScrollPaneStyle());
     private final ArrayList<Runnable> refresh = new ArrayList<>();
+    private final ArrayList<ControllerChannel> channels = new ArrayList<>();
     private final ArrayList<Table> groupRows = new ArrayList<>();
     private VehicleControllerComponent controller;
     private Player player;
@@ -52,6 +53,8 @@ public final class ControllerHud extends MenuPanel {
     public void open(Player operator,VehicleControllerComponent device) {
         player=operator;
         controller=device;
+        channels.clear();
+        for (var group : device.getGroups()) channels.add(new ControllerChannel(group));
         cursor=0;
         player.getControllerC().setInputEnabled(false);
         rebuild();
@@ -64,6 +67,7 @@ public final class ControllerHud extends MenuPanel {
         hide();
         player.getControllerC().setInputEnabled(true);
         controller=null;
+        channels.clear();
         player=null;
         rows.clearChildren();
         groupRows.clear();
@@ -103,9 +107,9 @@ public final class ControllerHud extends MenuPanel {
         header.add(label("Terminal  /  "+controller.getId(),Color.SKY)).growX().minWidth(0);
         header.add(createButton("Esc   Close",this::close)).size(106,30);
         panel.add(header).growX().padBottom(8).row();
-        boolean anySwitch = false;
+        boolean anySwitch = false, anyApply = false;
         for (var group : controller.getGroups()) {
-            var channel=new ControllerChannel(group);
+            var channel=channels.get(groupRows.size());
             var line=new Table();
             line.setBackground(skin.newDrawable("pixel",Color.valueOf("26303B")));
             line.pad(7);
@@ -114,6 +118,18 @@ public final class ControllerHud extends MenuPanel {
             int index=groupRows.size();
             groupRows.add(line);
             refresh.add(() -> title.setColor(cursor==index ? Color.SKY : Color.WHITE));
+            if (channel.hasApply()) {
+                anyApply = true;
+                var apply = createButton("Apply", () -> {
+                    cursor=index;
+                    channel.apply();
+                });
+                apply.setProgrammaticChangeEvents(false);
+                apply.addListener(new com.badlogic.gdx.scenes.scene2d.utils.ChangeListener() {
+                    @Override public void changed(ChangeEvent event, Actor actor) { apply.setChecked(false); }
+                });
+                line.add(apply).size(88,30).padRight(4);
+            }
             if (channel.hasSwitch()) {
                 anySwitch = true;
                 var lever=createButton("",()->{
@@ -159,11 +175,15 @@ public final class ControllerHud extends MenuPanel {
                         var config=(VehicleEngineConfig)group.getConfig(motor);
                         state.setText(motor.isBroken() ? "Broken" : String.format(Locale.ROOT,"Power  %.1f",config.power()));
                     });
-                } else if (target instanceof VehicleBallastTankComponent tank && group.getConfig(target) instanceof BallastConfig) {
-                    controls.add(state).width(108);
-                    controls.add(arrow(-1,()->{ cursor=index; channel.adjust(tank,-1); })).size(40,27).padRight(2);
-                    controls.add(arrow(1,()->{ cursor=index; channel.adjust(tank,1); })).size(40,27);
-                    refresh.add(() -> state.setText("Fill " + Math.round(tank.getFillRatio()*100) + "%"));
+                } else if (channel.value(target) != null) {
+                    controls.add(state).width(146);
+                    controls.add(arrow(-1,()->{ cursor=index; channel.adjust(target,-1); })).size(40,27).padRight(2);
+                    controls.add(arrow(1,()->{ cursor=index; channel.adjust(target,1); })).size(40,27);
+                    refresh.add(() -> {
+                        String current = target instanceof VehicleBallastTankComponent tank
+                            ? "Fill " + Math.round(tank.getFillRatio()*100) + "% > " : "";
+                        state.setText(current + channel.value(target).displayValue());
+                    });
                 } else if (target instanceof VehicleDockComponent dock) {
                     controls.add(state).width(155);
                     refresh.add(() -> state.setText(!dock.isDockEnabled() ? "Disabled" : dock.isDocked() ? "Docked" : dock.canInteract() ? "Ready to dock" : "No port in range"));
@@ -173,7 +193,7 @@ public final class ControllerHud extends MenuPanel {
         }
         if (groupRows.isEmpty()) rows.add(label("No commands configured",Color.LIGHT_GRAY)).growX().row();
         panel.add(scroll).grow().minSize(0).row();
-        panel.add(label("Left / Right   Select     Up / Down   Adjust" + (anySwitch ? "     Enter   Switch" : ""), Color.LIGHT_GRAY))
+        panel.add(label("Left / Right   Select     Up / Down   Adjust" + (anyApply ? "     Enter   Apply" : anySwitch ? "     Enter   Switch" : ""), Color.LIGHT_GRAY))
             .growX().minWidth(0).padTop(8);
         panel.setSize(width,Math.min(stage.getHeight()-16,Math.max(150,rows.getPrefHeight()+96)));
         panel.setPosition((stage.getWidth()-width)/2,(stage.getHeight()-panel.getHeight())/2);
@@ -191,12 +211,15 @@ public final class ControllerHud extends MenuPanel {
             if (Gdx.input.isKeyJustPressed(Input.Keys.RIGHT)) cursor=(cursor+1)%groupRows.size();
             if (Gdx.input.isKeyJustPressed(Input.Keys.LEFT)) cursor=Math.floorMod(cursor-1,groupRows.size());
             var group=controller.getGroups().get(cursor);
-            var channel=new ControllerChannel(group);
-            if (channel.hasSwitch() && Gdx.input.isKeyJustPressed(Input.Keys.ENTER)) channel.toggle();
+            var channel=channels.get(cursor);
+            if (Gdx.input.isKeyJustPressed(Input.Keys.ENTER)) {
+                if (channel.hasApply()) channel.apply();
+                else if (channel.hasSwitch()) channel.toggle();
+            }
             int change=Gdx.input.isKeyJustPressed(Input.Keys.UP)?1:Gdx.input.isKeyJustPressed(Input.Keys.DOWN)?-1:0;
             if (change!=0) for (var target:group.getTargets()) {
-                if (target instanceof VehicleEngineComponent motor) channel.adjust(motor,change);
-                else if (target instanceof VehicleBallastTankComponent tank) channel.adjust(tank,change);
+                if (channel.hasApply()) channel.adjust(target,change);
+                else if (target instanceof VehicleEngineComponent motor) channel.adjust(motor,change);
             }
             if (Gdx.input.isKeyJustPressed(Input.Keys.LEFT)||Gdx.input.isKeyJustPressed(Input.Keys.RIGHT)) {
                 var line=groupRows.get(cursor);

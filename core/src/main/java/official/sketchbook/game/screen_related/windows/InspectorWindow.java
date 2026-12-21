@@ -9,6 +9,7 @@ import com.badlogic.gdx.scenes.scene2d.ui.*;
 import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
 import com.badlogic.gdx.utils.JsonValue;
 import official.sketchbook.game.screen_related.utils.DockedWindow;
+import official.sketchbook.game.screen_related.utils.RotationHandle;
 import official.sketchbook.engine.world_gen.blueprint.FixtureGeometry;
 import official.sketchbook.game.serialization.editor.EditorDocument;
 import official.sketchbook.game.serialization.editor.EnumCatalog;
@@ -189,6 +190,27 @@ public final class InspectorWindow extends DockedWindow {
         }
         document.prepareLiquid(page.node());
         var data = page.node();
+        var rotation = document.submarine() == null ? null : RotationHandle.data(data);
+        if (rotation != null) {
+            var angle = new TextField(Float.toString(RotationHandle.degrees(data)),inputs);
+            angle.setName("rotation");
+            listen(angle, () -> {
+                try {
+                    float degrees = Float.parseFloat(angle.getText());
+                    if (!Float.isFinite(degrees)) throw new NumberFormatException();
+                    RotationHandle.set(data,degrees);
+                    document.indexChanges();
+                    invalid.remove(angle);
+                    angle.setColor(Color.WHITE);
+                } catch (NumberFormatException error) {
+                    invalid.add(angle);
+                    angle.setColor(Color.SALMON);
+                }
+                changed();
+            });
+            rows.add(label("Rotation (deg)")).width(Value.percentWidth(.40f,rows)).pad(4);
+            rows.add(angle).growX().minWidth(0).height(26).pad(3).row();
+        }
         var contextual = actions.apply(data);
         if (contextual != null) rows.add(contextual).colspan(2).growX().minWidth(0).pad(4).row();
         boolean fixture = data.has("is_circle") && data.has("width") && data.has("height") && data.has("radius");
@@ -244,6 +266,7 @@ public final class InspectorWindow extends DockedWindow {
         for (JsonValue value : page.node()) {
             String key = value.name == null ? "[" + index + "]" : value.name;
             index++;
+            if (rotation != null && "rotation".equals(key)) continue;
             if (fixture) {
                 boolean circle = FixtureGeometry.read(data).kind() == FixtureGeometry.Kind.Circle;
                 if (key.equals("is_circle") || (circle && (key.equals("width") || key.equals("height")))
@@ -267,6 +290,7 @@ public final class InspectorWindow extends DockedWindow {
             var title = label(switch (key) {
                 case "room_mode" -> "Saved mode";
                 case "same_color_gradient_shadow" -> "Use surface RGB";
+                case "mount_part_id" -> "Mounted to part";
                 case "fill_ratio" -> "Fill ratio (0-1)";
                 case "gradient_shadow_scale" -> "Shadow scale (0-1)";
                 default -> key.replace('_', ' ');

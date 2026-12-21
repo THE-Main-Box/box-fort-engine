@@ -21,6 +21,7 @@ public class SubmarinePart implements Disposable {
     /// Id de identificação
     public List<official.sketchbook.engine.util.serialization.instantiation.SaveData> images = List.of();
     public List<InteriorBlueprint> interiors = List.of();
+    public float rotation;
     public final int id;
     /// Tag para facilitar leitura e identificação
     public final String tag;

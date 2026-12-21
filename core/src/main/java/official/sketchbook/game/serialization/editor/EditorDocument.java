@@ -24,6 +24,7 @@ import java.util.Arrays;
 public final class EditorDocument {
     private final FileHandle file;
     private final Class<?> model;
+    private final java.util.Map<JsonValue,WallDoor.Pose> partPoses = new java.util.IdentityHashMap<>();
     private final EditorFields fields = new EditorFields();
     private String original;
     public final JsonValue root;
@@ -34,7 +35,7 @@ public final class EditorDocument {
         this.model = model;
         original = file.readString("UTF-8");
         root = new JsonReader().parse(original);
-        fields.index(root, model);
+        indexChanges();
         var loaded = decode(root);
         roomGrid = loaded instanceof RoomBlueprint bp ? bp.grid : null;
     }
@@ -44,7 +45,18 @@ public final class EditorDocument {
         return model == SubmarineState.class ? root.get("submarine") : null;
     }
 
-    public void indexChanges() { fields.index(root, model); }
+    public void indexChanges() {
+        fields.index(root,model);
+        var sub = submarine();
+        if (sub == null || !sub.has("nodes")) return;
+        for (var node : sub.get("nodes")) if (node.has("part_list"))
+            for (var part : node.get("part_list")) updatePose(part);
+    }
+
+    private void updatePose(JsonValue part) {
+        var previous = partPoses.put(part,WallDoor.Pose.of(part));
+        if (previous != null) previous.follow(part);
+    }
 
     public Editable editable(JsonValue node) {
         var type = fields.model(node);
@@ -65,7 +77,10 @@ public final class EditorDocument {
 
     public boolean isBoolean(JsonValue node) { return fields.isBoolean(node); }
 
-    public void edit(JsonValue node, String text) { fields.edit(node, text); }
+    public void edit(JsonValue node, String text) {
+        fields.edit(node,text);
+        if (partPoses.containsKey(node.parent)) updatePose(node.parent);
+    }
 
     private Object decode(JsonValue value) {
         var data = SaveDataJson.fromTree(value);

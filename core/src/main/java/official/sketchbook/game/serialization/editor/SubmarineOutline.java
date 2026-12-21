@@ -52,7 +52,8 @@ public final class SubmarineOutline {
                     children.add(new Item(text, null, null, List.of()));
                 }
             }
-            roots.add(new Item(title(node, ++index), node, null, children));
+            roots.add(index, new Item(title(node, index+1), node, null, children));
+            index++;
         }
     }
 
@@ -65,14 +66,26 @@ public final class SubmarineOutline {
         return new Item(title(value, index), value, null, children);
     }
 
+    private static String number(float n) {
+        float rounded = Math.round(n*100)/100f;
+        return rounded == (int)rounded ? Integer.toString((int)rounded) : Float.toString(rounded);
+    }
+
     private String title(JsonValue value, int index) {
         String parent = value.parent.name;
+        if ("part_list".equals(parent)) return "Part  " + value.getString("tag","") + "    #" + value.getInt("id",index);
         if (SubmarineEdits.isGroup(value)) return value.getString("name", "Group " + index);
         if ("wirings".equals(parent))
             return "Wire  " + value.getString("triggerer_id", "?") + "  >  "
                 + (value.has("target_ids") ? String.join(", ",value.get("target_ids").asStringArray()) : "");
+        if ("fixtures".equals(parent)) {
+            var shape = official.sketchbook.engine.world_gen.blueprint.FixtureGeometry.read(value);
+            String type = value.getBoolean("is_sensor",false) ? "Sensor" : "Wall";
+            return type + " " + index + "    " + shape.kind() + "    " + number(shape.width()) + " x "
+                + number(shape.height()) + "    (" + number(value.getFloat("offset_x",0)) + ", " + number(value.getFloat("offset_y",0)) + ")";
+        }
         if ("exterior".equals(parent))
-            return "Vertex " + index + "    (" + value.getString("x", "?") + ", " + value.getString("y", "?") + ")";
+            return "Vertex " + index + "    (" + number(value.getFloat("x",0)) + ", " + number(value.getFloat("y",0)) + ")";
         if ("images".equals(parent))
             return value.getString("asset", "Image " + index) + "    " + value.getString("width", "?")
                 + " x " + value.getString("height", "?") + " px";
@@ -84,6 +97,11 @@ public final class SubmarineOutline {
             String name = switch (value.name) {
                 case "exterior" -> value.size == 0 ? "Outer hull (from parts)" : "Outer hull";
                 case "part_list" -> "Internal parts";
+                case "fixtures" -> "Walls and sensors";
+                case "fix_data" -> "Collision shape";
+                case "trigger_fix_data" -> "Interaction sensor";
+                case "door_fix_data" -> "Door collision";
+                case "configs" -> "Target settings";
                 case "component_list" -> "Components";
                 case "groups" -> "Command groups";
                 case "images" -> "Images";
@@ -96,6 +114,11 @@ public final class SubmarineOutline {
         String type = spec == null ? value.getString("__type", "Item") : spec.name();
         String id = document.identifier(value);
         if (id == null) id = value.getString("name", Integer.toString(index));
+        if ("component_list".equals(parent)) {
+            if (value.getInt("mount_part_id",-1)>=0) type += " · Part #" + value.getInt("mount_part_id");
+            String prefix = value.getString("__type","") + "_";
+            if (id.startsWith(prefix)) id = id.substring(prefix.length());
+        }
         return type + "  " + id;
     }
 }
