@@ -7,8 +7,6 @@ import official.sketchbook.engine.dataSavingSys.SaveMapper;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBlueprint;
 import official.sketchbook.game.components_related.vehicle.base.VehicleComponentTypeRegistry;
-import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleBallastTankComponent;
-import official.sketchbook.game.gameObject_related.liquid.model.LiquidData;
 import official.sketchbook.game.world_gen.serialization.world.GenerationStyle;
 import official.sketchbook.game.world_gen.serialization.player.PlayerBlueprint;
 import official.sketchbook.game.world_gen.serialization.player.PlayerState;
@@ -70,8 +68,6 @@ final class EditorFields {
             if (component != null) model = component;
             if (node.has("weld_points") && node.has("local_orientation") && !node.has("dock_radius"))
                 node.addChild("dock_radius",new JsonValue(20.0));
-            if (component == VehicleBallastTankComponent.class && !node.has("flow_kg_s"))
-                node.addChild("flow_kg_s",new JsonValue(VehicleBallastTankComponent.DEFAULT_FLOW_KG_S));
             if ("vehicle_button".equals(key)) node.remove("pulse_seconds");
             if ("base_vehicle_docking_part".equals(key) || "vehicle_dock_door".equals(key)) {
                 node.remove("disable_remaining");
@@ -87,7 +83,6 @@ final class EditorFields {
             if (key.equals(SaveMapper.key(GenerationStyle.Structure.class))) model = GenerationStyle.Structure.class;
             if (key.equals(SaveMapper.key(GenerationStyle.Liquid.class))) {
                 model = GenerationStyle.Liquid.class;
-                if (!node.has("viscosity")) node.addChild("viscosity",new JsonValue(LiquidData.WATER_VISCOSITY));
             }
         }
         types.put(node, model);
