@@ -24,6 +24,7 @@ public class MenuPanel extends ScreenAdapter {
     protected final Stage stage;
     private final Table table = new Table();
     protected final TextButton.TextButtonStyle style = new TextButton.TextButtonStyle();
+    private String heading;
     private final int fontSize;
     private float fontScale;
     protected final Skin skin = new Skin();
@@ -53,6 +54,8 @@ public class MenuPanel extends ScreenAdapter {
         table.defaults().size(180, 48).space(12);
         stage.addActor(table);
     }
+
+    public void setHeading(String heading) { this.heading = heading; }
 
     public void addButton(String text, Runnable action) {
         table.add(createButton(text, action)).row();
@@ -137,6 +140,13 @@ public class MenuPanel extends ScreenAdapter {
         ScreenUtils.clear(Color.BLACK);
         stage.getViewport().apply();
         stage.draw();
+        if (heading != null) {
+            var batch = stage.getBatch();
+            batch.begin();
+            style.font.draw(batch, heading, 0, table.getY() + (stage.getHeight() + table.getPrefHeight()) / 2 + 42,
+                stage.getWidth(), com.badlogic.gdx.utils.Align.center, false);
+            batch.end();
+        }
     }
 
     @Override

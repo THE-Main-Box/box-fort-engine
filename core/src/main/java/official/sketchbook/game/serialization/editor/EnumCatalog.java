@@ -7,6 +7,7 @@ import official.sketchbook.engine.dataSavingSys.SerializedEnum;
 import official.sketchbook.game.util.enumerators.CollisionLayers;
 import official.sketchbook.game.util.enumerators.ObjectType;
 
+import official.sketchbook.game.world_gen.serialization.inventory.ItemBlueprint;
 import java.io.IOException;
 import java.util.*;
 import java.util.function.ToIntFunction;
@@ -57,6 +58,7 @@ public final class EnumCatalog {
     private final Map<String, Field> fields = new LinkedHashMap<>();
 
     public EnumCatalog() {
+        register(ItemBlueprint.Behavior.class, e -> 0);
         register(official.sketchbook.game.world_gen.serialization.world.RoomMode.class, e -> 0);
         register(ObjectType.class, e -> 0);
         register(CollisionLayers.class, CollisionLayers::bit);
@@ -80,7 +82,10 @@ public final class EnumCatalog {
         }
     }
 
-    public Field field(JsonValue value) {
+    public Field field(JsonValue value, Class<?> owner) {
+        if (("category".equals(value.name) || "mask".equals(value.name) || "object_type".equals(value.name))
+            && owner != official.sketchbook.game.world_gen.serialization.world.GenerationStyle.Tile.class)
+            return null;
         var field = fields.get(value.name);
         if (field == null) return null;
         return switch (field.encoding) {

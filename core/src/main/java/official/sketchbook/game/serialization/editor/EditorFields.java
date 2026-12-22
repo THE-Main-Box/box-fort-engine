@@ -1,6 +1,12 @@
 package official.sketchbook.game.serialization.editor;
 
 import com.badlogic.gdx.math.Vector2;
+import official.sketchbook.engine.util.serialization.persistance.SaveDataJson;
+import official.sketchbook.game.world_gen.serialization.inventory.LegacyInventory;
+import official.sketchbook.game.world_gen.serialization.inventory.ItemBlueprint;
+import official.sketchbook.game.world_gen.serialization.inventory.SonarProfile;
+import official.sketchbook.game.world_gen.serialization.inventory.FlashlightProfile;
+import official.sketchbook.game.components_related.player.BreathingComponent;
 import com.badlogic.gdx.utils.JsonValue;
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.dataSavingSys.SaveMapper;
@@ -19,6 +25,8 @@ import java.util.TreeMap;
 /** Relaciona os nós JSON aos tipos e identificadores declarados nos modelos. */
 final class EditorFields {
     private final IdentityHashMap<JsonValue, Class<?>> types = new IdentityHashMap<>();
+
+    final Map<JsonValue, EditorCollection> collections = new IdentityHashMap<>();
 
     private final Map<JsonValue, String> identifiers = new IdentityHashMap<>();
     private final Map<JsonValue, String> optionalNames = new IdentityHashMap<>();
@@ -80,6 +88,38 @@ final class EditorFields {
             if (model == PlayerState.class && key.equals(SaveMapper.key(PlayerBlueprint.class))) {
                 index(node, PlayerBlueprint.class);
             }
+            if (model == PlayerBlueprint.class && (!node.has("survival_metrics") || !node.has("inventory") || !node.has("breathing") || !node.has("step_up"))) {
+                var defaults = official.sketchbook.engine.util.serialization.persistance.SaveDataJson
+                    .toTree(new PlayerBlueprint().toSaveData());
+                for (String field : java.util.List.of("survival_metrics", "inventory", "breathing", "step_up"))
+                    if (!node.has(field)) node.addChild(field, defaults.remove(field));
+            }
+            if (model == PlayerBlueprint.class) {
+                var inventory = SaveDataJson.fromTree(node.get("inventory"));
+                if (LegacyInventory.upgrade(inventory)) {
+                    node.remove("inventory");
+                    node.addChild("inventory", SaveDataJson.toTree(inventory));
+                }
+            }
+            if (model == ItemBlueprint.class) {
+                if (!node.has("mass_kg")) node.addChild("mass_kg", new JsonValue(ItemBlueprint.DEFAULT_MASS));
+                String behavior = node.getString("item_behavior", "");
+                if (behavior.equals("SONAR") && !node.has("sonar"))
+                    node.addChild("sonar", SaveDataJson.toTree(new SonarProfile().toSaveData()));
+                if (behavior.equals("FLASHLIGHT") && !node.has("flashlight"))
+                    node.addChild("flashlight", SaveDataJson.toTree(new FlashlightProfile().toSaveData()));
+            }
+            if ((model == SonarProfile.class || model == FlashlightProfile.class) && !node.has("player_rgb"))
+                node.addChild("player_rgb", SaveDataJson.toTree(new SonarProfile().player.toSaveData()));
+            if (model == FlashlightProfile.class && !node.has("map_interval_seconds"))
+                node.addChild("map_interval_seconds", new JsonValue(new FlashlightProfile().mapInterval));
+            if (model == SonarProfile.class && !node.has("propagation_m_per_second")) {
+                var defaults = SaveDataJson.toTree(new SonarProfile().toSaveData());
+                for (String field : java.util.List.of("propagation_m_per_second", "reveal_seconds", "effect_rgb", "opacity"))
+                    if (!node.has(field)) node.addChild(field, defaults.remove(field));
+            }
+            if (model == BreathingComponent.Settings.class && !node.has("suffocation_damage_per_second"))
+                node.addChild("suffocation_damage_per_second",new JsonValue(new BreathingComponent.Settings().damage));
             if (key.equals(SaveMapper.key(GenerationStyle.Structure.class))) model = GenerationStyle.Structure.class;
             if (key.equals(SaveMapper.key(GenerationStyle.Liquid.class))) {
                 model = GenerationStyle.Liquid.class;
@@ -105,6 +145,8 @@ final class EditorFields {
                 if (child == null) continue;
                 if (child.isArray() && field.getGenericType() instanceof ParameterizedType list
                     && list.getActualTypeArguments()[0] instanceof Class<?> item) {
+                    var collection = EditorCollection.forType(item);
+                    if (collection != null) collections.put(child, collection);
                     for (var entry : child) index(entry, item);
                 } else index(child, field.getType());
             }

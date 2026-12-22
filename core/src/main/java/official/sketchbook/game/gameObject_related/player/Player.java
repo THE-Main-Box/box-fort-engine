@@ -1,6 +1,11 @@
 package official.sketchbook.game.gameObject_related.player;
 
+import official.sketchbook.game.components_related.inventory.InventoryComponent;
+import official.sketchbook.game.components_related.player.BreathingComponent;
+import official.sketchbook.game.components_related.interfaces.inventory.InventoryHolder;
 import official.sketchbook.engine.dataSavingSys.SaveMapper;
+import official.sketchbook.game.components_related.interfaces.survival.SurvivalMetrics;
+import official.sketchbook.game.components_related.survival.SurvivalMetricsComponent;
 import official.sketchbook.game.world_gen.serialization.player.PlayerState;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.math.Vector2;
@@ -29,6 +34,7 @@ import official.sketchbook.game.components_related.interfaces.physics.RoomGround
 import official.sketchbook.game.components_related.interfaces.vehicle.SubmarinePassenger;
 import official.sketchbook.game.components_related.movement.JumpComponent;
 import official.sketchbook.game.components_related.physics.RayCastGroundDetectionComponent;
+import official.sketchbook.game.components_related.physics.StepUpComponent;
 import official.sketchbook.game.components_related.physics.liquid.PhysicalLiquidInteractionComponent;
 import official.sketchbook.game.components_related.player.PlayerAnimationControllerComponent;
 import official.sketchbook.game.components_related.player.PlayerControllerComponent;
@@ -42,6 +48,8 @@ import static official.sketchbook.game.util.path.GameAssetsPaths.EntitiesAssetsP
 
 public class Player extends AnimatedRenderableRoomGameObject
     implements
+    SurvivalMetrics,
+    InventoryHolder,
     StaticResourceDisposable,
     PhysicalGameObjectII,
     RoomGroundInteractableObject,
@@ -56,6 +64,23 @@ public class Player extends AnimatedRenderableRoomGameObject
 
     public static boolean sheetDisposed = false;
     public static Texture playerSheet;
+
+    private final SurvivalMetricsComponent survival = new SurvivalMetricsComponent();
+
+    @Override
+    public SurvivalMetricsComponent getSurvivalMetricsC() { return survival; }
+
+    private final InventoryComponent inventory = new InventoryComponent(survival, this::getBody, () -> getTransform().mirrorX);
+    private final BreathingComponent breathing = new BreathingComponent(survival,
+        () -> getLiquidInteractionC().getCachedSubmersionFraction());
+
+    public BreathingComponent getBreathingC() { return breathing; }
+
+    @Override
+    public InventoryComponent getInventoryC() { return inventory; }
+
+    private final StepUpComponent stepUp = new StepUpComponent(this::getBody);
+    public StepUpComponent getStepUpC() { return stepUp; }
 
     private PlayerControllerComponent controllerC;
     /// Componente de movimento
@@ -113,9 +138,13 @@ public class Player extends AnimatedRenderableRoomGameObject
 
     @Override
     public void initObject() {
+        componentManager.add(survival, true, false);
+        componentManager.add(breathing, true, false);
         initControllerComponent();
+        componentManager.add(inventory, true, false);
         initAnimationControllerComponent();
         initJumpComponent();
+        componentManager.add(stepUp, true, true);
         initRenderingComponent();
         initGroundDetectionComponent();
         initTriggerComponent();
@@ -201,7 +230,9 @@ public class Player extends AnimatedRenderableRoomGameObject
 
         this.createBody();
 
+        this.body.setFixedRotation(true);
         this.liquidInteractionC = new PhysicalLiquidInteractionComponent(this);
+        this.liquidInteractionC.setPayloadSource(inventory::carriedMass);
 
         this.liquidInteractionC.setForceNeutralFloatEffect(forcedNeutralMass);
 

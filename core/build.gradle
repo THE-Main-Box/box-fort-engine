@@ -2,6 +2,8 @@
 eclipse.project.name = appName + '-core'
 
 dependencies {
+  testRuntimeOnly "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-desktop"
+  testRuntimeOnly "com.badlogicgames.gdx:gdx-box2d-platform:$gdxVersion:natives-desktop"
   api "com.badlogicgames.gdx-controllers:gdx-controllers-core:$gdxControllersVersion"
   api "com.badlogicgames.gdx:gdx-ai:$aiVersion"
   api "com.badlogicgames.gdx:gdx-box2d:$gdxVersion"
@@ -23,3 +25,12 @@ dependencies {
 jar {
   duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
+
+tasks.register('survivalMetricsCheck', JavaExec) {
+  dependsOn testClasses
+  classpath = sourceSets.test.runtimeClasspath
+  mainClass = 'official.sketchbook.game.SurvivalMetricsCheck'
+  enableAssertions = true
+}
+check.dependsOn survivalMetricsCheck
+tasks.named('test') { exclude '**/SurvivalMetricsCheck.class', '**/InventoryCheck.class', '**/StepUpCheck.class', '**/VehicleEchoCheck*.class' }

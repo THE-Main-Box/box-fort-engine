@@ -1,6 +1,7 @@
 package official.sketchbook.game.serialization.editor;
 
 import com.badlogic.gdx.files.FileHandle;
+import official.sketchbook.game.world_gen.serialization.inventory.ItemBlueprint;
 import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
 import com.badlogic.gdx.utils.JsonWriter;
@@ -62,6 +63,25 @@ public final class EditorDocument {
         var type = fields.model(node);
         return type == null ? null : type.getAnnotation(Editable.class);
     }
+
+    public boolean utilityItem(JsonValue node) {
+        return fields.model(node) == ItemBlueprint.class && "utility".equals(node.parent.parent.name);
+    }
+
+    public boolean selectUtility(JsonValue item) {
+        if (!utilityItem(item) || "STORED".equals(item.getString("item_behavior"))) return false;
+        for (var other : item.parent) {
+            other.get("selected").set(other == item);
+            if (other != item) other.get("active").set(false);
+        }
+        return true;
+    }
+
+    public EnumCatalog.Field enumField(EnumCatalog catalog, JsonValue node) {
+        return catalog.field(node, fields.model(node.parent));
+    }
+
+    public EditorCollection collection(JsonValue list) { return fields.collections.get(list); }
 
     public String identifier(JsonValue node) { return fields.identifier(node); }
 
