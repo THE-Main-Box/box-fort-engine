@@ -8,7 +8,7 @@ import com.badlogic.gdx.utils.JsonValue;
 import official.sketchbook.engine.world_gen.blueprint.FixtureGeometry;
 import official.sketchbook.engine.world_gen.blueprint.NodeDrawing;
 
-/** O arraste preserva o centro local e usa a geometria original durante todo o gesto. */
+/** Mede todo o gesto a partir da geometria inicial, no referencial local da peça. */
 public final class ResizeHandles {
     private final Vector2 center = new Vector2(), local = new Vector2();
     private static final int[] X = {-1,-1,1,1,-1,1,0,0};
@@ -16,7 +16,9 @@ public final class ResizeHandles {
     private final Vector2[] handles = new Vector2[X.length];
     private int count;
 
-    private float width, height, rotation, scale;
+    private float width, height, rotation, scale, localAngle;
+    private final Vector2 origin = new Vector2();
+    private String xKey, yKey;
     private JsonValue target;
     private float[] vertices;
     private int signX, signY;
@@ -32,7 +34,11 @@ public final class ResizeHandles {
         if (!data.isArray() && !data.has("width") && !data.has("radius")) return;
         target = data;
         scale = zoom;
-        rotation = angle + (data.getFloat("rotation",0)+RotationHandle.parentDegrees(data))*MathUtils.degreesToRadians;
+        localAngle = data.getFloat("rotation",0)*MathUtils.degreesToRadians;
+        rotation = angle + localAngle + RotationHandle.parentDegrees(data)*MathUtils.degreesToRadians;
+        xKey = data.has("x") ? "x" : "offset_x";
+        yKey = data.has("y") ? "y" : "offset_y";
+        origin.set(data.getFloat(xKey,0),data.getFloat(yKey,0));
         vertices = data.isArray() ? shape.points() : null;
         if (vertices != null) {
             float left=vertices[0], right=left, bottom=vertices[1], top=bottom;
@@ -56,7 +62,7 @@ public final class ResizeHandles {
         if (width<=0 || height<=0) { clear(); return; }
         local.set(center).rotateRad(angle).scl(zoom).add(x,y);
         float pad = vertices == null ? 3 : 9;
-        count = data.getBoolean("is_sensor",false) ? handles.length : 4;
+        count = handles.length;
         for (int i=0;i<count;i++) {
             var point=handles[i].set(X[i]*(width*zoom/2+pad),Y[i]*(height*zoom/2+pad))
                 .rotateRad(rotation).add(local);
@@ -92,18 +98,31 @@ public final class ResizeHandles {
         return snap==0 ? Math.max(1,value) : Math.max(snap,Math.round(value/snap)*snap);
     }
 
-    public void apply(float dx,float dy,int snap) {
-        local.set(dx,dy).rotateRad(-rotation).scl(2/scale);
+    private void coordinate(String key,float value) {
+        if (!target.has(key)) target.addChild(key,new JsonValue(value));
+        else target.get(key).set(value,null);
+    }
+
+    public void apply(float dx,float dy,int snap,boolean centered) {
+        local.set(dx,dy).rotateRad(-rotation).scl((centered ? 2 : 1)/scale);
         float w=size(width,local.x*signX,snap), h=size(height,local.y*signY,snap);
+        boolean circle = vertices == null && FixtureGeometry.read(target).kind()==FixtureGeometry.Kind.Circle;
+        if (circle) w = h = Math.abs(local.x*signX)>Math.abs(local.y*signY) ? w : h;
+        float shiftX = centered ? 0 : (w-width)*signX/2;
+        float shiftY = centered ? 0 : (h-height)*signY/2;
         if (vertices != null) {
             int i=0;
             for (var vertex : target) {
-                vertex.get("x").set(center.x+(vertices[i++]-center.x)*w/width,null);
-                vertex.get("y").set(center.y+(vertices[i++]-center.y)*h/height,null);
+                vertex.get("x").set(center.x+shiftX+(vertices[i++]-center.x)*w/width,null);
+                vertex.get("y").set(center.y+shiftY+(vertices[i++]-center.y)*h/height,null);
             }
-        } else if (FixtureGeometry.read(target).kind()==FixtureGeometry.Kind.Circle) {
-            target.get("radius").set((Math.abs(local.x*signX)>Math.abs(local.y*signY)?w:h)/2,null);
-        } else {
+            return;
+        }
+        local.set(shiftX,shiftY).rotateRad(localAngle).add(origin);
+        coordinate(xKey,local.x);
+        coordinate(yKey,local.y);
+        if (circle) target.get("radius").set(w/2,null);
+        else {
             target.get("width").set(w,null);
             target.get("height").set(h,null);
         }

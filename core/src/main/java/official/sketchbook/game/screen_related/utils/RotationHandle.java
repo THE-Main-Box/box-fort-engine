@@ -91,7 +91,7 @@ public final class RotationHandle {
         }
         float degrees = angle*MathUtils.radiansToDegrees + parent + (item == node ? 0 : degrees(item));
         float arm = 36;
-        if (target.getBoolean("is_sensor",false)) {
+        if (target.has("width") || target.has("radius")) {
             float edge = FixtureGeometry.read(target).width()*scale/2 + 3;
             if (Math.abs(arm-edge) < 16) arm = edge+16;
         }
@@ -120,8 +120,7 @@ public final class RotationHandle {
     public void drag(float x, float y, boolean snap) {
         if (center.dst2(x,y)<4) return;
         float degrees = initial + MathUtils.atan2Deg(y-center.y,x-center.x) - start;
-        float step = snap ? 15 : .1f;
-        degrees = Math.round(degrees/step)*step;
-        set(selected,Math.round((degrees%360+360)%360*10)/10f);
+        if (snap) degrees = Math.round(degrees/15)*15;
+        set(selected,(degrees%360+360)%360);
     }
 }

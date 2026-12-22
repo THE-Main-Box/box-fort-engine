@@ -143,6 +143,13 @@ public final class SubmarineWindow extends DockedWindow {
 
     private void partsMenu(String mode, JsonValue context) {
         if (!inspector.canEdit() || busy()) return;
+        if ("connect".equals(mode)) {
+            if (!document.submarine().has("nodes")) return;
+            preview.cable = new CableTool(document.submarine(),context,this::chooseInput);
+            rebuildFilters();
+            getStage().setKeyboardFocus(this);
+            return;
+        }
         var parts = new SubmarinePartsWindow(skin,document.submarine(), value -> {
             inspector.edited(value);
             if ("target".equals(mode)) {
@@ -150,7 +157,7 @@ public final class SubmarineWindow extends DockedWindow {
                 expanded.put(value.get("configs"),true);
                 return;
             }
-            if ("connect".equals(mode) || buttons.containsKey(value)) return;
+            if (buttons.containsKey(value)) return;
             preview.filter = null;
             preview.fit();
             rebuildFilters();
@@ -162,7 +169,6 @@ public final class SubmarineWindow extends DockedWindow {
                 if (parts.getStage() != null) parts.hide(null);
                 drawHull(node);
             });
-            case "connect" -> parts.connections(context);
             default -> parts.addMenu(inspector.selection());
         }
         if (busy()) return;
@@ -180,7 +186,19 @@ public final class SubmarineWindow extends DockedWindow {
         getStage().setKeyboardFocus(this);
     }
 
-    private boolean busy() { return preview.split != null || preview.hull.drawing(); }
+    private void chooseInput(JsonValue source, JsonValue target) {
+        var parts = new SubmarinePartsWindow(skin,document.submarine(), value -> {
+            cancelDrawing();
+            inspector.edited(value);
+        });
+        parts.inputs(source,target);
+        popup = parts;
+        parts.open(getStage());
+        parts.setHeight(Math.min(parts.getHeight(),260));
+        parts.setY((getStage().getHeight()-parts.getHeight())/2);
+    }
+
+    private boolean busy() { return preview.cable != null || preview.split != null || preview.hull.drawing(); }
 
     private void splitWall(JsonValue wall) {
         if (busy() || !inspector.canEdit()) return;
@@ -202,6 +220,11 @@ public final class SubmarineWindow extends DockedWindow {
     }
 
     public boolean cancelDrawing() {
+        if (preview.cable != null) {
+            preview.cable = null;
+            rebuildFilters();
+            return true;
+        }
         if (preview.split != null) {
             preview.split = null;
             preview.filter = layerBeforeSplit;
@@ -306,6 +329,15 @@ public final class SubmarineWindow extends DockedWindow {
         tools.clearChildren();
         filters.clearChildren();
         tools.defaults().grow().minWidth(0).padRight(1);
+        if (preview.cable != null) {
+            tools.add(button("Cancel wire",this::cancelDrawing));
+            tools.add(button("Fit",preview::fit));
+            var hint = new Label("Wire    Drag from orange to cyan",
+                new Label.LabelStyle(skin.get(TextButton.TextButtonStyle.class).font, Color.SKY));
+            hint.setEllipsis(true);
+            filters.add(hint).grow().minWidth(0);
+            return;
+        }
         if (preview.split != null) {
             var cut = preview.split;
             tools.add(button("Apply",this::applySplit));
@@ -327,7 +359,7 @@ public final class SubmarineWindow extends DockedWindow {
                 tools.add(button("Draw hull", () -> partsMenu("draw")));
             else tools.add(button("Connect", () -> partsMenu("connect")));
         }
-        tools.add(button("Snap " + (preview.grid() == 0 ? "off" : preview.grid()), () -> {
+        tools.add(button("Grid " + preview.grid(), () -> {
             preview.cycleGrid();
             rebuildFilters();
         }));
@@ -380,7 +412,7 @@ public final class SubmarineWindow extends DockedWindow {
     }
 
     public boolean sync() {
-        if (preview.split != null) cancelDrawing();
+        if (preview.cable != null || preview.split != null) cancelDrawing();
         var next = inspector.document();
         if (next == null || next.submarine() == null) next = null;
         if (document != next) {
@@ -440,7 +472,7 @@ public final class SubmarineWindow extends DockedWindow {
                 preview.filter = null;
                 rebuildFilters();
             }
-            if (preview.filter == null && (fixtureSelection(previous) || fixtureSelection(selected)) && outline != null)
+            if (preview.filter != Layer.DEVICE && (fixtureSelection(previous) || fixtureSelection(selected)) && outline != null)
                 preview.build(document.submarine(),outline.palette);
             if (previousHull != preview.editingHull()) rebuildFilters();
             rebuildRows();
@@ -451,6 +483,7 @@ public final class SubmarineWindow extends DockedWindow {
     private static boolean fixtureSelection(JsonValue value) {
         if (value == null || value.parent == null) return false;
         return "component_list".equals(value.parent.name) || "fixtures".equals(value.parent.name)
+            || "part_list".equals(value.parent.name) || "fixtures".equals(value.name)
             || value.name != null && value.name.endsWith("fix_data");
     }
 
@@ -490,7 +523,8 @@ public final class SubmarineWindow extends DockedWindow {
                 int dx = key == Keys.LEFT ? -1 : key == Keys.RIGHT ? 1 : 0;
                 int dy = key == Keys.DOWN ? -1 : key == Keys.UP ? 1 : 0;
                 if (dx != 0 || dy != 0) {
-                    new VisualMove(source,0,1).apply(dx,dy,0);
+                    int step = preview.snapStep();
+                    new VisualMove(source,0,1).apply(dx*Math.max(1,step),dy*Math.max(1,step),step);
                     inspector.edited(source);
                     return true;
                 }

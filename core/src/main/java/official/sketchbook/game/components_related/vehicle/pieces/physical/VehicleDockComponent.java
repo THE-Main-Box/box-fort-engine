@@ -34,6 +34,7 @@ import static official.sketchbook.PhysicsConfiguration.toMeters;
  * As três só ENFILEIRAM pedido no DockManagerComponent — quem cria/destrói
  * joints é o manager, no update, fora do step.
  */
+@WireInput.Ports(WireInput.DOCK)
 @SaveType(VehicleDockComponent.TYPE_KEY)
 @Editable(kind = Editable.Kind.EMBEDDED, name = "Dock", config = VehicleDockComponent.DockConfig.class)
 public class VehicleDockComponent extends VehicleInteractableComponent
@@ -223,8 +224,8 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     }
 
     @Override
-    protected void executeUpdate(float delta) {
-
+    public void receiveSignal(ControlSignal signal, WireInput input) {
+        if (input == WireInput.DOCK) requestCoupling(signal.apply(isDocked()));
     }
 
     @Override
@@ -301,7 +302,9 @@ public class VehicleDockComponent extends VehicleInteractableComponent
     }
 
     @Override
-    public boolean canInteract() {
+    public String interactionHint() { return isDocked() ? "Desacoplar" : "Acoplar"; }
+
+    @Override public boolean canInteract() {
         return !dockEnabled || isDocked() || findCandidate() != null;
     }
 

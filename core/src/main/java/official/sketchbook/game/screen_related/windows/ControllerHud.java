@@ -16,8 +16,8 @@ import com.badlogic.gdx.scenes.scene2d.ui.*;
 import com.badlogic.gdx.utils.viewport.ScreenViewport;
 import official.sketchbook.Main;
 import official.sketchbook.game.components_related.vehicle.pieces.logical.*;
-import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleBallastTankComponent;
-
+import official.sketchbook.game.components_related.interfaces.interaction.AdjustableConfig;
+import official.sketchbook.game.components_related.interfaces.interaction.WiringControllableObjectII;
 import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDockComponent;
 import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleEngineComponent;
 import official.sketchbook.game.gameObject_related.player.Player;
@@ -199,6 +199,25 @@ public final class ControllerHud extends MenuPanel {
         return slider;
     }
 
+    private void trackSetting(ControllerChannel channel, WiringControllableObjectII target, Slider slider, Label state) {
+        var feedback = target instanceof AdjustableConfig.Feedback source ? source : null;
+        refresh.add(new Runnable() {
+            private AdjustableConfig previous;
+            private int percent = -1;
+
+            @Override public void run() {
+                var setting = channel.value(target);
+                sync(slider,setting.fraction());
+                int actual = feedback == null ? -1 : Math.round(feedback.currentFraction()*100);
+                if (setting == previous && actual == percent) return;
+                previous = setting;
+                percent = actual;
+                String current = feedback == null ? "" : feedback.valueLabel() + " " + actual + "% > ";
+                state.setText(current + setting.displayValue());
+            }
+        });
+    }
+
     private static void sync(Slider slider,float value) {
         if (slider.isDragging()) return;
         slider.setProgrammaticChangeEvents(false);
@@ -287,12 +306,7 @@ public final class ControllerHud extends MenuPanel {
                     controls.add(arrow(-1,()->{ cursor=index; channel.adjust(target,-1); })).size(40,27).padRight(2);
                     controls.add(arrow(1,()->{ cursor=index; channel.adjust(target,1); })).size(40,27);
                     var setting = slider(controls,index,0,1,value -> channel.setFraction(target,value));
-                    refresh.add(() -> {
-                        sync(setting,channel.value(target).fraction());
-                        String current = target instanceof VehicleBallastTankComponent tank
-                            ? "Fill " + Math.round(tank.getFillRatio()*100) + "% > " : "";
-                        state.setText(current + channel.value(target).displayValue());
-                    });
+                    trackSetting(channel,target,setting,state);
                 } else if (target instanceof VehicleDockComponent dock) {
                     controls.add(state).width(155);
                     refresh.add(() -> state.setText(!dock.isDockEnabled() ? "Disabled" : dock.isDocked() ? "Docked" : dock.canInteract() ? "Ready to dock" : "No port in range"));

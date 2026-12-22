@@ -229,6 +229,12 @@ public abstract class LiquidInteractionComponent implements Component {
         return inLiquid && isCanInteract() ? highestDragLiquidBuffer : null;
     }
 
+    /** Amostra a mesma região já escolhida pela simulação, sem nova consulta à física. */
+    public float getRelativeViscosity() {
+        var liquid = getMovementLiquid();
+        return liquid != null && cachedSubmersionFraction > 0 ? liquid.viscosity : LiquidData.WATER_VISCOSITY;
+    }
+
     public boolean isInLiquid() {
         return inLiquid;
     }

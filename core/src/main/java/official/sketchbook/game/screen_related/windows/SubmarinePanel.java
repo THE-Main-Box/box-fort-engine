@@ -38,6 +38,7 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
     private JsonValue sampled;
     private String sample;
     WallSplit split;
+    CableTool cable;
     JsonValue selection;
     Layer filter;
 
@@ -47,8 +48,14 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
 
     int grid() { return editingHull() ? hullGrid : objectGrid; }
 
+    private boolean snapping() {
+        return Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT) || Gdx.input.isKeyPressed(Input.Keys.SHIFT_RIGHT);
+    }
+
+    int snapStep() { return snapping() ? grid() : 0; }
+
     void cycleGrid() {
-        int next = switch (grid()) { case 1 -> 4; case 4 -> 8; case 8 -> 16; case 16 -> 0; default -> 1; };
+        int next = switch (grid()) { case 1 -> 4; case 4 -> 8; case 8 -> 16; case 16 -> 1; default -> 1; };
         if (editingHull()) hullGrid = next;
         else objectGrid = next;
     }
@@ -108,6 +115,11 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
                 if (!inspector.canEdit()) return false;
                 boolean right = button == Input.Buttons.RIGHT;
                 if (!right && button != Input.Buttons.LEFT) return false;
+                if (cable != null) {
+                    if (right) return false;
+                    cable.begin(x,y);
+                    return true;
+                }
                 if (split != null) {
                     if (right) return false;
                     moveCut(x,y);
@@ -116,7 +128,7 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
                 if (hull.drawing()) {
                     if (right) hull.undo();
                     else for (var section : sections)
-                        if (hull.targets(section.node)) hull.add(local(section,x,y),grid());
+                        if (hull.targets(section.node)) hull.add(local(section,x,y),snapStep());
                     return true;
                 }
                 if (right && !editingHull()) return false;
@@ -152,23 +164,29 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
                     originY = panY+y;
                     return;
                 }
+                if (cable != null) { cable.drag(x,y); return; }
                 if (split != null) { moveCut(x,y); return; }
                 if (hit == null || event.isTouchFocusCancel()) return;
                 if (rotating != null) {
-                    rotating.drag(x+drawX,y+drawY,Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT)
-                        || Gdx.input.isKeyPressed(Input.Keys.SHIFT_RIGHT));
+                    rotating.drag(x+drawX,y+drawY,snapping());
                     inspector.edited(hit);
                     return;
                 }
                 if (!dragged && Vector2.dst2(x,y,startX,startY) < 9) return;
                 dragged = true;
-                if (resize != null) resize.apply(x-startX,y-startY,grid());
-                else move.apply(x-startX,y-startY, grid());
+                if (resize != null) resize.apply(x-startX,y-startY,snapStep(),
+                    Gdx.input.isKeyPressed(Input.Keys.ALT_LEFT) || Gdx.input.isKeyPressed(Input.Keys.ALT_RIGHT));
+                else move.apply(x-startX,y-startY,snapStep());
                 inspector.edited(hit);
             }
 
             @Override public void touchUp(InputEvent event, float x, float y, int pointer, int button) {
                 if (panning) { panning = false; return; }
+                if (cable != null) {
+                    cable.release(x,y,event.isTouchFocusCancel() || !inspector.canEdit() ||
+                        x < 0 || y < 0 || x > getWidth() || y > getHeight());
+                    return;
+                }
                 if (!dragged && !event.isTouchFocusCancel() && hit != null) {
                     if (filter == Layer.EXTERIOR) inspector.inspect("Hull", hit);
                     else select.accept(hit);
@@ -187,7 +205,7 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
 
     private void moveCut(float x,float y) {
         for (var section : sections)
-            if (section.node == split.node) split.point(local(section,x,y),grid());
+            if (section.node == split.node) split.point(local(section,x,y),snapStep());
     }
 
     void build(JsonValue submarine, List<PaletteColor> palette) {
@@ -212,6 +230,15 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
                 if (first) bounds.set(point.x,point.y,0,0);
                 else bounds.merge(point);
                 first=false;
+                if (device.has("weld_points") && device.has("local_orientation")) {
+                    var direction = device.get("local_orientation");
+                    marker.set(direction.getFloat("x"),direction.getFloat("y")).nor().scl(device.getFloat("dock_radius",20));
+                    for (var weld : device.get("weld_points")) {
+                        point.set(weld.getFloat("x"),weld.getFloat("y")).scl(official.sketchbook.PhysicsConfiguration.PPM)
+                            .add(marker).rotateRad(section.radians).add(section.x,section.y);
+                        bounds.merge(point);
+                    }
+                }
             }
             for (var shape : drawing.shapes) {
                 var points = shape.points();
@@ -279,8 +306,16 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
         return null;
     }
 
+    private static JsonValue dock(JsonValue selection) {
+        var device = SubmarineEdits.ancestor(selection,"component_list");
+        return device != null && device.has("weld_points") && device.has("local_orientation") ? device : null;
+    }
+
     String heading(JsonValue selected) {
+        if (cable != null) return cable.hint();
         if (hull.drawing()) return hull.hint();
+        var port = dock(selected);
+        if (port != null) return "Dock radius   " + port.getFloat("dock_radius",20) + " px";
         if (editingHull() && selected != null && selected.parent != null) {
             if ("exterior".equals(selected.parent.name))
                 return "Arrows: move    Del: remove";
@@ -288,7 +323,7 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
                 return "Green: resize   Blue: edit   Edge: add";
         }
         if (RotationHandle.data(selected) != null)
-            return "Rotate: pink handle    Shift: 15 deg    " + RotationHandle.degrees(selected) + " deg";
+            return "Shift snap   Alt center   " + Math.round(RotationHandle.degrees(selected)*10)/10f + " deg";
         if (editingHull()) return "Drag point   Edge: add   RMB: delete";
         return sampled != null && sampled == selected ? sample : "Pan: middle drag or Space + drag";
     }
@@ -340,7 +375,7 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
         batch.setColor(.10f, .115f, .135f, 1);
         batch.draw(pixel, getX(), getY(), getWidth(), getHeight());
         batch.setColor(.16f, .18f, .21f, 1);
-        float step = (grid() == 0 ? 16 : grid())*scale;
+        float step = grid()*scale;
         while (step < 6) step *= 2;
         for (float x = (originX%step+step)%step; x < getWidth(); x += step)
             batch.draw(pixel, getX()+x, getY(), 1, getHeight());
@@ -357,6 +392,9 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
                 continue;
             }
             drawing.drawOutlines(batch, pixel, x, y, section.radians, scale, selection, filter);
+            var port = dock(selection);
+            if (port != null && port.parent == section.node.get("component_list"))
+                dockRays(batch,port,x,y,section.radians);
             if (editingHull() && section.node.has("exterior")) {
                 batch.setColor(.6f,.85f,1,1);
                 for (var vertex : section.node.get("exterior")) {
@@ -369,9 +407,15 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
                 for (var device : section.node.get("component_list")) {
                     var origin = device.has("trigger_fix_data") ? device.get("trigger_fix_data") : device;
                     if (!origin.has("offset_x")) continue;
+                    String type = device.getString("__type","");
+                    if ("vehicle_button".equals(type) || "vehicle_lever".equals(type)) continue;
                     marker.set(origin.getFloat("offset_x"),origin.getFloat("offset_y",0)).rotateRad(section.radians).scl(scale).add(x,y);
                     batch.draw(pixel,marker.x-3,marker.y-3,6,6);
                 }
+            }
+            if (cable != null) {
+                cable.layout(section.node,x-getX(),y-getY(),section.radians,scale);
+                continue;
             }
             if (hull.targets(section.node)) hull.draw(batch,pixel,x,y,section.radians,scale);
             for (var shape : drawing.shapes) {
@@ -392,9 +436,25 @@ final class SubmarinePanel extends com.badlogic.gdx.scenes.scene2d.ui.Widget {
                 batch.draw(pixel, marker.x-2, marker.y-2, 4, 4);
             }
         }
+        if (cable != null) cable.draw(batch,pixel,getX(),getY());
         batch.setPackedColor(old);
         batch.flush();
         clipEnd();
+    }
+
+    private void dockRays(Batch batch,JsonValue port,float x,float y,float angle) {
+        var direction = port.get("local_orientation");
+        float degrees = angle*MathUtils.radiansToDegrees + MathUtils.atan2Deg(direction.getFloat("y"),direction.getFloat("x"));
+        float length = port.getFloat("dock_radius",20)*scale;
+        for (var point : port.get("weld_points")) {
+            marker.set(point.getFloat("x"),point.getFloat("y")).scl(official.sketchbook.PhysicsConfiguration.PPM)
+                .rotateRad(angle).scl(scale).add(x,y);
+            batch.setColor(1,.84f,.22f,1);
+            batch.draw(pixel,marker.x,marker.y-1,0,1,length,2,1,1,degrees,0,0,1,1,false,false);
+            batch.draw(pixel,marker.x-3,marker.y-3,6,6);
+            batch.draw(pixel,marker.x+MathUtils.cosDeg(degrees)*length-2,
+                marker.y+MathUtils.sinDeg(degrees)*length-2,4,4);
+        }
     }
 
     private boolean locateSelection(JsonValue node) {

@@ -2,6 +2,8 @@ package official.sketchbook.game.components_related.vehicle.pieces.physical;
 
 import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.engine.dataSavingSys.SaveField;
+import official.sketchbook.game.components_related.interfaces.interaction.ControlSignal;
+import official.sketchbook.game.components_related.interfaces.interaction.WireInput;
 import official.sketchbook.engine.dataSavingSys.SaveType;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.physics.box2d.Fixture;
@@ -17,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+@WireInput.Ports({WireInput.DOCK, WireInput.DOOR})
 @SaveType(VehicleDockDoorComponent.TYPE_KEY)
 @Editable(kind = Editable.Kind.EMBEDDED, name = "Dock door", config = VehicleDockComponent.DockConfig.class)
 public class VehicleDockDoorComponent extends VehicleDockComponent {
@@ -24,6 +27,25 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
     public static final String TYPE_KEY = "vehicle_dock_door";
 
     private VehicleDoor door;
+    @SaveField(value = "door_open", required = false)
+    private boolean doorOpen;
+    @SaveField(value = "door_held", required = false)
+    private boolean doorHeld;
+
+    public boolean isDoorOpen() { return door.isOpen(); }
+
+    @Override
+    public void receiveSignal(ControlSignal signal, WireInput input) {
+        if (input == WireInput.DOOR) {
+            doorHeld = signal != ControlSignal.PULSE;
+            setDoor(signal.apply(door.isOpen()));
+        } else super.receiveSignal(signal, input);
+    }
+
+    private void setDoor(boolean open) {
+        doorOpen = open;
+        door.updateDoorOpenState(open);
+    }
 
     @SaveField("door_fix_data")
     private FixtureData doorFixData;
@@ -191,6 +213,7 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
         super.initObject();
 
         door.initObject();
+        setDoor(doorOpen);
 
         initCorridorFixtures();
     }
@@ -232,11 +255,10 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
 
     @Override
     protected void executeUpdate(float delta) {
-
-        super.executeUpdate(delta);
-
-        if (!isDocked()) door.update(delta);
-
+        if (!doorHeld && !isDocked()) {
+            door.update(delta);
+            doorOpen = door.isOpen();
+        }
     }
 
     @Override
@@ -250,7 +272,7 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
     @Override
     public void onDocked(DockingPart other) {
         super.onDocked(other);
-        door.updateDoorOpenState(true);
+        if (!doorHeld) setDoor(true);
 
     }
 
@@ -259,7 +281,7 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
     public void onUndocked(DockingPart other) {
         super.onUndocked(other);
 
-        door.updateDoorOpenState(false);
+        if (!doorHeld) setDoor(false);
 
     }
 
@@ -267,7 +289,7 @@ public class VehicleDockDoorComponent extends VehicleDockComponent {
     public void onJointBreak(JointBreakData event) {
         super.onJointBreak(event);
 
-        //mantemos a porta do jeito que estava antes, pois não sabemos se esta estava aberta ou fechada antes
+        if (!doorHeld) setDoor(false);
     }
 
     @Override

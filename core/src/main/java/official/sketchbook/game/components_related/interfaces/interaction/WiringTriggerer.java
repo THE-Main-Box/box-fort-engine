@@ -10,6 +10,8 @@ public interface WiringTriggerer {
         getTriggerManager().trigger(this);
     }
 
+    default ControlSignal signal() { return ControlSignal.PULSE; }
+
     String getId();
 
 }
