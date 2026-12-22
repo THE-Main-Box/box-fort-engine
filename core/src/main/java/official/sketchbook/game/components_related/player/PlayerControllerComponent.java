@@ -1,5 +1,7 @@
 package official.sketchbook.game.components_related.player;
 
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
 import official.sketchbook.engine.components.base.KeyBoundControllerComponent;
 import official.sketchbook.game.components_related.vehicle.pieces.logical.VehicleControllerComponent;
 import official.sketchbook.game.gameObject_related.player.Player;
@@ -24,6 +26,7 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
 
     public void setInputEnabled(boolean enabled) {
         if (inputEnabled && !enabled) {
+            player.getInventoryC().cancelInput();
             support = null;
             terminalRequest = null;
             for (int key : keyBindings.keySet()) handleKeyUp(key);
@@ -41,6 +44,20 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
         this.bindKey(ControlKeys.dir_right, this::right);
         this.bindKey(ControlKeys.jump, this::jump);
         this.bindKey(ControlKeys.interact, this::interact);
+
+        var inventory = player.getInventoryC();
+        for (int i = 0; i < ControlKeys.slots.length; i++) {
+            int index = i;
+            bindKey(ControlKeys.slots[i], pressed -> {
+                if (pressed) inventory.shortcut(index, Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT)
+                    || Gdx.input.isKeyPressed(Input.Keys.SHIFT_RIGHT));
+            });
+        }
+        bindKey(ControlKeys.use, inventory::use);
+        bindKey(ControlKeys.secondaryUse, inventory::secondaryUse);
+        bindKey(ControlKeys.inventory, pressed -> { if (pressed) inventory.nextPage(); });
+        bindKey(ControlKeys.unselect, pressed -> { if (pressed) inventory.unselect(); });
+        bindKey(ControlKeys.store, pressed -> { if (pressed) inventory.storeSelected(); });
 
     }
 
@@ -143,6 +160,9 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
             }
         }
         player.applyMovementInput(x, y);
+        if (!player.getLiquidInteractionC().isSubmergedAtLeast(.5f)
+            && !Boolean.TRUE.equals(keyStates.get(ControlKeys.jump)))
+            player.getStepUpC().request(x, direction(downPressed, upPressed));
     }
 
     public boolean canSwimUp() {

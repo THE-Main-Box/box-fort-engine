@@ -4,6 +4,8 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.physics.box2d.World;
+import com.badlogic.gdx.physics.box2d.Body;
+import com.badlogic.gdx.physics.box2d.Fixture;
 import official.sketchbook.engine.components.ray_cast.RayCastData;
 
 import static official.sketchbook.DebugConfiguration.show_ray_cast;
@@ -23,7 +25,7 @@ public class RayCastPool extends CustomPool<RayCastData> implements com.badlogic
     private RayCastPool(World world) {
         super(16);
         this.world = world;
-        this.debugRenderer = new ShapeRenderer();
+
     }
 
     @Override
@@ -43,12 +45,40 @@ public class RayCastPool extends CustomPool<RayCastData> implements com.badlogic
 
     /** Com uma categoria de origem, seleciona a fixture mais próxima que colide com ela. */
     public RayCastData cast(float x1, float y1, float x2, float y2, boolean includeSensors, int sourceCategory) {
+        return cast(x1, y1, x2, y2, includeSensors, sourceCategory, null, false);
+    }
+
+    /** Closest solid surface other than the emitter, regardless of collision mask. */
+    public RayCastData nearest(float x1, float y1, float x2, float y2, Body emitter) {
+        return cast(x1, y1, x2, y2, false, 0, java.util.Objects.requireNonNull(emitter), false);
+    }
+
+    public RayCastData solidFor(Body body, float x1, float y1, float x2, float y2) {
+        return cast(x1, y1, x2, y2, false, 0, body, true);
+    }
+
+    private static boolean collides(Body body, Fixture target) {
+        var b = target.getFilterData();
+        for (var own : body.getFixtureList()) {
+            if (own.isSensor()) continue;
+            var a = own.getFilterData();
+            if (a.groupIndex != 0 && a.groupIndex == b.groupIndex) {
+                if (a.groupIndex > 0) return true;
+            } else if ((a.maskBits & b.categoryBits) != 0 && (b.maskBits & a.categoryBits) != 0) return true;
+        }
+        return false;
+    }
+
+    private RayCastData cast(float x1, float y1, float x2, float y2, boolean includeSensors,
+                             int sourceCategory, Body emitter, boolean checkFilters) {
         RayCastData result = obtain();
         result.reset();
 
         world.rayCast(
             (fixture, point, normal, fraction) -> {
+                if (fixture.getBody() == emitter) return -1;
                 if (!includeSensors && fixture.isSensor()) return -1;
+                if (checkFilters && !collides(emitter, fixture)) return -1;
                 if (sourceCategory != 0 && (fixture.getFilterData().maskBits & sourceCategory) == 0) return -1;
 
                 result.set(
@@ -59,7 +89,7 @@ public class RayCastPool extends CustomPool<RayCastData> implements com.badlogic
                     normal,
                     fraction
                 );
-                return sourceCategory == 0 ? 0 : fraction;
+                return sourceCategory == 0 && emitter == null ? 0 : fraction;
             },
             x1, y1,
             x2, y2
@@ -78,6 +108,7 @@ public class RayCastPool extends CustomPool<RayCastData> implements com.badlogic
 
         if (!show_ray_cast || activeObjects.isEmpty()) return;
 
+        if (debugRenderer == null) debugRenderer = new ShapeRenderer();
         debugRenderer.setProjectionMatrix(projectionMatrix);
         debugRenderer.begin(ShapeRenderer.ShapeType.Line);
         debugRenderer.setColor(Color.RED);
@@ -101,7 +132,7 @@ public class RayCastPool extends CustomPool<RayCastData> implements com.badlogic
 
         this.clear();
 
-        debugRenderer.dispose();
+        if (debugRenderer != null) debugRenderer.dispose();
 
         pools.remove(world);
         world = null;

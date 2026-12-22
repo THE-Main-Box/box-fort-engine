@@ -15,9 +15,11 @@ import official.sketchbook.engine.util.pools.RayCastPool;
 import official.sketchbook.game.dataManager_related.GameObjectDataManager;
 import official.sketchbook.game.projectile_related.model.Bullet;
 import official.sketchbook.game.screen_related.objectManagementSystem.GameRenderSystem;
+import official.sketchbook.game.screen_related.objectManagementSystem.SensorRenderer;
 import official.sketchbook.game.screen_related.objectManagementSystem.GameUpdateSystem;
 import official.sketchbook.game.screen_related.utils.MenuPanel;
 import official.sketchbook.game.screen_related.windows.ControllerHud;
+import official.sketchbook.game.screen_related.windows.InventoryHud;
 
 import static official.sketchbook.DebugConfiguration.*;
 import static official.sketchbook.GameConfiguration.*;
@@ -29,8 +31,10 @@ public final class PlayScreen extends BaseScreen {
     private OrthographicCameraManager uiCameraManager;
     private OrthographicCameraManager gameCameraManager;
     private BitmapFont font;
-    private MenuPanel pauseMenu;
+    private MenuPanel pauseMenu, gameOverMenu;
     private ControllerHud terminal;
+    private InventoryHud hud;
+    private SensorRenderer sensorRenderer;
     private boolean pauseVisible;
 
     private GameObjectDataManager worldManager;
@@ -61,6 +65,12 @@ public final class PlayScreen extends BaseScreen {
         this.font.getRegion().getTexture().setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
 
         terminal = new ControllerHud(app);
+        hud = new InventoryHud(app);
+        sensorRenderer = new SensorRenderer();
+        gameOverMenu = new MenuPanel(app);
+        gameOverMenu.setHeading("FIM DE JOGO");
+        gameOverMenu.addButton("Reiniciar", app::resetGame);
+        gameOverMenu.addButton("Menu principal", () -> app.setCurrentScreenByGameState(MAIN_MENU));
         pauseMenu = new MenuPanel(app);
         pauseMenu.addButton("Resume", () -> app.setCurrentScreenByGameState(PLAYING));
         pauseMenu.addButton("Reset", app::resetGame);
@@ -125,16 +135,34 @@ public final class PlayScreen extends BaseScreen {
 
     }
 
+    private boolean gameOver(float delta) {
+        var player = worldManager.mainPlayer;
+        if (currentState != GAME_OVER) {
+            if (player == null || !player.getSurvivalMetricsC().depleted(
+                official.sketchbook.game.util.values.SurvivalKeys.LIFE)) return false;
+            terminal.close();
+            player.getControllerC().setInputEnabled(false);
+            app.setCurrentScreenByGameState(GAME_OVER);
+            gameOverMenu.show();
+        } else gameOverMenu.navigate();
+        if (app.getScreen() == this) gameOverMenu.render(delta);
+        return true;
+    }
+
     @Override
     public void render(float delta) {
+        if (gameOver(delta)) return;
         if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
             if (terminal.open()) terminal.close();
+            else if (!freeCamera && worldManager.mainPlayer != null && worldManager.mainPlayer.getInventoryC().page() >= 0)
+                worldManager.mainPlayer.getInventoryC().cancelInput();
             else app.setCurrentScreenByGameState(currentState == PAUSED ? PLAYING : PAUSED);
         }
         if (currentState == PAUSED) {
             terminal.close();
             if (!pauseVisible) {
                 pauseVisible = true;
+                if (worldManager.mainPlayer != null) worldManager.mainPlayer.getInventoryC().cancelInput();
                 pauseMenu.show();
             }
             pauseMenu.navigate();
@@ -161,6 +189,7 @@ public final class PlayScreen extends BaseScreen {
             worldManager.setTrackingPlayer(!freeCamera);
         }
         super.render(delta);
+        if (gameOver(delta)) return;
         var player = worldManager.mainPlayer;
         if (player != null && !freeCamera && !terminal.open()) {
             var request = player.getControllerC().takeTerminalRequest();
@@ -168,6 +197,9 @@ public final class PlayScreen extends BaseScreen {
         }
         if (terminal.open()) {
             terminal.render(delta);
+            gameCameraManager.getViewport().apply();
+        } else if (player != null && !freeCamera) {
+            hud.draw(player.getSurvivalMetricsC(), player.getInventoryC(), player.getTriggerC().getNearestInteractable());
             gameCameraManager.getViewport().apply();
         }
     }
@@ -182,6 +214,10 @@ public final class PlayScreen extends BaseScreen {
     public void drawGame(SpriteBatch batch) {
         //Se não tivermos um mundo físico, nem adianta tentar lidar com isso
         if(!worldManager.isPhysicsWorldExists()) return;
+
+        if (!freeCamera && worldManager.mainPlayer != null) {
+            sensorRenderer.draw(batch, worldManager.mainPlayer.getInventoryC(), gameCameraManager.getCamera().combined);
+        }
 
         //Tentamos desenhar as hitboxes
         if (show_hit_boxes) {
@@ -210,15 +246,7 @@ public final class PlayScreen extends BaseScreen {
 
         if (freeCamera || rooms.size() > 1) {
             font.draw(batch, rooms.roomLabel() + (freeCamera ? "   Free cam  WASD / U J" : "")
-                + (rooms.size() > 1 ? "   PgUp / PgDn" : ""), 16, 54);
-        }
-        if (!terminal.open() && !freeCamera && worldManager.mainPlayer != null) {
-            var target = worldManager.mainPlayer.getTriggerC().getNearestInteractable();
-            if (target != null) {
-                String key = Input.Keys.toString(official.sketchbook.game.util.values.ControlKeys.interact);
-                String hint = target.interactionHint();
-                font.draw(batch, "[" + key + "] Interagir" + (hint.isEmpty() ? "" : "  /  " + hint), 16, 32);
-            }
+                + (rooms.size() > 1 ? "   PgUp / PgDn" : ""), 16, this.screenHeightInPx - 97);
         }
         if (show_fps_ups_metrics) {
             font.draw(                              //Mostra o fps
@@ -263,9 +291,12 @@ public final class PlayScreen extends BaseScreen {
     public void dispose() {
         terminal.close();
         terminal.dispose();
+        hud.dispose();
+        sensorRenderer.dispose();
         testEmitter.dispose();
         super.dispose();
         pauseMenu.dispose();
+        gameOverMenu.dispose();
         font.dispose();
     }
 
@@ -274,7 +305,9 @@ public final class PlayScreen extends BaseScreen {
         super.resize(width, height);
         resizeUiCamera(uiCameraManager, width, height);
         pauseMenu.resize(width, height);
+        gameOverMenu.resize(width, height);
         terminal.resize(width,height);
+        hud.resize(width,height);
         gameCameraManager.getViewport().update(width, height, false);
     }
 

@@ -250,6 +250,15 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     private LiquidData neutralLiquidCache;
     private float neutralEquilibriumMass = 0f;
     private boolean neutralDirty = true;
+    private java.util.function.DoubleSupplier payload;
+    private float baseMass;
+    private float carriedMass;
+
+    public void setPayloadSource(java.util.function.DoubleSupplier source) {
+        payload = source;
+    }
+
+    public float getBaseMass() { return baseMass; }
 
 
     public PhysicalLiquidInteractionComponent(PhysicalLiquidInteractableObjectII owner) {
@@ -277,8 +286,11 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
 
         // Neutro: a massa é levada à massa de equilíbrio do líquido atual ANTES de resolver os dados sujos,
         // para o MassData novo entrar no body neste mesmo frame, antes da força.
+        if (payload != null) carriedMass = (float) payload.getAsDouble();
         if (forceNeutralFloatEffect && shouldSimulate && highestDensityLiquidBuffer != null) {
             syncNeutralMass();
+        } else if (payload != null && mass != baseMass + carriedMass) {
+            applyMass(baseMass + carriedMass);
         }
 
         resolveDirtyPhysicsData();
@@ -335,7 +347,8 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
             neutralDirty = false;
         }
 
-        return neutralEquilibriumMass;
+        // Neutral mode compensates the load too, without changing the saved dry mass.
+        return neutralEquilibriumMass + carriedMass;
     }
 
     /// No modo neutro a massa do objeto é a massa de equilíbrio: peso e empuxo ficam iguais por construção
@@ -343,7 +356,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
         float equilibriumMass = resolveNeutralMass();
 
         if (equilibriumMass > 0f && equilibriumMass != mass) {
-            setMass(equilibriumMass);
+            applyMass(equilibriumMass);
         }
     }
 
@@ -826,7 +839,7 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     // ============================================================
 
     private void resolveDirtyPhysicsData() {
-        if (!inLiquid ||
+        if ((!inLiquid && payload == null) ||
             !physicsMassDataDirty && !densityDirty
         ) return;
 
@@ -908,6 +921,12 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
 
     @Override
     public void setMass(float mass) {
+        baseMass = mass;
+        if (payload != null) carriedMass = (float) payload.getAsDouble();
+        applyMass(baseMass + carriedMass);
+    }
+
+    private void applyMass(float mass) {
         this.mass = mass;
 
         physicsMassDataDirty = true;

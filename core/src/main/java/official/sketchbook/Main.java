@@ -29,7 +29,7 @@ public class Main extends Game {
 
     public void setCurrentScreenByGameState(GameState state) {
         if (state == GameState.currentState || state == GameState.CONFIG) return;
-        if (state == GameState.PAUSED && play == null) return;
+        if ((state == GameState.PAUSED || state == GameState.GAME_OVER) && play == null) return;
         if (state == GameState.PLAYING && play == null) {
             sessionOrigin = GameState.currentState == GameState.EDITOR ? GameState.EDITOR : GameState.MAIN_MENU;
         }
@@ -60,7 +60,7 @@ public class Main extends Game {
                     setScreen(play);
                 }
             }
-            case PAUSED, CONFIG -> { /* Mantém a tela atual. */ }
+            case PAUSED, GAME_OVER, CONFIG -> { /* Mantém a tela atual. */ }
         }
     }
 
@@ -92,7 +92,7 @@ public class Main extends Game {
     }
 
     public enum GameState {
-        PLAYING, CONFIG, MAIN_MENU, PAUSED, EDITOR;
+        PLAYING, CONFIG, MAIN_MENU, PAUSED, GAME_OVER, EDITOR;
 
         public static GameState currentState = MAIN_MENU;
     }

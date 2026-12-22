@@ -11,6 +11,7 @@ import com.badlogic.gdx.utils.JsonValue;
 import official.sketchbook.game.screen_related.utils.DockedWindow;
 import official.sketchbook.game.screen_related.utils.RotationHandle;
 import official.sketchbook.engine.world_gen.blueprint.FixtureGeometry;
+import official.sketchbook.game.serialization.editor.EditorCollection;
 import official.sketchbook.game.serialization.editor.EditorDocument;
 import official.sketchbook.game.serialization.editor.EnumCatalog;
 import official.sketchbook.game.util.path.SerializationPaths;
@@ -183,13 +184,18 @@ public final class InspectorWindow extends DockedWindow {
         } else rows.add();
         String identifier = document.identifier(page.node());
         rows.add(label(identifier == null ? page.title() : identifier)).growX().minWidth(0).pad(4).row();
-        var field = enums.field(page.node());
+        var field = document.enumField(enums, page.node());
         if (field != null) {
             choices(field, page.node());
             return;
         }
         document.prepareLiquid(page.node());
         var data = page.node();
+        var collection = document.collection(data);
+        if (collection != null) {
+            collectionRows(data, collection);
+            return;
+        }
         var rotation = document.submarine() == null ? null : RotationHandle.data(data);
         if (rotation != null) {
             var angle = new TextField(Float.toString(RotationHandle.degrees(data)),inputs);
@@ -285,6 +291,13 @@ public final class InspectorWindow extends DockedWindow {
                 if (key.equals("is_circle") || (circle && (key.equals("width") || key.equals("height")))
                     || (!circle && key.equals("radius"))) continue;
             }
+            if (page.node().has("item_behavior")) {
+                var type = page.node().getString("item_behavior");
+                if ((key.equals("sonar") || key.equals("pulse_cost")) && !type.equals("SONAR")) continue;
+                if (key.equals("flashlight") && !type.equals("FLASHLIGHT")) continue;
+                if (key.equals("selected") && (!document.utilityItem(page.node()) || type.equals("STORED"))) continue;
+                if (key.equals("active") && !page.node().getBoolean("selected", false)) continue;
+            }
             if (rgb && key.matches("red|green|blue|r|g|b")) continue;
             String itemName = page.node().isArray() ? document.identifier(value) : null;
             if (itemName != null) {
@@ -315,6 +328,37 @@ public final class InspectorWindow extends DockedWindow {
             rows.add(title).width(Value.percentWidth(.40f, rows)).pad(4);
             rows.add(control(key, value)).growX().minWidth(0).height(26).pad(3).row();
         }
+    }
+
+    private void collectionRows(JsonValue list, EditorCollection collection) {
+        for (int i = 0; i < list.size; i++) {
+            int index = i;
+            var item = list.get(i);
+            String id = document.identifier(item);
+            var row = new Table();
+            row.add(objectButton(id == null ? "[" + i + "]" : id, "Item", item)).growX().minWidth(0);
+            row.add(button("Up", () -> editList(() -> collection.move(list, index, -1)))).width(38);
+            row.add(button("Down", () -> editList(() -> collection.move(list, index, 1)))).width(52);
+            row.add(button("Copy", () -> editList(() -> collection.duplicate(item)))).width(52);
+            row.add(button("X", () -> editList(() -> list.remove(index)))).width(32);
+            rows.add(row).colspan(2).growX().height(28).pad(3).row();
+        }
+        for (String preset : collection.presets()) {
+            rows.add(button("+ " + preset, () -> editList(() -> collection.add(list, preset))))
+                .colspan(2).growX().height(26).pad(2).row();
+        }
+        rows.add(button("+ Custom", () -> editList(() -> {
+            var item = collection.add(list, "custom");
+            pages.push(new Page("Custom", item));
+        }))).colspan(2).growX().height(26).pad(2).row();
+    }
+
+    private void editList(Runnable edit) {
+        if (!valid()) return;
+        edit.run();
+        document.indexChanges();
+        changed();
+        rebuild();
     }
 
     private void sensorSummary(JsonValue sensor) {
@@ -352,7 +396,7 @@ public final class InspectorWindow extends DockedWindow {
         if (key.startsWith("__") || value.isNull()) {
             return label(value.isValue() && !value.isNull() ? value.asString() : "—");
         }
-        var field = enums.field(value);
+        var field = document.enumField(enums, value);
         if (field != null || value.isObject() || value.isArray()) {
             String summary = field == null ? (value.isArray() ? "Items" : value.getString("__type", "Object")) + " (" + value.size + ")"
                 : value.isArray() ? field.domain() + " (" + value.size + ")" : value.asString();
@@ -369,6 +413,19 @@ public final class InspectorWindow extends DockedWindow {
                     toggle.setProgrammaticChangeEvents(false);
                     toggle.setChecked(!toggle.isChecked());
                     toggle.setProgrammaticChangeEvents(true);
+                    return;
+                }
+                if (key.equals("selected") && document.utilityItem(value.parent)) {
+                    if (!valid()) { rebuild(); return; }
+                    if (toggle.isChecked() && !document.selectUtility(value.parent)) {
+                        status.setText("Choose a usable utility item");
+                        rebuild();
+                        return;
+                    }
+                    value.set(toggle.isChecked());
+                    if (!toggle.isChecked()) value.parent.get("active").set(false);
+                    changed();
+                    rebuild();
                     return;
                 }
                 value.set(toggle.isChecked());
@@ -407,6 +464,11 @@ public final class InspectorWindow extends DockedWindow {
         for (String name : field.options().keySet()) {
             var option = button(name, () -> {
                 field.toggle(value, name);
+                if ("item_behavior".equals(value.name)) {
+                    if ("STORED".equals(name)) value.parent.get("selected").set(false);
+                    value.parent.get("active").set(false);
+                    document.indexChanges();
+                }
                 changed();
                 if (field.encoding() == EnumCatalog.Encoding.SINGLE) pages.pop();
                 rebuild();
