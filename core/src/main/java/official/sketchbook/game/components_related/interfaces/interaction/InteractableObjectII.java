@@ -13,6 +13,8 @@ public interface InteractableObjectII {
     /// Se podemos interagir com o objeto, usado externamente para validar se é viável a interação
     boolean canInteract();
 
+    default String interactionHint() { return ""; }
+
     void executeInteraction(InteractionTriggerer triggerer);
 
     FixtureData getTriggerFixData();

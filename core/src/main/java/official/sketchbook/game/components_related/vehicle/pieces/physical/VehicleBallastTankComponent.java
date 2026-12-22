@@ -1,6 +1,9 @@
 package official.sketchbook.game.components_related.vehicle.pieces.physical;
 
+import official.sketchbook.engine.components.objects.LinearTransition;
 import official.sketchbook.engine.dataSavingSys.Editable;
+import official.sketchbook.game.components_related.interfaces.liquid.LIOBase;
+import official.sketchbook.game.gameObject_related.liquid.model.LiquidData;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.math.MathUtils;
 import official.sketchbook.engine.dataSavingSys.SaveField;
@@ -21,9 +24,11 @@ import static official.sketchbook.PhysicsConfiguration.toMeters;
 @SaveType(VehicleBallastTankComponent.TYPE_KEY)
 @Editable(kind = Editable.Kind.EMBEDDED, name = "Ballast tank", config = VehicleBallastTankComponent.BallastConfig.class)
 public final class VehicleBallastTankComponent extends VehicleBaseComponent
-    implements ObjectMassContributor, WiringControllableObjectII, SerializableWirableConfigurable {
+    implements ObjectMassContributor, WiringControllableObjectII, SerializableWirableConfigurable, AdjustableConfig.Feedback {
 
     public static final String TYPE_KEY = "vehicle_ballast_tank";
+
+    public static final float DEFAULT_FLOW_KG_S = 10f;
 
     @Editable(kind = Editable.Kind.EMBEDDED, name = "Ballast config")
     public record BallastConfig(float fillRatio) implements AdjustableConfig {
@@ -56,6 +61,8 @@ public final class VehicleBallastTankComponent extends VehicleBaseComponent
     @SaveField("offset_y") private float offsetY;
     @SaveField("capacity_kg") private float capacityKg;
     @SaveField("fill_ratio") private float fillRatio;
+    @SaveField(value = "flow_kg_s", required = false) private float flowKgS = DEFAULT_FLOW_KG_S;
+    private final LinearTransition transfer = new LinearTransition();
 
     private final Vector2 localPoint = new Vector2();
 
@@ -70,8 +77,27 @@ public final class VehicleBallastTankComponent extends VehicleBaseComponent
             || !Float.isFinite(capacityKg) || capacityKg <= 0) {
             throw new LocalToPersistenceDataCoherenceException("Posição ou capacidade inválida no lastro " + id);
         }
-        setFillRatio(fillRatio);
+        if (!Float.isFinite(flowKgS) || flowKgS <= 0)
+            throw new LocalToPersistenceDataCoherenceException("Vazão inválida no lastro " + id);
+        checkRatio(fillRatio);
+        float remaining = data.getFloat("fill_remaining_s",0);
+        float target = remaining > 0 ? data.getFloatRequired("fill_target") : fillRatio;
+        checkRatio(target);
+        transfer.start(fillRatio,target,remaining);
         localPoint.set(toMeters(offsetX), toMeters(offsetY));
+    }
+
+    @Override public SaveData toSaveData() {
+        var data = super.toSaveData();
+        if (transfer.running()) data.put("fill_target",transfer.target())
+            .put("fill_remaining_s",transfer.remainingSeconds());
+        return data;
+    }
+
+    @Override public boolean toUpdate() { return true; }
+
+    @Override protected void executeUpdate(float delta) {
+        if (transfer.running()) fillRatio = transfer.advance(delta);
     }
 
     @Override public boolean canInteractByWire() { return !isDisposed(); }
@@ -102,18 +128,33 @@ public final class VehicleBallastTankComponent extends VehicleBaseComponent
 
     public void adjustFill(int direction) {
         if (!canInteractByWire()) return;
-        setFillRatio(new BallastConfig(fillRatio).adjusted(direction).fillRatio());
+        setFillRatio(new BallastConfig(transfer.target()).adjusted(direction).fillRatio());
     }
 
     public float getFillRatio() {
         return fillRatio;
     }
 
+    @Override public float currentFraction() { return fillRatio; }
+    @Override public String valueLabel() { return "Fill"; }
+
+    public float getTargetFillRatio() { return transfer.target(); }
+    public float getRemainingSeconds() { return transfer.remainingSeconds(); }
+
+    /** A vazão nominal é em kg/s na água. Um novo comando parte da massa atual. */
     public void setFillRatio(float ratio) {
+        checkRatio(ratio);
+        var liquid = ownerSection instanceof LIOBase owner ? owner.getLiquidInteractionC() : null;
+        float viscosity = liquid == null ? LiquidData.WATER_VISCOSITY : liquid.getRelativeViscosity();
+        float seconds = (float)(Math.abs((double)ratio - fillRatio) * capacityKg * viscosity / flowKgS);
+        transfer.start(fillRatio,ratio,seconds);
+        if (!transfer.running()) fillRatio = ratio;
+    }
+
+    private void checkRatio(float ratio) {
         if (!Float.isFinite(ratio) || ratio < 0 || ratio > 1) {
             throw new LocalToPersistenceDataCoherenceException("fill_ratio fora de [0, 1] no lastro " + id);
         }
-        fillRatio = ratio;
     }
 
     @Override
@@ -126,9 +167,10 @@ public final class VehicleBallastTankComponent extends VehicleBaseComponent
         return 1f;
     }
 
+    @Override public Vector2 getLocalContributionPoint() { return localPoint; }
+
     @Override
     public Vector2 getContributionPoint() {
-        // O node converte contribuições mundiais para o referencial do body interno.
         return ownerSection.getInternalBody().getWorldPoint(localPoint);
     }
 

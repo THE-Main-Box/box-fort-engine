@@ -10,6 +10,7 @@ import official.sketchbook.game.components_related.vehicle.pieces.physical.Vehic
 import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleEngineComponent;
 
 import official.sketchbook.game.components_related.vehicle.pieces.logical.VehicleButton;
+import official.sketchbook.game.components_related.vehicle.pieces.logical.VehicleLever;
 import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleLadder;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +23,7 @@ public final class VehicleComponentTypeRegistry {
 
     private static final Map<String, Class<? extends VehicleBaseComponent>> TYPES =
         List.<Class<? extends VehicleBaseComponent>>of(
-            VehicleButton.class, VehicleLadder.class, VehicleDoor.class, VehicleDockComponent.class, VehicleDockDoorComponent.class,
+            VehicleButton.class, VehicleLever.class, VehicleLadder.class, VehicleDoor.class, VehicleDockComponent.class, VehicleDockDoorComponent.class,
             VehicleEngineComponent.class, VehicleControllerComponent.class, VehicleBallastTankComponent.class
         ).stream().collect(Collectors.toUnmodifiableMap(SaveMapper::key, Function.identity()));
 

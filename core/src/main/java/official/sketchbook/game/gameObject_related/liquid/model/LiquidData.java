@@ -18,6 +18,10 @@ public class LiquidData {
         density,        //Densidade do liquido, irá determinar o quão fácil ou difícil é para um objeto boiar
         drag;     //Resistencia de movimento, o quão difícil é para acelerar, e o quão fácil é para desacelerar
 
+    /** Viscosidade relativa à água. Independente do arrasto aplicado ao corpo. */
+    public static final float WATER_VISCOSITY = 1f;
+    public final float viscosity;
+
     public static final float DEFAULT_PROPAGATION_SPEED = 180f;
     public final float propagationSpeed, waveDamping, waveImpactMultiplier;
     public final float bottomColor, surfaceColor;
@@ -63,6 +67,16 @@ public class LiquidData {
 
     public LiquidData(String name, int id, float density, float drag, float propagationSpeed, float waveDamping,
                       float waveImpactMultiplier, int red, int green, int blue, float opacity, Gradient gradient) {
+        this(name, id, density, drag, propagationSpeed, waveDamping, waveImpactMultiplier,
+            red, green, blue, opacity, gradient, WATER_VISCOSITY);
+    }
+
+    public LiquidData(String name, int id, float density, float drag, float propagationSpeed, float waveDamping,
+                      float waveImpactMultiplier, int red, int green, int blue, float opacity, Gradient gradient,
+                      float viscosity) {
+        if (!Float.isFinite(viscosity) || viscosity <= 0)
+            throw new LocalToPersistenceDataCoherenceException("Viscosidade inválida em " + name);
+        this.viscosity = viscosity;
         if (!Float.isFinite(waveImpactMultiplier) || waveImpactMultiplier < 0) {
             throw new LocalToPersistenceDataCoherenceException("wave_impact_multiplier inválido em " + name);
         }

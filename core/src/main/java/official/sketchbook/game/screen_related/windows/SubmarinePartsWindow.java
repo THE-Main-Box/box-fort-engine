@@ -1,9 +1,6 @@
 package official.sketchbook.game.screen_related.windows;
 
 import com.badlogic.gdx.scenes.scene2d.ui.Skin;
-import com.badlogic.gdx.scenes.scene2d.ui.TextButton;
-import com.badlogic.gdx.scenes.scene2d.Actor;
-import com.badlogic.gdx.scenes.scene2d.utils.ChangeListener;
 import com.badlogic.gdx.utils.JsonValue;
 import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.game.components_related.interfaces.interaction.*;
@@ -61,7 +58,6 @@ final class SubmarinePartsWindow extends EditorPopup {
             option("+ Wall", () -> choosePart(selected, part -> finish(SubmarineEdits.wall(part))));
             option("+ Interior", () -> choosePart(selected, part -> finish(SubmarineEdits.interior(part))));
             option("Components  >", () -> components(selected));
-            option("Connect  >", () -> connections(selected));
         }
     }
 
@@ -99,50 +95,28 @@ final class SubmarinePartsWindow extends EditorPopup {
         return device != null && supports(device,WiringTriggerer.class);
     }
 
-    void connections(JsonValue selected) {
-        var trigger = SubmarineEdits.ancestor(selected,"component_list");
-        if (isTrigger(trigger)) wireTargets(trigger);
-        else triggers();
-    }
-
-    private void triggers() {
-        clearRows();
-        getTitleLabel().setText("Connect  /  Choose trigger");
-        if (submarine.has("nodes")) for (var node : submarine.get("nodes")) {
-            if (!node.has("component_list")) continue;
-            for (var device : node.get("component_list")) {
-                if (isTrigger(device)) option(nodeName(node)+"  /  "+name(device), () -> wireTargets(device));
-            }
-        }
-        if (rows.getChildren().size == 0) status.setText("Add a trigger component first");
-    }
-
-    private void wireTargets(JsonValue trigger) {
-        clearRows();
-        var node = trigger.parent.parent;
-        String source = trigger.getString("id");
-        getTitleLabel().setText("Wiring  /  Toggle links");
-        rows.add(label("From   "+nodeName(node)+"  /  "+name(trigger))).row();
-        for (var target : node.get("component_list")) {
-            if (target == trigger || !supports(target,WirableObjectII.class)) continue;
-            String id = target.getString("id");
-            var wire = SubmarineEdits.connection(node,source,id);
-            var toggle = new TextButton((wire == null ? "[   ]   " : "[x]   ")+name(target),skin);
-            toggle.setChecked(wire != null);
-            toggle.addListener(new ChangeListener() {
-                @Override public void changed(ChangeEvent event, Actor actor) {
-                    var current = SubmarineEdits.connection(node,source,id);
-                    if (current == null) SubmarineEdits.wire(node,source,id);
-                    else SubmarineEdits.disconnectTarget(current,id);
-                    added.accept(trigger);
-                    toggle.setText((current == null ? "[x]   " : "[   ]   ")+name(target));
-                }
+    void inputs(JsonValue trigger, JsonValue target) {
+        getTitleLabel().setText("Wire  /  Choose input");
+        rows.add(label("From   " + name(trigger))).row();
+        rows.add(label("To       " + name(target))).row();
+        var connected = SubmarineEdits.connectedInput(trigger,target);
+        boolean lever = "vehicle_lever".equals(trigger.getString("__type",""));
+        for (var input : SubmarineEdits.inputs(target)) {
+            String mode = switch (input) {
+                case DOOR -> lever ? "Open / Close" : "Toggle open / closed";
+                case DOCK -> lever ? "Dock / Undock" : "Toggle coupling";
+                case MOTOR -> lever ? "On / Off" : "Toggle power";
+            };
+            String selected = input == connected ? "[x]  " : "";
+            option(selected + input.label + "   /   " + mode, () -> {
+                SubmarineEdits.connect(trigger,target,input);
+                finish(trigger);
             });
-            toggle.getLabel().setEllipsis(true);
-            rows.add(toggle).height(28).row();
         }
-        if (rows.getChildren().size == 1) status.setText("Add a compatible target to this node");
-        option("< Choose another trigger", this::triggers);
+        if (connected != null) option("Disconnect", () -> {
+            SubmarineEdits.connect(trigger,target,null);
+            finish(trigger);
+        });
     }
 
     void addTarget(JsonValue command) {

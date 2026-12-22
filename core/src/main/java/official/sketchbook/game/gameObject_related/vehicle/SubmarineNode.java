@@ -339,14 +339,19 @@ public class SubmarineNode
                 //Adicionamos uma validação apenas para flexibildiade futura
                 if (contribMass <= 0f && !contributor.canUseNegativeFloatEffect()) continue;
 
-                Vector2 worldPoint = contributor.getContributionPoint();
-                if (worldPoint == null) continue;
-
-                float relX = worldPoint.x - nodeX;
-                float relY = worldPoint.y - nodeY;
-
-                float localX = relX * cos - relY * sin;
-                float localY = relX * sin + relY * cos;
+                Vector2 local = contributor.getLocalContributionPoint();
+                float localX, localY;
+                if (local != null) {
+                    localX = local.x;
+                    localY = local.y;
+                } else {
+                    Vector2 worldPoint = contributor.getContributionPoint();
+                    if (worldPoint == null) continue;
+                    float relX = worldPoint.x - nodeX;
+                    float relY = worldPoint.y - nodeY;
+                    localX = relX * cos - relY * sin;
+                    localY = relX * sin + relY * cos;
+                }
 
                 totalMass += contribMass;
                 weightedCenterX += localX * contribMass;

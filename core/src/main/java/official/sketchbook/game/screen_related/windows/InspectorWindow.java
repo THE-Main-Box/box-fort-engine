@@ -213,6 +213,17 @@ public final class InspectorWindow extends DockedWindow {
         }
         var contextual = actions.apply(data);
         if (contextual != null) rows.add(contextual).colspan(2).growX().minWidth(0).pad(4).row();
+        if (document.submarine() != null) {
+            if (data.has("dock_radius")) {
+                rows.add(label("Dock radius (px)")).pad(4);
+                rows.add(control("dock_radius",data.get("dock_radius"))).growX().minWidth(0).height(26).pad(3).row();
+            }
+            if (data.isObject()) for (var sensor : data) {
+                if (sensor.isObject() && sensor.getBoolean("is_sensor",false)) sensorSummary(sensor);
+            }
+            if (data.has("fixtures")) for (var sensor : data.get("fixtures"))
+                if (sensor.getBoolean("is_sensor",false)) sensorSummary(sensor);
+        }
         boolean fixture = data.has("is_circle") && data.has("width") && data.has("height") && data.has("radius");
         if (fixture) {
             var shapes = new Table();
@@ -267,6 +278,8 @@ public final class InspectorWindow extends DockedWindow {
             String key = value.name == null ? "[" + index + "]" : value.name;
             index++;
             if (rotation != null && "rotation".equals(key)) continue;
+            if (document.submarine() != null && ("dock_radius".equals(key)
+                || data.isObject() && value.isObject() && value.getBoolean("is_sensor",false))) continue;
             if (fixture) {
                 boolean circle = FixtureGeometry.read(data).kind() == FixtureGeometry.Kind.Circle;
                 if (key.equals("is_circle") || (circle && (key.equals("width") || key.equals("height")))
@@ -291,6 +304,8 @@ public final class InspectorWindow extends DockedWindow {
                 case "room_mode" -> "Saved mode";
                 case "same_color_gradient_shadow" -> "Use surface RGB";
                 case "mount_part_id" -> "Mounted to part";
+                case "flow_kg_s" -> "Flow (kg/s)";
+                case "viscosity" -> "Viscosity (water = 1)";
                 case "fill_ratio" -> "Fill ratio (0-1)";
                 case "gradient_shadow_scale" -> "Shadow scale (0-1)";
                 default -> key.replace('_', ' ');
@@ -300,6 +315,16 @@ public final class InspectorWindow extends DockedWindow {
             rows.add(title).width(Value.percentWidth(.40f, rows)).pad(4);
             rows.add(control(key, value)).growX().minWidth(0).height(26).pad(3).row();
         }
+    }
+
+    private void sensorSummary(JsonValue sensor) {
+        String name = "door_trigger_fix_data".equals(sensor.name) ? "Door sensor" : "Sensor";
+        var size = FixtureGeometry.read(sensor);
+        var summary = String.format(java.util.Locale.ROOT,"%s   %.1f x %.1f   (%.1f, %.1f)",name,
+            size.width(),size.height(),sensor.getFloat("offset_x",0),sensor.getFloat("offset_y",0));
+        var entry = objectButton(summary,name,sensor);
+        entry.getLabel().setColor("Door sensor".equals(name) ? Color.PINK : Color.CYAN);
+        rows.add(entry).colspan(2).growX().minWidth(0).height(26).pad(3).row();
     }
 
     private TextButton objectButton(String summary, String title, JsonValue value) {
@@ -360,7 +385,9 @@ public final class InspectorWindow extends DockedWindow {
                 if ((key.equals("width") || key.equals("height") || key.equals("radius"))
                     && document.submarine() != null && Float.parseFloat(input.getText()) <= 0)
                     throw new NumberFormatException();
-                if (key.equals("gradient_shadow_scale") || key.equals("fill_ratio")) {
+                if ((key.equals("flow_kg_s") || key.equals("viscosity")) && Float.parseFloat(input.getText()) <= 0)
+                    throw new NumberFormatException();
+                if (key.equals("gradient_shadow_scale") || key.equals("fill_ratio") || key.equals("fill_target")) {
                     float scale = Float.parseFloat(input.getText());
                     if (scale < 0 || scale > 1) throw new NumberFormatException();
                 }

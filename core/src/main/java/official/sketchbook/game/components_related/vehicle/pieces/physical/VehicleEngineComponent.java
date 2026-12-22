@@ -2,6 +2,8 @@ package official.sketchbook.game.components_related.vehicle.pieces.physical;
 
 import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.engine.dataSavingSys.SaveField;
+import official.sketchbook.game.components_related.interfaces.interaction.ControlSignal;
+import official.sketchbook.game.components_related.interfaces.interaction.WireInput;
 import official.sketchbook.engine.dataSavingSys.SaveType;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
@@ -20,6 +22,7 @@ import java.util.Objects;
 import static official.sketchbook.PhysicsConfiguration.PPM;
 import static official.sketchbook.PhysicsConfiguration.toMeters;
 
+@WireInput.Ports(WireInput.MOTOR)
 @SaveType(VehicleEngineComponent.TYPE_KEY)
 @Editable(kind = Editable.Kind.EMBEDDED, name = "Engine", config = VehicleEngineConfig.class)
 public class VehicleEngineComponent extends VehicleBaseComponent implements
@@ -172,6 +175,11 @@ public class VehicleEngineComponent extends VehicleBaseComponent implements
             worldApplicationPoint.y,
             true
         );
+    }
+
+    @Override
+    public void receiveSignal(ControlSignal signal, WireInput input) {
+        if (input == WireInput.MOTOR && signal.apply(active) != active) interactByWiring();
     }
 
     @Override

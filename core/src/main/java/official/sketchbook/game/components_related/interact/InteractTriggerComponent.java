@@ -31,9 +31,6 @@ public class InteractTriggerComponent implements Component {
     /// Flag para input
     private boolean holding = false;
 
-    /// Buffer de dado de posição antiga
-    private final Vector2 lastTriggererPos = new Vector2();
-
     private boolean disposed = false;
 
     public InteractTriggerComponent(InteractionTriggerer triggererObject) {
@@ -123,16 +120,8 @@ public class InteractTriggerComponent implements Component {
 
     @Override
     public void update(float delta) {
-        //Tentamos obter um dado de coordenadas
-        Vector2 currentPos = triggererObject.getCoordinatesInMeters();
-        //Validamos para tentar descobrir se mudamos de posição
-        //Usamos um epsilon para evitar mudanças fracas demais
-        if (!currentPos.epsilonEquals(lastTriggererPos, 0.01f)) {
-            //Marca para re-validação
-            nearestDirty = true;
-            //Atualiza o buffer da posição atual
-            lastTriggererPos.set(currentPos);
-        }
+        // Um alvo pode ficar disponível sem o jogador se mover (por exemplo, outro dock se aproxima).
+        nearestDirty = true;
 
         //Se já estivermos segurando o input, não será necessário passar por essa seção novamente
         if (!holding) return;

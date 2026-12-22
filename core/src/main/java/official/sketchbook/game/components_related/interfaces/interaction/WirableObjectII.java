@@ -7,6 +7,10 @@ public interface WirableObjectII {
             executeWiringInteraction();
     }
 
+    default void receiveSignal(ControlSignal signal, WireInput input) {
+        interactByWiring();
+    }
+
     void executeWiringInteraction();
 
     boolean canInteractByWire();

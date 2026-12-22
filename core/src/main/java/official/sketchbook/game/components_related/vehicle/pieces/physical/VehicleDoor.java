@@ -17,6 +17,7 @@ import java.util.List;
 
 import static official.sketchbook.game.util.enumerators.VehicleComponentType.PHYSICAL_INTERNAL;
 
+@WireInput.Ports(WireInput.DOOR)
 @SaveType(VehicleDoor.TYPE_KEY)
 @Editable(kind = Editable.Kind.EMBEDDED, name = "Door")
 public class VehicleDoor extends VehicleInteractableComponent
@@ -90,8 +91,19 @@ public class VehicleDoor extends VehicleInteractableComponent
         tangibleComponent.updateTangibleState();
     }
 
+    @SaveField(value = "held_open", required = false)
+    private boolean heldOpen;
+
+    @Override
+    public void receiveSignal(ControlSignal signal, WireInput input) {
+        if (input != WireInput.DOOR || !canInteractByWire()) return;
+        heldOpen = signal == ControlSignal.ON;
+        updateDoorOpenState(signal.apply(open));
+    }
+
     @Override
     protected void executeUpdate(float delta) {
+        if (heldOpen) return;
         if (!open || isNear() || closeTimer.getTargetTime() <= 0) {
             closeTimer.stop();
             closeTimer.reset();
@@ -125,6 +137,7 @@ public class VehicleDoor extends VehicleInteractableComponent
     }
 
     protected void updateDoorOpenState(boolean newOpenState) {
+        if (!newOpenState) heldOpen = false;
         if (newOpenState == open) return;
         this.open = newOpenState;
         this.tangibleComponent.setTangible(!newOpenState);
@@ -138,7 +151,9 @@ public class VehicleDoor extends VehicleInteractableComponent
 //        this.pendingStateUpdate = true;
 //    }
 
-    public boolean canInteract() {
+    public String interactionHint() { return isOpen() ? "Fechar porta" : "Abrir porta"; }
+
+    @Override public boolean canInteract() {
         return canInteract;
     }
 

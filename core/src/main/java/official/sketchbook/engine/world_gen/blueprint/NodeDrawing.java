@@ -50,6 +50,14 @@ public final class NodeDrawing {
     private final EnumMap<Layer,Color> fills = new EnumMap<>(Layer.class);
     private final HashMap<String,BooleanSupplier> doors = new HashMap<>();
 
+    private final HashMap<String,BooleanSupplier> levers = new HashMap<>();
+    private record Control(String id, float x, float y, float degrees, boolean lever, boolean active) {}
+    private final List<Control> controls = new ArrayList<>();
+
+    public void bindLever(String id, BooleanSupplier active) {
+        levers.put(id,active);
+    }
+
     public void bindDoor(String id, BooleanSupplier open) {
         doors.put(id,open);
     }
@@ -131,6 +139,7 @@ public final class NodeDrawing {
 
     public void build(JsonValue node, boolean inspectFixtures, JsonValue selection) {
         shapes.clear();
+        controls.clear();
         colors = node.has("colors") ? SaveDataJson.fromTree(node.get("colors")) : new SaveData();
         bounds.set(0,0,0,0);
         JsonValue exterior = node.get("exterior");
@@ -143,7 +152,7 @@ public final class NodeDrawing {
             if (fixtures == null) continue;
             int first = shapes.size();
             for (var f : fixtures)
-                if (inspectFixtures || (f == selection && f.getBoolean("is_sensor",false))) fixture(f,f,Layer.DEVICE,x,y);
+                if (inspectFixtures || ((f == selection || part == selection || fixtures == selection) && f.getBoolean("is_sensor",false))) fixture(f,f,Layer.DEVICE,x,y);
             Rectangle rect = null;
             for (var f : fixtures) {
                 if (f.getBoolean("is_sensor",false)) continue;
@@ -176,6 +185,13 @@ public final class NodeDrawing {
         }
         var devices = node.get("component_list");
         if (devices != null) for (var device : devices) {
+            String type = device.getString("__type","");
+            boolean lever = "vehicle_lever".equals(type);
+            if ((lever || "vehicle_button".equals(type)) && device.has("trigger_fix_data")) {
+                var sensor = device.get("trigger_fix_data");
+                controls.add(new Control(device.getString("id",""),sensor.getFloat("offset_x",0),
+                    sensor.getFloat("offset_y",0),sensor.getFloat("rotation",0),lever,device.getBoolean("active",false)));
+            }
             if (inspectFixtures) {
                 for (var data : device) {
                     if (data.isObject() && data.name.endsWith("fix_data")) fixture(data,data,Layer.DEVICE,0,0);
@@ -191,11 +207,15 @@ public final class NodeDrawing {
                 case "vehicle_dock_door" -> device.get("door_fix_data");
                 default -> null;
             };
-            if (selection != null && selection.parent == device && selection.name != null
-                && selection.name.endsWith("fix_data") && selection != door)
-                fixture(selection,selection,Layer.DEVICE,0,0);
-            if (selection == device && door == null && device.has("trigger_fix_data"))
-                fixture(device,device.get("trigger_fix_data"),Layer.DEVICE,0,0);
+            if (selection == device || selection != null && selection.parent == device) {
+                for (var data : device) {
+                    if (data == door || !data.isObject() || !data.name.endsWith("fix_data")) continue;
+                    if (data == selection || data.getBoolean("is_sensor",false)) {
+                        boolean primary = selection == device && door == null && data == device.get("trigger_fix_data");
+                        fixture(primary ? device : data,data,Layer.DEVICE,0,0);
+                    }
+                }
+            }
             if (door != null && !door.getBoolean("is_sensor",false))
                 fixture(device,door,Layer.DEVICE,0,0);
         }
@@ -318,6 +338,27 @@ public final class NodeDrawing {
                 } else batch.draw(shape.image==null?texture:shape.image,quad,0,20);
             }
         }
+        if (!art && (preview || filter == null || filter == Layer.DEVICE) && !controls.isEmpty()) {
+            float opacity = filter == null || filter == Layer.DEVICE ? 1 : .25f;
+            float old = batch.getPackedColor();
+            for (var control : controls) {
+                float cx = x + control.x*cos - control.y*sin;
+                float cy = y + control.x*sin + control.y*cos;
+                float angle = radians*MathUtils.radiansToDegrees + control.degrees;
+                batch.setColor(.12f,.17f,.21f,opacity);
+                batch.draw(texture,cx-5,cy-5,5,5,10,10,scale,scale,angle,0,0,1,1,false,false);
+                if (control.lever) {
+                    var state = levers.get(control.id);
+                    boolean active = state == null ? control.active : state.getAsBoolean();
+                    batch.setColor(active ? .25f : 1,active ? 1 : .69f,.26f,opacity);
+                    batch.draw(texture,cx-1.5f,cy-1,1.5f,1,3,8,scale,scale,angle+(active ? -35 : 35),0,0,1,1,false,false);
+                } else {
+                    batch.setColor(1,.25f,.18f,opacity);
+                    batch.draw(texture,cx-3,cy-3,3,3,6,6,scale,scale,angle,0,0,1,1,false,false);
+                }
+            }
+            batch.setPackedColor(old);
+        }
     }
 
     public void drawImages(Batch batch,float x,float y,float radians,float scale) {
@@ -343,12 +384,15 @@ public final class NodeDrawing {
         float previous=batch.getPackedColor();
         float cos=MathUtils.cos(radians)*scale, sin=MathUtils.sin(radians)*scale;
         for (int pass=0;pass<2;pass++) for (Shape shape : shapes) {
-            boolean active = (filter == null || filter == shape.layer) && (selected(selected,shape) || selected(other,shape));
+            boolean active = (filter == null || filter == shape.layer || shape.geometry.getBoolean("is_sensor",false))
+                && (selected(selected,shape) || selected(other,shape));
             if (active != (pass == 1)) continue;
             boolean focused = filter != null && filter == shape.layer;
             if (!active && !focused && shape.layer==Layer.IMAGE && shape.image!=null) continue;
             float line = active || focused ? 2 : 1;
-            if (active) batch.setColor(Color.YELLOW);
+            if (active && shape.geometry != selected && shape.geometry.getBoolean("is_sensor",false))
+                batch.setColor("door_trigger_fix_data".equals(shape.geometry.name) ? Color.PINK : Color.CYAN);
+            else if (active) batch.setColor(Color.YELLOW);
             else if (shape.layer==Layer.IMAGE && shape.image==null) batch.setColor(Color.RED);
             else if (focused) batch.setColor(.38f,.9f,1,1);
             else batch.setColor(.45f,.8f,1f,filter == null ? .6f : .28f);

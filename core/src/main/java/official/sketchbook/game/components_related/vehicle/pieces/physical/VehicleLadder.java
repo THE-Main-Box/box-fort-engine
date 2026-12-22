@@ -16,6 +16,8 @@ import static official.sketchbook.PhysicsConfiguration.toMeters;
 public final class VehicleLadder extends VehicleInteractableComponent implements Climbable {
     public VehicleLadder() { type = VehicleComponentType.PHYSICAL_INTERNAL; }
 
+    @Override public String interactionHint() { return "Escada"; }
+
     @Override public boolean canInteract() {
         return !isDisposed() && ownerSection != null && triggerFixData != null && triggerFixData.height > 0;
     }

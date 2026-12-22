@@ -18,7 +18,6 @@ import official.sketchbook.game.screen_related.objectManagementSystem.GameRender
 import official.sketchbook.game.screen_related.objectManagementSystem.GameUpdateSystem;
 import official.sketchbook.game.screen_related.utils.MenuPanel;
 import official.sketchbook.game.screen_related.windows.ControllerHud;
-import official.sketchbook.game.components_related.vehicle.pieces.logical.VehicleControllerComponent;
 
 import static official.sketchbook.DebugConfiguration.*;
 import static official.sketchbook.GameConfiguration.*;
@@ -213,15 +212,13 @@ public final class PlayScreen extends BaseScreen {
             font.draw(batch, rooms.roomLabel() + (freeCamera ? "   Free cam  WASD / U J" : "")
                 + (rooms.size() > 1 ? "   PgUp / PgDn" : ""), 16, 54);
         }
-        if (!freeCamera && worldManager.mainPlayer != null && worldManager.mainPlayer.getTriggerC().getNearestInteractable()
-            instanceof official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDoor door) {
-            String key = Input.Keys.toString(official.sketchbook.game.util.values.ControlKeys.interact);
-            font.draw(batch, "["+key+"] "+(door.isOpen()?"Fechar porta":"Abrir porta"), 16, 32);
-        }
-        if (!terminal.open() && !freeCamera && worldManager.mainPlayer != null
-            && worldManager.mainPlayer.getTriggerC().getNearestInteractable() instanceof VehicleControllerComponent) {
-            String key = Input.Keys.toString(official.sketchbook.game.util.values.ControlKeys.interact);
-            font.draw(batch,"["+key+"] Terminal",16,32);
+        if (!terminal.open() && !freeCamera && worldManager.mainPlayer != null) {
+            var target = worldManager.mainPlayer.getTriggerC().getNearestInteractable();
+            if (target != null) {
+                String key = Input.Keys.toString(official.sketchbook.game.util.values.ControlKeys.interact);
+                String hint = target.interactionHint();
+                font.draw(batch, "[" + key + "] Interagir" + (hint.isEmpty() ? "" : "  /  " + hint), 16, 32);
+            }
         }
         if (show_fps_ups_metrics) {
             font.draw(                              //Mostra o fps

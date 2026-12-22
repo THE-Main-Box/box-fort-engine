@@ -4,6 +4,7 @@ package official.sketchbook.game.components_related.interact;
 import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.game.components_related.interfaces.interaction.WirableObjectII;
+import official.sketchbook.game.components_related.interfaces.interaction.WireInput;
 import official.sketchbook.game.components_related.interfaces.interaction.WiringTriggerer;
 import official.sketchbook.engine.components.interfaces.util.Component;
 import official.sketchbook.game.components_related.vehicle.base.VehicleBaseComponent;
@@ -20,214 +21,66 @@ public class WiringTriggererManagementComponent
     Component,
     EmbeddedSaveData {
 
-    private IdentityHashMap<
-        WiringTriggerer,
-    ArrayList<WirableObjectII>
-        > wiringMap;
+    private record Link(WirableObjectII target, WireInput input) {}
+    private IdentityHashMap<WiringTriggerer, List<Link>> wiringMap = new IdentityHashMap<>();
+    private boolean disposed;
 
-    private boolean disposed = false;
+    @Override public void update(float delta) {}
+    @Override public void postUpdate() {}
+    @Override public void initObject() {}
 
-    public WiringTriggererManagementComponent() {
-        wiringMap = new IdentityHashMap<>();
-    }
-
-    @Override
-    public void update(float delta) {
-
-    }
-
-    @Override
-    public void postUpdate() {
-
-    }
-
-    @Override
-    public void initObject() {
-
-    }
-
-    /// D? gatilho em todos os objetos ligados ao trigger
     public void trigger(WiringTriggerer trigger) {
-
-        ArrayList<WirableObjectII> outputs =
-            wiringMap.get(trigger);
-
-        if (outputs == null || outputs.isEmpty())
-            return;
-
-        for (int i = 0; i < outputs.size(); i++) {
-
-            WirableObjectII target =
-                outputs.get(i);
-
-            if (target != null)
-                target.interactByWiring();
-        }
+        var outputs = wiringMap.get(trigger);
+        if (outputs == null) return;
+        var signal = trigger.signal();
+        for (var link : outputs) link.target.receiveSignal(signal, link.input);
     }
 
-    /// Adiciona uma conex?o
-    public void addWiring(
-        WiringTriggerer trigger,
-        WirableObjectII target
-    ) {
-
-        if (trigger == null || target == null)
-            return;
-
-        ArrayList<WirableObjectII> outputs =
-            wiringMap.computeIfAbsent(
-                trigger,
-                k -> new ArrayList<>()
-            );
-
-        if (containsReference(outputs, target))
-            return;
-
-        outputs.add(target);
-
+    public void addWiring(WiringTriggerer trigger, WirableObjectII target) {
+        addWiring(trigger,target,null);
     }
 
-    /// Remove uma conex?o espec?fica
-    public boolean removeWiring(
-        WiringTriggerer trigger,
-        WirableObjectII target
-    ) {
+    public void addWiring(WiringTriggerer trigger, WirableObjectII target, WireInput input) {
+        if (trigger == null || target == null || trigger == target) return;
+        var ports = WireInput.ports(target.getClass());
+        if (ports.isEmpty()) return;
+        if (input == null) input = ports.get(0);
+        if (!ports.contains(input)) return;
+        var outputs = wiringMap.computeIfAbsent(trigger, k -> new ArrayList<>());
+        for (var link : outputs) if (link.target == target) return;
+        outputs.add(new Link(target, input));
+    }
 
-        ArrayList<WirableObjectII> outputs =
-            wiringMap.get(trigger);
-
-        if (outputs == null)
-            return false;
-
-        boolean removed =
-            removeReference(outputs, target);
-
-        if (outputs.isEmpty())
-            wiringMap.remove(trigger);
-
+    public boolean removeWiring(WiringTriggerer trigger, WirableObjectII target) {
+        var outputs = wiringMap.get(trigger);
+        if (outputs == null) return false;
+        boolean removed = outputs.removeIf(link -> link.target == target);
+        if (outputs.isEmpty()) wiringMap.remove(trigger);
         return removed;
     }
 
-    /// Remove um trigger inteiro
-    public boolean removeTrigger(
-        WiringTriggerer trigger
-    ) {
-
+    public boolean removeTrigger(WiringTriggerer trigger) {
         return wiringMap.remove(trigger) != null;
     }
 
-    /// Remove um alvo de todos os triggers
-    public int removeTarget(
-        WirableObjectII target
-    ) {
-
-        int removedCount = 0;
-
-        // snapshot das chaves num array pra poder iterar com fori sem
-        // depender de Map.Entry/entrySet (evita for-each e generics
-        // aninhados problem?ticos)
-        WiringTriggerer[] triggerKeys =
-            wiringMap.keySet().toArray(new WiringTriggerer[0]);
-
-        List<WiringTriggerer> emptyTriggers = new ArrayList<>();
-
-        for (int t = 0; t < triggerKeys.length; t++) {
-
-            WiringTriggerer triggerKey = triggerKeys[t];
-
-            ArrayList<WirableObjectII> outputs =
-                wiringMap.get(triggerKey);
-
-            for (int i = outputs.size() - 1; i >= 0; i--) {
-
-                if (outputs.get(i) == target) {
-
-                    outputs.remove(i);
-
-                    removedCount++;
-                }
-            }
-
-            if (outputs.isEmpty())
-                emptyTriggers.add(triggerKey);
-        }
-
-        for (int i = 0; i < emptyTriggers.size(); i++) {
-            wiringMap.remove(
-                emptyTriggers.get(i)
-            );
-        }
-
-        return removedCount;
+    public int removeTarget(WirableObjectII target) {
+        int removed = 0;
+        for (var key : new ArrayList<>(wiringMap.keySet()))
+            if (removeWiring(key, target)) removed++;
+        return removed;
     }
 
-    /// Verifica se este triggerer j? possui alguma wiring registrada (sa?da configurada)
     public boolean hasTriggerer(WiringTriggerer trigger) {
         return wiringMap.containsKey(trigger);
     }
 
-    /// Verifica se este wirable j? est? conectado a algum triggerer
     public boolean hasWirable(WirableObjectII target) {
-        WiringTriggerer[] triggerKeys =
-            wiringMap.keySet().toArray(new WiringTriggerer[0]);
-
-        for (int t = 0; t < triggerKeys.length; t++) {
-            ArrayList<WirableObjectII> outputs = wiringMap.get(triggerKeys[t]);
-
-            for (int i = 0; i < outputs.size(); i++) {
-                if (outputs.get(i) == target) {
-                    return true;
-                }
-            }
-        }
-
+        for (var links : wiringMap.values())
+            for (var link : links) if (link.target == target) return true;
         return false;
     }
 
-    private boolean containsReference(
-        ArrayList<WirableObjectII> list,
-        WirableObjectII target
-    ) {
-
-        for (int i = 0; i < list.size(); i++) {
-
-            if (list.get(i) == target)
-                return true;
-        }
-
-        return false;
-    }
-
-    private boolean removeReference(
-        ArrayList<WirableObjectII> list,
-        WirableObjectII target
-    ) {
-
-        for (int i = 0; i < list.size(); i++) {
-
-            if (list.get(i) == target) {
-
-                list.remove(i);
-
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    @Override
-    public void executeDispose() {
-
-        WirableObjectII[] unused = null; // no-op, s? pra manter padr?o de bloco vazio abaixo
-
-        ArrayList<?>[] allOutputs =
-            wiringMap.values().toArray(new ArrayList[0]);
-
-        for (int i = 0; i < allOutputs.length; i++) {
-            allOutputs[i].clear();
-        }
-
+    @Override public void executeDispose() {
         wiringMap.clear();
     }
 
@@ -252,12 +105,21 @@ public class WiringTriggererManagementComponent
     public static final class Wiring implements EmbeddedSaveData {
         @SaveField("triggerer_id") String triggererId;
         @SaveField(value = "target_ids", required = false) List<String> targetIds = new ArrayList<>();
+        @SaveField(value = "inputs", required = false) SaveData inputs = new SaveData();
     }
 
     private List<Wiring> pendingAfterLoad = new ArrayList<>();
 
     @Override
     public void load(SaveData data) {
+        var entries = data.getList("wirings");
+        for (var entry : entries) {
+            // Aceita a representação antiga de portas de dock.
+            if (!entry.has("door_target_ids")) continue;
+            var inputs = entry.getSaveData("inputs");
+            for (String id : entry.getStringList("door_target_ids")) inputs.put(id, WireInput.DOOR.name());
+            entry.put("inputs",inputs);
+        }
         pendingAfterLoad = data.getEmbeddedList("wirings", Wiring.class);
     }
 
@@ -269,8 +131,10 @@ public class WiringTriggererManagementComponent
             if (!(connection.getKey() instanceof VehicleBaseComponent trigger)) continue;
             Wiring entry = new Wiring();
             entry.triggererId = trigger.getId();
-            for (var target : connection.getValue()) {
-                if (target instanceof VehicleBaseComponent) entry.targetIds.add(target.getId());
+            for (var link : connection.getValue()) {
+                if (!(link.target instanceof VehicleBaseComponent)) continue;
+                entry.targetIds.add(link.target.getId());
+                entry.inputs.put(link.target.getId(),link.input.name());
             }
             if (!entry.targetIds.isEmpty()) entries.add(entry);
         }
@@ -281,7 +145,9 @@ public class WiringTriggererManagementComponent
         for (Wiring entry : pendingAfterLoad) {
             if (!(byId.get(entry.triggererId) instanceof WiringTriggerer trigger)) continue;
             for (String id : entry.targetIds) {
-                if (byId.get(id) instanceof WirableObjectII target) addWiring(trigger, target);
+                if (!(byId.get(id) instanceof WirableObjectII target)) continue;
+                String port = entry.inputs.getString(id,null);
+                addWiring(trigger,target,port == null ? null : WireInput.valueOf(port));
             }
         }
         pendingAfterLoad.clear();

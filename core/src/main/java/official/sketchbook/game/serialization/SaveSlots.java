@@ -79,7 +79,7 @@ public final class SaveSlots {
         select(slot);
     }
 
-    /** Publica o slot apenas depois de gravar os três estados, sem substituir diretórios existentes. */
+    /** Duplica o slot selecionado. Sem saves, gera os estados iniciais. */
     public static int create() throws IOException {
         return create(false);
     }
@@ -144,6 +144,18 @@ public final class SaveSlots {
         if (!assembled()) Files.createFile(marker());
     }
 
+    private static void copyContents(Path source, Path destination) throws IOException {
+        try (var entries = Files.newDirectoryStream(source)) {
+            for (var entry : entries) {
+                String name = entry.getFileName().toString();
+                if (name.startsWith(".") || Files.isSymbolicLink(entry)) continue;
+                Path target = destination.resolve(name);
+                if (Files.isDirectory(entry)) copyContents(entry,Files.createDirectory(target));
+                else if (Files.isRegularFile(entry)) Files.copy(entry,target);
+            }
+        }
+    }
+
     private static int create(boolean empty) throws IOException {
         var directory = root().file().toPath();
         Files.createDirectories(directory);
@@ -151,7 +163,13 @@ public final class SaveSlots {
         while (Files.exists(directory.resolve(Integer.toString(slot)))) slot++;
         var staging = Files.createTempDirectory(directory, ".new-");
         try {
-            if (!empty) SaveFileLoader.writeInitialStates(SAVE_ROOT + staging.getFileName());
+            if (!empty) {
+                int active = SerializationPaths.World.CURRENT_SAVE_INDEX;
+                var slots = available();
+                if (slots.isEmpty()) SaveFileLoader.writeInitialStates(SAVE_ROOT + staging.getFileName());
+                else if (slots.contains(active)) copyContents(directory.resolve(Integer.toString(active)),staging);
+                else throw new IOException("Save unavailable: " + active);
+            }
             Files.createFile(staging.resolve(".assembled"));
             Files.move(staging, directory.resolve(Integer.toString(slot)));
         } finally {

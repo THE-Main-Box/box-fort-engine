@@ -9,7 +9,7 @@ import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 import official.sketchbook.engine.util.serialization.persistance.SaveDataJson;
 import official.sketchbook.engine.world_gen.blueprint.embedded.FixtureDataBlueprint;
 import official.sketchbook.engine.world_gen.blueprint.embedded.InteriorBlueprint;
-import official.sketchbook.game.components_related.interfaces.interaction.WirableObjectII;
+import official.sketchbook.game.components_related.interfaces.interaction.WireInput;
 import official.sketchbook.game.components_related.interfaces.interaction.WiringTriggerer;
 import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineBlueprint;
 import official.sketchbook.game.components_related.vehicle.base.VehicleComponentTypeRegistry;
@@ -44,9 +44,17 @@ public final class SubmarineEdits {
                 String source = wire.getString("triggerer_id","");
                 if (!WiringTriggerer.class.isAssignableFrom(local.getOrDefault(source,Void.class)))
                     throw new IllegalArgumentException("Invalid trigger: " + source);
-                for (var id : wire.getStringList("target_ids"))
-                    if (!WirableObjectII.class.isAssignableFrom(local.getOrDefault(id,Void.class)))
+                var targets = wire.getStringList("target_ids");
+                for (var id : wire.getStringList("door_target_ids"))
+                    if (!targets.contains(id) || local.get(id) != VehicleDockDoorComponent.class)
+                        throw new IllegalArgumentException("Invalid dock door: " + id);
+                var inputs = wire.getSaveData("inputs");
+                for (var id : targets) {
+                    var ports = WireInput.ports(local.get(id));
+                    String input = inputs.getString(id,null);
+                    if (source.equals(id) || ports.isEmpty() || input != null && !ports.contains(WireInput.valueOf(input)))
                         throw new IllegalArgumentException("Invalid wire target: " + id);
+                }
             }
         }
         for (var node : submarine.nodes) for (var component : node.componentDataList)
@@ -250,14 +258,49 @@ public final class SubmarineEdits {
                 ladder.offsetY = 16;
                 yield new SaveData().putTypeKey(type).put("id",id).put("trigger_fix_data",ladder.toSaveData());
             }
-            case "vehicle_button" -> new SaveData().putTypeKey(type).put("id", id)
-                .put("trigger_fix_data", FixtureDataBlueprint.toBlueprint(trigger(x)).toSaveData());
+            case "vehicle_button", "vehicle_lever" -> {
+                var control = new SaveData().putTypeKey(type).put("id", id)
+                    .put("trigger_fix_data", FixtureDataBlueprint.toBlueprint(trigger(x)).toSaveData());
+                yield type.equals("vehicle_button") ? control : control.put("active",false);
+            }
             case VehicleBallastTankComponent.TYPE_KEY -> new SaveData().putTypeKey(type).put("id", id)
-                .put("offset_x",x).put("offset_y",0f).put("capacity_kg",50f).put("fill_ratio",0f);
+                .put("offset_x",x).put("offset_y",0f).put("capacity_kg",50f).put("fill_ratio",0f)
+                .put("flow_kg_s",VehicleBallastTankComponent.DEFAULT_FLOW_KG_S);
             default -> throw new IllegalArgumentException(type);
         };
         VehicleComponentTypeRegistry.load(data);
         return append(node, "component_list", SaveDataJson.toTree(data));
+    }
+
+    public static List<WireInput> inputs(JsonValue target) {
+        return WireInput.ports(VehicleComponentTypeRegistry.modelFor(target.getString("__type","")));
+    }
+
+    public static WireInput connectedInput(JsonValue trigger, JsonValue target) {
+        String id = target.getString("id");
+        var wire = connection(trigger.parent.parent, trigger.getString("id"), id);
+        if (wire == null) return null;
+        if (wire.has("inputs") && wire.get("inputs").has(id)) return WireInput.valueOf(wire.get("inputs").getString(id));
+        if (wire.has("door_target_ids"))
+            for (var door : wire.get("door_target_ids")) if (id.equals(door.asString())) return WireInput.DOOR;
+        var ports = inputs(target);
+        return ports.isEmpty() ? null : ports.get(0);
+    }
+
+    public static void connect(JsonValue trigger, JsonValue target, WireInput input) {
+        var ports = inputs(target);
+        var type = VehicleComponentTypeRegistry.modelFor(trigger.getString("__type",""));
+        if (trigger == target || trigger.parent != target.parent || type == null ||
+            !WiringTriggerer.class.isAssignableFrom(type) || input != null && !ports.contains(input))
+            throw new IllegalArgumentException("Incompatible cable");
+        var node = trigger.parent.parent;
+        String source = trigger.getString("id"), id = target.getString("id");
+        var old = connection(node,source,id);
+        if (old != null) disconnectTarget(old,id);
+        if (input == null) return;
+        var link = wire(node,source,id);
+        if (!link.has("inputs")) link.addChild("inputs",new JsonValue(JsonValue.ValueType.object));
+        link.get("inputs").addChild(id,new JsonValue(input.name()));
     }
 
     public static JsonValue connection(JsonValue node, String source, String target) {
@@ -273,12 +316,16 @@ public final class SubmarineEdits {
         int before = targets.size;
         for (int i = before-1; i >= 0; i--)
             if (id.equals(targets.getString(i))) targets.remove(i);
+        if (link.has("inputs")) link.get("inputs").remove(id);
+        var doors = link.get("door_target_ids");
+        if (doors != null) for (int j = doors.size-1; j >= 0; j--)
+            if (id.equals(doors.getString(j))) doors.remove(j);
         var configs = link.get("configs");
         if (configs != null && configs.has(id)) configs.get(id).remove();
         if (before > 0 && targets.size == 0) link.remove();
     }
 
-    public static JsonValue wire(JsonValue node, String source, String target) {
+    private static JsonValue wire(JsonValue node, String source, String target) {
         if (!node.has("wiring")) node.addChild("wiring", new JsonValue(JsonValue.ValueType.object));
         var wiring = node.get("wiring");
         if (wiring.has("wirings")) for (var wire : wiring.get("wirings")) {
@@ -316,7 +363,7 @@ public final class SubmarineEdits {
         return name;
     }
 
-    private static JsonValue origin(JsonValue component) {
+    public static JsonValue origin(JsonValue component) {
         return component.has("trigger_fix_data") ? component.get("trigger_fix_data") : component;
     }
 

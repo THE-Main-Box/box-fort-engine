@@ -51,7 +51,9 @@ public class VehicleControllerComponent extends VehicleInteractableComponent {
     }
 
     @Override
-    public boolean canInteract() {
+    public String interactionHint() { return "Terminal"; }
+
+    @Override public boolean canInteract() {
         return true;
     }
 

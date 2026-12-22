@@ -8,6 +8,9 @@ import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.physics.box2d.World;
 import official.sketchbook.game.components_related.vehicle.base.VehicleBaseComponent;
 import official.sketchbook.game.components_related.vehicle.base.VehicleComponentTypeRegistry;
+import official.sketchbook.game.components_related.vehicle.pieces.logical.VehicleLever;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDockDoorComponent;
+import official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDoor;
 import official.sketchbook.game.gameObject_related.vehicle.SubmarineNode;
 import official.sketchbook.game.gameObject_related.vehicle.SubmarinePart;
 import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveData;
@@ -110,8 +113,12 @@ public class SubmarineNodeBlueprint implements EmbeddedSaveData {
             component.initObject();
 
             node.addVehicleComponent(component);
-            if (component instanceof official.sketchbook.game.components_related.vehicle.pieces.physical.VehicleDoor door)
+            if (component instanceof VehicleDoor door)
                 node.drawing.bindDoor(door.getId(), door::isOpen);
+            else if (component instanceof VehicleDockDoorComponent dock)
+                node.drawing.bindDoor(dock.getId(), dock::isDoorOpen);
+            else if (component instanceof VehicleLever lever)
+                node.drawing.bindLever(lever.getId(), lever::isActive);
             byId.put(component.getId(), component);
         }
 

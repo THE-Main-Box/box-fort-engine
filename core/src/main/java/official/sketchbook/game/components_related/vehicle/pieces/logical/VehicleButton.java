@@ -12,6 +12,8 @@ import official.sketchbook.game.util.enumerators.VehicleComponentType;
 public final class VehicleButton extends VehicleInteractableComponent implements WiringTriggerer {
     public VehicleButton() { type = VehicleComponentType.LOGICAL_INTERNAL; }
 
+    @Override public String interactionHint() { return "Botão"; }
+
     @Override public boolean canInteract() { return true; }
     @Override public void executeInteraction(InteractionTriggerer triggerer) { shootInteractionBySelf(); }
     @Override public WiringTriggererManagementComponent getTriggerManager() {
