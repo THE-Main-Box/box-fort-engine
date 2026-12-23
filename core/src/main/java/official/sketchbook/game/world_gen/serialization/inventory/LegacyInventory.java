@@ -14,10 +14,11 @@ public final class LegacyInventory {
         var old = utility.getList("items");
         for (var container : List.of(inventory.getSaveDataRequired("standard"), utility)) {
             var items = container.getList("items");
-            boolean removed = items.removeIf(LegacyInventory::placeholder);
+            boolean removed = items.removeIf(item -> placeholder(item) || "MAG_BOOTS".equals(item.getString("item_behavior", "")));
             if (removed) container.putList("items", items);
             changed |= removed;
             for (var item : items) {
+                if (item.has("boots")) { item.raw().remove("boots"); changed = true; }
                 if (!Set.of("TOGGLE", "PULSE", "HOLD").contains(item.getString("item_behavior", ""))) continue;
                 // Keep custom objects, but retire the test effect.
                 item.put("item_behavior", "STORED").put("selected", false).put("active", false);

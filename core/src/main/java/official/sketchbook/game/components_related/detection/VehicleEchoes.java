@@ -20,10 +20,13 @@ import static official.sketchbook.PhysicsConfiguration.toMeters;
 /** World-space hull outlines frozen at pulse time. Never retain physics bodies between pulses. */
 public final class VehicleEchoes {
     private final ArrayList<VehicleSection> sections = new ArrayList<>();
+    private final HashSet<VehicleSection> observations = new HashSet<>();
     private final HashSet<VehicleSection> seen = new HashSet<>();
     private final HashSet<Vehicle> vehicles = new HashSet<>();
     private final Array<Segment> lines = new Array<>();
     private int count;
+    private final HashSet<Body> connectedHulls = new HashSet<>();
+    java.util.Set<Body> connectedHulls() { return connectedHulls; }
 
     public static final class Segment {
         public float x, y, length, angle, distance;
@@ -31,19 +34,27 @@ public final class VehicleEchoes {
     private final Vector2 local = new Vector2();
     private float x, y, extent;
 
-    public void begin(Body emitter) {
+    public void begin(Body emitter, float originX, float originY) {
         count = 0;
-        x = emitter.getPosition().x;
-        y = emitter.getPosition().y;
+        x = originX;
+        y = originY;
         extent = 0;
         // A Box2D ray starting inside the outer hull cannot hit that hull.
         emitter.getWorld().QueryAABB(fixture -> {
             if (!fixture.isSensor() && fixture.testPoint(x, y)) include(fixture.getBody());
             return true;
         }, x - .001f, y - .001f, x + .001f, y + .001f);
+        // Only outer hulls connected to the emitter are transparent. Interior walls still block.
+        expand(0);
+        for (var section : sections) connectedHulls.add(section.getBody());
     }
 
-    public void include(Body body) {
+    public void observe(Body body) {
+        if (body.getUserData() instanceof GameObjectTag tag && tag.owner instanceof VehicleSection section)
+            observations.add(section);
+    }
+
+    private void include(Body body) {
         if (body.getUserData() instanceof GameObjectTag tag && tag.owner instanceof VehicleSection section)
             add(section);
     }
@@ -52,8 +63,8 @@ public final class VehicleEchoes {
         if (seen.add(section)) sections.add(section);
     }
 
-    public void finish() {
-        for (int i = 0; i < sections.size(); i++) {
+    private void expand(int start) {
+        for (int i = start; i < sections.size(); i++) {
             var section = sections.get(i);
             var body = section.getBody();
             if (body == null || !body.isActive()) continue;
@@ -61,6 +72,44 @@ public final class VehicleEchoes {
             if (vehicle != null && vehicles.add(vehicle)) for (var sibling : vehicle.getSections()) add(sibling);
             for (var edge : body.getJointList())
                 if (edge.joint.getType() == JointDef.JointType.WeldJoint) include(edge.other);
+        }
+    }
+
+    // A pulse can originate in the gap between two docked sections, outside both
+    // hull polygons. Resolve that assembly on the first hit, before clipping the ray.
+    public boolean crossesConnection(Body hit) {
+        if (!(hit.getUserData() instanceof GameObjectTag tag)
+            || !(tag.owner instanceof VehicleSection section) || section.getBody() != hit
+            || seen.contains(section)) return false;
+        int start = sections.size();
+        add(section);
+        expand(start);
+        if (sections.size() - start < 2) return false;
+        // Keep the outside face opaque when approaching the vehicle from open water.
+        boolean between = false;
+        var a = hit.getWorldCenter();
+        for (int i = start + 1; i < sections.size(); i++) {
+            var other = sections.get(i).getBody();
+            if (other == null || !other.isActive()) continue;
+            var b = other.getWorldCenter();
+            if ((a.x - x) * (b.x - x) + (a.y - y) * (b.y - y) < 0) {
+                between = true;
+                break;
+            }
+        }
+        if (!between) return false;
+        for (int i = start; i < sections.size(); i++) connectedHulls.add(sections.get(i).getBody());
+        return true;
+    }
+
+    public void finish() {
+        int start = sections.size();
+        for (var section : observations) add(section);
+        observations.clear();
+        expand(start);
+        for (var section : sections) {
+            var body = section.getBody();
+            if (body == null || !body.isActive()) continue;
             if (section instanceof SubmarineNode node && node.exterior.size() >= 3) {
                 outline(body, node, null);
             } else {
@@ -69,6 +118,7 @@ public final class VehicleEchoes {
                         outline(body, null, polygon);
             }
         }
+        connectedHulls.clear();
         sections.clear();
         seen.clear();
         vehicles.clear();

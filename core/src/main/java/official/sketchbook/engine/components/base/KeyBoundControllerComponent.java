@@ -48,9 +48,11 @@ public abstract class KeyBoundControllerComponent implements Component {
 
     }
 
+    protected boolean isBindingPressed(int key) { return Gdx.input.isKeyPressed(key); }
+
     private void checkKeyStates() {
         for (int key : keyBindings.keySet()) {
-            boolean isPressed = Gdx.input.isKeyPressed(key);
+            boolean isPressed = isBindingPressed(key);
             boolean wasPressed = keyStates.get(key);
 
             if (isPressed && !wasPressed) {

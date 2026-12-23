@@ -4,6 +4,8 @@ import official.sketchbook.engine.components.interfaces.util.Component;
 import official.sketchbook.game.components_related.interfaces.inventory.InventoryItem;
 import official.sketchbook.game.components_related.survival.SurvivalMetricsComponent;
 import official.sketchbook.game.items.Sonar;
+import official.sketchbook.game.items.AnchoredTool;
+import official.sketchbook.game.items.GrapplingHook;
 import official.sketchbook.game.items.Flashlight;
 import official.sketchbook.game.items.Sensor;
 import official.sketchbook.game.components_related.detection.DetectionGrid;
@@ -30,15 +32,19 @@ public final class InventoryComponent implements Component {
                               java.util.function.Supplier<com.badlogic.gdx.physics.box2d.Body> body,
                               java.util.function.BooleanSupplier facingLeft) {
         var context = new Sensor.Context(metrics, body, facingLeft, map);
+        var anchors = new AnchoredTool.Context(body, metrics, this::notifyPlayer);
         factory = item -> switch (item.behavior) {
+            case GRAPPLING_HOOK -> new GrapplingHook(anchors, item.grapple);
             case STORED -> new InventoryItem() {};
             case SONAR -> new Sonar(item, context);
             case FLASHLIGHT -> new Flashlight(item, context);
         };
     }
 
+    public InventoryItem current() { return selected == null ? null : behaviors.get(selected.id); }
+
     public Sensor sensor() {
-        if (selected != null && behaviors.get(selected.id) instanceof Sensor sensor) return sensor;
+        if (current() instanceof Sensor sensor) return sensor;
         return null;
     }
 
@@ -93,9 +99,13 @@ public final class InventoryComponent implements Component {
         return index < 0 || index >= items.size() ? null : items.get(index);
     }
 
-    private boolean reject(String message) {
+    private void notifyPlayer(String message) {
         notice = message;
-        noticeTime = 1.6f;
+        noticeTime = message.isEmpty() ? 0 : 1.6f;
+    }
+
+    private boolean reject(String message) {
+        notifyPlayer(message);
         return false;
     }
 
@@ -189,6 +199,7 @@ public final class InventoryComponent implements Component {
     private void release() {
         use(false);
         secondaryUse(false);
+        if (current() instanceof GrapplingHook hook) hook.setCableInput(0);
     }
 
     public void cancelInput() {

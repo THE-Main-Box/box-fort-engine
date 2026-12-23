@@ -61,7 +61,7 @@ public final class Sonar extends Sensor {
             automatic = false;
             return;
         }
-        grid().centre(scan.vertices[0], scan.vertices[1], profile().range);
+        grid().begin(scan.vertices[0], scan.vertices[1], profile().range);
         lastWorld = context.emitter().get().getWorld();
         scanned = true;
         elapsed = 0;

@@ -3,6 +3,7 @@ package official.sketchbook.game.world_gen.serialization.inventory;
 import official.sketchbook.engine.dataSavingSys.SaveField;
 
 public final class FlashlightProfile extends SensorProfile {
+    @SaveField(value = "mouse_aim", required = false) public boolean mouseAim;
     @SaveField("energy_per_second") public float drain = .5f;
 
     @SaveField(value = "map_interval_seconds", required = false) public float mapInterval = .1f;

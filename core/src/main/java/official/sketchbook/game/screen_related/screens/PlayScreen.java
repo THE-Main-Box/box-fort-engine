@@ -2,6 +2,10 @@ package official.sketchbook.game.screen_related.screens;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
+import com.badlogic.gdx.math.Vector2;
+import official.sketchbook.game.items.GrapplingHook;
+import official.sketchbook.game.items.Aimable;
+import official.sketchbook.game.screen_related.objectManagementSystem.CableRenderer;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
@@ -35,6 +39,8 @@ public final class PlayScreen extends BaseScreen {
     private ControllerHud terminal;
     private InventoryHud hud;
     private SensorRenderer sensorRenderer;
+    private final CableRenderer cable = new CableRenderer();
+    private final Vector2 cursor = new Vector2();
     private boolean pauseVisible;
 
     private GameObjectDataManager worldManager;
@@ -117,6 +123,17 @@ public final class PlayScreen extends BaseScreen {
     public void updateScreen(float delta) {
         super.updateScreen(delta);
 
+        if (worldManager.mainPlayer != null) {
+            var player = worldManager.mainPlayer;
+            var inventory = player.getInventoryC();
+            player.getControllerC().updateMouseButtons(!freeCamera && !terminal.open() && inventory.page() < 0
+                && (inventory.sensor() == null || !hud.overSensorPanel()));
+        }
+        if (!freeCamera && worldManager.mainPlayer != null
+            && worldManager.mainPlayer.getInventoryC().current() instanceof Aimable tool) {
+            gameCameraManager.getViewport().unproject(cursor.set(Gdx.input.getX(), Gdx.input.getY()));
+            tool.aimAt(toMeters(cursor.x), toMeters(cursor.y));
+        }
         if (freeCamera) FreeCamera.move(gameCameraManager.getCamera(), delta);
         if (freeCamera || change_of_zoom_allowed) {
             if (Gdx.input.isKeyPressed(
@@ -216,7 +233,11 @@ public final class PlayScreen extends BaseScreen {
         if(!worldManager.isPhysicsWorldExists()) return;
 
         if (!freeCamera && worldManager.mainPlayer != null) {
-            sensorRenderer.draw(batch, worldManager.mainPlayer.getInventoryC(), gameCameraManager.getCamera().combined);
+            var player = worldManager.mainPlayer;
+            var camera = gameCameraManager.getCamera().combined;
+            if (player.getInventoryC().current() instanceof GrapplingHook hook)
+                cable.draw(batch, camera, player.getBody().getPosition(), hook);
+            else sensorRenderer.draw(batch, player.getInventoryC(), camera);
         }
 
         //Tentamos desenhar as hitboxes
@@ -293,6 +314,7 @@ public final class PlayScreen extends BaseScreen {
         terminal.dispose();
         hud.dispose();
         sensorRenderer.dispose();
+        cable.dispose();
         testEmitter.dispose();
         super.dispose();
         pauseMenu.dispose();

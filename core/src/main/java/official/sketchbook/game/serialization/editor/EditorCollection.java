@@ -20,7 +20,7 @@ public record EditorCollection(String identifier, List<String> presets,
         SurvivalMetricBlueprint.presets(), SurvivalMetricBlueprint::new);
 
     private static final EditorCollection ITEMS = new EditorCollection("id",
-        List.of("Sonar", "Lanterna"), ItemBlueprint::preset);
+        List.of("Sonar", "Lanterna", "Grappling Hook"), ItemBlueprint::preset);
 
     static EditorCollection forType(Class<?> element) {
         if (element == ItemBlueprint.class) return ITEMS;

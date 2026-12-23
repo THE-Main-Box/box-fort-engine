@@ -45,16 +45,29 @@ public class RayCastPool extends CustomPool<RayCastData> implements com.badlogic
 
     /** Com uma categoria de origem, seleciona a fixture mais próxima que colide com ela. */
     public RayCastData cast(float x1, float y1, float x2, float y2, boolean includeSensors, int sourceCategory) {
-        return cast(x1, y1, x2, y2, includeSensors, sourceCategory, null, false);
+        return cast(x1, y1, x2, y2, includeSensors, sourceCategory, null, CollisionCheck.ANY, null, null, null);
     }
+
+    private enum CollisionCheck { ANY, ACTIVE, EMITTER }
 
     /** Closest solid surface other than the emitter, regardless of collision mask. */
     public RayCastData nearest(float x1, float y1, float x2, float y2, Body emitter) {
-        return cast(x1, y1, x2, y2, false, 0, java.util.Objects.requireNonNull(emitter), false);
+        return cast(x1, y1, x2, y2, false, 0, java.util.Objects.requireNonNull(emitter), CollisionCheck.ANY, null, null, null);
+    }
+
+    public RayCastData nearestActive(float x1, float y1, float x2, float y2, Body emitter, java.util.Set<Body> ignored) {
+        return cast(x1, y1, x2, y2, false, 0, java.util.Objects.requireNonNull(emitter), CollisionCheck.ACTIVE, ignored, null, null);
+    }
+
+    /** Track the nearest solid for mapping while clipping the ray only at opaque surfaces. */
+    public RayCastData nearestOpaque(float x1, float y1, float x2, float y2, Body emitter,
+                                     java.util.function.Predicate<Body> transparent, RayCastData observation) {
+        observation.reset();
+        return cast(x1, y1, x2, y2, false, 0, emitter, CollisionCheck.ANY, null, transparent, observation);
     }
 
     public RayCastData solidFor(Body body, float x1, float y1, float x2, float y2) {
-        return cast(x1, y1, x2, y2, false, 0, body, true);
+        return cast(x1, y1, x2, y2, false, 0, body, CollisionCheck.EMITTER, null, null, null);
     }
 
     private static boolean collides(Body body, Fixture target) {
@@ -70,17 +83,25 @@ public class RayCastPool extends CustomPool<RayCastData> implements com.badlogic
     }
 
     private RayCastData cast(float x1, float y1, float x2, float y2, boolean includeSensors,
-                             int sourceCategory, Body emitter, boolean checkFilters) {
+                             int sourceCategory, Body emitter, CollisionCheck check, java.util.Set<Body> ignored,
+                             java.util.function.Predicate<Body> transparent, RayCastData observation) {
         RayCastData result = obtain();
         result.reset();
 
         world.rayCast(
             (fixture, point, normal, fraction) -> {
-                if (fixture.getBody() == emitter) return -1;
+                if (fixture.getBody() == emitter || (ignored != null && ignored.contains(fixture.getBody()))) return -1;
                 if (!includeSensors && fixture.isSensor()) return -1;
-                if (checkFilters && !collides(emitter, fixture)) return -1;
+                // Open doors keep their Box2D fixture, but disable its collision mask.
+                if (check == CollisionCheck.ACTIVE && fixture.getFilterData().maskBits == 0) return -1;
+                if (check == CollisionCheck.EMITTER && !collides(emitter, fixture)) return -1;
                 if (sourceCategory != 0 && (fixture.getFilterData().maskBits & sourceCategory) == 0) return -1;
 
+                if (observation != null) {
+                    if (!observation.hasHit() || fraction < observation.fraction)
+                        observation.set(fixture, x1, y1, x2, y2, point, normal, fraction);
+                    if (transparent.test(fixture.getBody())) return -1;
+                }
                 result.set(
                     fixture,
                     x1, y1,

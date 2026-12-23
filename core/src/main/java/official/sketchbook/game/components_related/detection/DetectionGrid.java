@@ -35,26 +35,11 @@ public final class DetectionGrid {
         }
     }
 
-    // Keep previously observed cells outside the new beam in world coordinates.
-    public void centre(float x, float y, float radius) {
-        if (!mapped()) {
-            begin(x, y, radius);
-            return;
-        }
-        int dx = column(x) - RADIUS, dy = row(y) - RADIUS;
-        if (dx == 0 && dy == 0 && Math.abs(radius - range()) < .0001f) return;
-        float newScale = RADIUS / radius;
-        float nextX = originX + dx / scale, nextY = originY + dy / scale;
-        for (int j = 0; j < SIZE; j++) for (int i = 0; i < SIZE; i++) {
-            int fromX = column(nextX + (i - RADIUS) / newScale);
-            int fromY = row(nextY + (j - RADIUS) / newScale);
-            scratch[j * SIZE + i] = inside(fromX, fromY) ? cell(fromX, fromY) : Contact.UNKNOWN;
-        }
-        System.arraycopy(scratch, 0, cells, 0, cells.length);
-        Arrays.fill(scratch, null);
-        originX = nextX;
-        originY = nextY;
-        scale = newScale;
+    public void replaceWith(DetectionGrid scan) {
+        originX = scan.originX;
+        originY = scan.originY;
+        scale = scan.scale;
+        System.arraycopy(scan.cells, 0, cells, 0, cells.length);
     }
 
     private static boolean inside(int i, int j) { return i >= 0 && i < SIZE && j >= 0 && j < SIZE; }
