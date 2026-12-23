@@ -28,13 +28,17 @@ public abstract class Sensor implements InventoryItem {
     public boolean blocked() { return blocked; }
     @Override public boolean persistent() { return active(); }
 
+    protected void capture(Body body, VehicleEchoes echoes) {
+        scan.capture(body, context.facingLeft().getAsBoolean(), profile(), echoes);
+    }
+
     protected boolean acquire(float cost, VehicleEchoes echoes) {
         var body = context.emitter().get();
         if (body.getWorld().isLocked()) return false;
         blocked = cost > 0 && !context.metrics().tryConsume(ENERGY, cost);
         if (blocked) return false;
         grid().checkWorld(body.getWorld());
-        scan.capture(body, context.facingLeft().getAsBoolean(), profile(), echoes);
+        capture(body, echoes);
         return true;
     }
 }

@@ -5,6 +5,7 @@ import official.sketchbook.engine.util.serialization.persistance.SaveDataJson;
 import official.sketchbook.game.world_gen.serialization.inventory.LegacyInventory;
 import official.sketchbook.game.world_gen.serialization.inventory.ItemBlueprint;
 import official.sketchbook.game.world_gen.serialization.inventory.SonarProfile;
+import official.sketchbook.game.world_gen.serialization.inventory.GrappleProfile;
 import official.sketchbook.game.world_gen.serialization.inventory.FlashlightProfile;
 import official.sketchbook.game.components_related.player.BreathingComponent;
 import com.badlogic.gdx.utils.JsonValue;
@@ -104,13 +105,21 @@ final class EditorFields {
             if (model == ItemBlueprint.class) {
                 if (!node.has("mass_kg")) node.addChild("mass_kg", new JsonValue(ItemBlueprint.DEFAULT_MASS));
                 String behavior = node.getString("item_behavior", "");
+                if (behavior.equals("GRAPPLING_HOOK") && !node.has("grapple"))
+                    node.addChild("grapple", SaveDataJson.toTree(new GrappleProfile().toSaveData()));
                 if (behavior.equals("SONAR") && !node.has("sonar"))
                     node.addChild("sonar", SaveDataJson.toTree(new SonarProfile().toSaveData()));
                 if (behavior.equals("FLASHLIGHT") && !node.has("flashlight"))
                     node.addChild("flashlight", SaveDataJson.toTree(new FlashlightProfile().toSaveData()));
             }
+            if (model == SonarProfile.class || model == FlashlightProfile.class) {
+                if (!node.has("origin_x_m")) node.addChild("origin_x_m", new JsonValue(0f));
+                if (!node.has("origin_y_m")) node.addChild("origin_y_m", new JsonValue(0f));
+            }
             if ((model == SonarProfile.class || model == FlashlightProfile.class) && !node.has("player_rgb"))
                 node.addChild("player_rgb", SaveDataJson.toTree(new SonarProfile().player.toSaveData()));
+            if (model == FlashlightProfile.class && !node.has("mouse_aim"))
+                node.addChild("mouse_aim", new JsonValue(false));
             if (model == FlashlightProfile.class && !node.has("map_interval_seconds"))
                 node.addChild("map_interval_seconds", new JsonValue(new FlashlightProfile().mapInterval));
             if (model == SonarProfile.class && !node.has("propagation_m_per_second")) {

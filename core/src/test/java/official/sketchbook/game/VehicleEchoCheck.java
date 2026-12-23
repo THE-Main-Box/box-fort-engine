@@ -48,6 +48,39 @@ final class VehicleEchoCheck {
             var profile = new SonarProfile();
             scan.capture(emitter, false, profile, echoes);
             assert echoes.lineCount() == 12 && echoes.extent() == 9;
+            assert Math.abs(scan.vertices[242] - 1) < .001f;
+            var light = new official.sketchbook.game.world_gen.serialization.inventory.FlashlightProfile();
+            light.arc = 90;
+            scan.capture(emitter, false, light, null);
+            assert Math.abs(scan.vertices[62] - 2) < .001f;
+            assert scan.samples.cell(30, 20) == official.sketchbook.game.components_related.detection.DetectionGrid.Contact.MOVABLE;
+            emitter.setTransform(2, 0, 0);
+            profile.range = 8;
+            scan.capture(emitter, false, profile, echoes);
+            assert scan.vertices[242] > 9.9f;
+            // Start between sections, with a real wall beyond the hull boundary.
+            emitter.setTransform(4, 0, 0);
+            var wall = world.createBody(new BodyDef());
+            var shape = new PolygonShape();
+            shape.setAsBox(.05f, .5f);
+            var door = wall.createFixture(shape, 0);
+            shape.dispose();
+            wall.setTransform(6, 0, 0);
+            scan.capture(emitter, false, profile, echoes);
+            assert Math.abs(scan.vertices[242] - 5.95f) < .001f;
+            var switcher = new official.sketchbook.engine.components.objects.TangibleSwitchComponent(
+                door.getFilterData().maskBits, true, List.of(door));
+            switcher.setTangible(false);
+            switcher.updateTangibleState();
+            scan.capture(emitter, false, profile, echoes);
+            assert scan.vertices[242] > 11.9f;
+            switcher.setTangible(true);
+            switcher.updateTangibleState();
+            scan.capture(emitter, false, profile, echoes);
+            assert Math.abs(scan.vertices[242] - 5.95f) < .001f;
+            world.destroyBody(wall);
+            emitter.setTransform(0, 0, 0);
+            profile.range = 4;
             world.destroyJoint(joint);
             assert echoes.lineCount() == 12;
             scan.capture(emitter, false, profile, echoes);
@@ -57,6 +90,12 @@ final class VehicleEchoCheck {
             profile.range = .25f;
             scan.capture(emitter, false, profile, echoes);
             assert echoes.lineCount() == 8 && Math.abs(echoes.extent() - 4.5f) < .001f;
+            emitter.setTransform(2, 0, (float) Math.PI / 2);
+            profile.originX = .1f;
+            profile.originY = .05f;
+            scan.capture(emitter, true, profile, echoes);
+            assert Math.abs(scan.vertices[0] - 1.95f) < .001f;
+            assert Math.abs(scan.vertices[1] + .1f) < .001f;
         } finally {
             RayCastPool.getInstance(world).dispose();
             world.dispose();

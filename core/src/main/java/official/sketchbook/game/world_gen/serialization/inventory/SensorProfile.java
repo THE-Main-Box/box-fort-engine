@@ -15,6 +15,8 @@ public class SensorProfile implements EmbeddedSaveData {
         }
     }
 
+    @SaveField(value = "origin_x_m", required = false) public float originX;
+    @SaveField(value = "origin_y_m", required = false) public float originY;
     @SaveField("range_m") public float range = 4;
     @SaveField("arc_degrees") public float arc = 360;
     @SaveField("offset_degrees") public float offset;
@@ -27,7 +29,7 @@ public class SensorProfile implements EmbeddedSaveData {
 
     public void validate() {
         if (!(range > 0 && range <= 1000 && arc > 0 && arc <= 360 && opacity >= 0 && opacity <= 1)
-            || !Float.isFinite(offset))
+            || !Float.isFinite(offset) || !Float.isFinite(originX) || !Float.isFinite(originY))
             throw new IllegalArgumentException("Invalid sensor range, arc or opacity");
         effect.validate();
         player.validate();

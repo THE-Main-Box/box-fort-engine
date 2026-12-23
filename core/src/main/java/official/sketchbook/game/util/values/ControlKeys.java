@@ -4,17 +4,30 @@ import com.badlogic.gdx.Input;
 
 public class ControlKeys {
 
-    public static int dir_up = Input.Keys.UP;
-    public static int dir_down = Input.Keys.DOWN;
+    public static int dir_up = Input.Keys.W;
+    public static int dir_down = Input.Keys.S;
 
-    public static int dir_left = Input.Keys.LEFT;
-    public static int dir_right = Input.Keys.RIGHT;
+    public static int dir_left = Input.Keys.A;
+    public static int dir_right = Input.Keys.D;
 
     public static int jump = Input.Keys.SPACE;
 
-    public static int recharge = Input.Keys.D;
+    public static int recharge = Input.Keys.R;
 
     public static int interact = Input.Keys.E;
+
+    private static int primaryButton = Input.Buttons.LEFT;
+
+    public static void setPrimaryButton(int button) {
+        if (button != Input.Buttons.LEFT && button != Input.Buttons.RIGHT)
+            throw new IllegalArgumentException("Primary mouse button must be LEFT or RIGHT");
+        primaryButton = button;
+    }
+
+    public static int primaryButton() { return primaryButton; }
+    public static int secondaryButton() {
+        return primaryButton == Input.Buttons.LEFT ? Input.Buttons.RIGHT : Input.Buttons.LEFT;
+    }
 
     public static int use = Input.Keys.F;
     public static int secondaryUse = Input.Keys.R;

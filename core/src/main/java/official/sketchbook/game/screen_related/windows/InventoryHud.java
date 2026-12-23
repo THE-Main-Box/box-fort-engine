@@ -9,6 +9,8 @@ import com.badlogic.gdx.utils.Align;
 import com.badlogic.gdx.utils.viewport.ExtendViewport;
 import official.sketchbook.Main;
 import official.sketchbook.game.items.Sonar;
+import official.sketchbook.game.items.Flashlight;
+import official.sketchbook.game.items.GrapplingHook;
 import official.sketchbook.game.items.Sensor;
 import official.sketchbook.game.components_related.detection.DetectionGrid;
 import official.sketchbook.engine.world_gen.blueprint.BlueprintImages;
@@ -36,6 +38,8 @@ public final class InventoryHud extends MenuPanel {
     public InventoryHud(Main app) {
         super(app, new ExtendViewport(800, 480), 12);
     }
+
+    public boolean overSensorPanel() { return mapPanel.containsPointer(stage.getViewport()); }
 
     private void box(float x, float y, float w, float h, Color color) {
         batch.setColor(color);
@@ -75,7 +79,7 @@ public final class InventoryHud extends MenuPanel {
             drawMap(sensor, mapPanel.left, mapPanel.top);
         }
         boolean utility = inventory.page() < 0;
-        boolean compact = utility && inventory.size(true) <= 3;
+        boolean compact = utility && inventory.size(true) <= 4;
         if (target != null) {
             float bottom = compact ? (inventory.size(true) == 0 ? 50 : 69) : 98;
             if (compact && !inventory.notice().isEmpty()) bottom += 22;
@@ -163,6 +167,13 @@ public final class InventoryHud extends MenuPanel {
     private String utilityHint(InventoryComponent inventory, Sensor sensor) {
         String store = "Shift+1-9 Guardar";
         if (inventory.selected() == null) return "Número  Selecionar     " + store;
+        if (inventory.current() instanceof GrapplingHook hook)
+            return hook.active() ? key(ControlKeys.use) + " / " + key(ControlKeys.jump) + " Soltar   " + key(ControlKeys.dir_up)
+                + " Recolher   " + key(ControlKeys.dir_down) + " Estender   " + number(hook.length()) + " m"
+                : "Mire com o mouse    " + key(ControlKeys.use) + " Disparar    " + key(ControlKeys.store) + " Mochila";
+        if (sensor instanceof Flashlight lamp)
+            return actionHint(sensor) + key(ControlKeys.secondaryUse) + (lamp.profile().mouseAim ? " Fixar" : " Mirar com mouse")
+                + "    " + key(ControlKeys.unselect) + " Desmarcar    " + key(ControlKeys.store) + " Mochila";
         return actionHint(sensor) + key(ControlKeys.unselect) + " Desmarcar    "
             + key(ControlKeys.store) + " Mochila    " + store;
     }
@@ -236,7 +247,8 @@ public final class InventoryHud extends MenuPanel {
         else if (!inside) status = "Fora do mapa";
         else if (sensor instanceof Sonar sonar) status = !sonar.scanned() ? "Aguardando pulso"
             : sonar.cooldown() > 0 ? number(sonar.cooldown()) + " s" : "Último pulso";
-        else status = sensor.active() ? "Iluminando" : "Desligada";
+        else status = (sensor.active() ? "Ligada" : "Desligada")
+            + (sensor instanceof Flashlight lamp && lamp.profile().mouseAim ? " / Mouse" : " / Fixa");
         text("//", x + 4, bottom - 4, 18, Align.center, ACCENT);
         text(status, x + 22, bottom - 4, size - 21, Align.center, sensor.blocked() ? WARN : MUTED);
     }

@@ -6,7 +6,7 @@ import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveD
 
 public final class ItemBlueprint implements EmbeddedSaveData {
     @SerializedEnum(single = "item_behavior")
-    public enum Behavior { STORED, SONAR, FLASHLIGHT }
+    public enum Behavior { STORED, SONAR, FLASHLIGHT, GRAPPLING_HOOK }
 
     @SaveField(identifier = true) public String id = "item";
     @SaveField public String name = "Item";
@@ -19,6 +19,7 @@ public final class ItemBlueprint implements EmbeddedSaveData {
     @SaveField public boolean active;
     @SaveField(required = false) public SonarProfile sonar;
     @SaveField(required = false) public FlashlightProfile flashlight;
+    @SaveField(required = false) public GrappleProfile grapple;
     @SaveField("pulse_cost") public float pulseCost;
 
     public static ItemBlueprint preset(String type) {
@@ -34,6 +35,11 @@ public final class ItemBlueprint implements EmbeddedSaveData {
             item.category = "tool";
             item.behavior = Behavior.FLASHLIGHT;
             item.flashlight = new FlashlightProfile();
+        } else if ("Grappling Hook".equals(type)) {
+            item.category = "tool";
+            item.name = "Gancho";
+            item.behavior = Behavior.GRAPPLING_HOOK;
+            item.grapple = new GrappleProfile();
         }
         return item;
     }
@@ -56,6 +62,9 @@ public final class ItemBlueprint implements EmbeddedSaveData {
         } else if (behavior == Behavior.FLASHLIGHT) {
             if (flashlight == null) flashlight = new FlashlightProfile();
             flashlight.validate();
+        } else if (behavior == Behavior.GRAPPLING_HOOK) {
+            if (grapple == null) grapple = new GrappleProfile();
+            grapple.validate();
         }
     }
 }

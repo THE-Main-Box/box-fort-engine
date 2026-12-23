@@ -1,7 +1,7 @@
 package official.sketchbook.game.screen_related.windows;
 
 import com.badlogic.gdx.Gdx;
-import com.badlogic.gdx.Input;
+import official.sketchbook.game.util.values.ControlKeys;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.viewport.Viewport;
@@ -14,12 +14,18 @@ final class SensorPanel {
     private float right = Float.NaN, fromTop;
     float left, top, size;
 
+    boolean containsPointer(Viewport viewport) {
+        viewport.unproject(pointer.set(Gdx.input.getX(), Gdx.input.getY()));
+        return size > 0 && pointer.x >= left && pointer.x <= left + size + 14
+            && pointer.y <= top && pointer.y >= top - size - 37;
+    }
+
     void layout(Viewport viewport, float defaultX, float defaultTop) {
         float width = viewport.getWorldWidth(), height = viewport.getWorldHeight();
         float anchor = Float.isNaN(right) ? defaultX + 178 : width - right;
         top = Float.isNaN(right) ? defaultTop : height - fromTop;
         viewport.unproject(pointer.set(Gdx.input.getX(), Gdx.input.getY()));
-        if (!Gdx.input.isButtonPressed(Input.Buttons.LEFT)) moving = resizing = false;
+        if (!Gdx.input.isButtonPressed(ControlKeys.primaryButton())) moving = resizing = false;
         if (moving) {
             anchor = pointer.x + offsetX;
             top = pointer.y + offsetY;
@@ -38,7 +44,7 @@ final class SensorPanel {
             fromTop = height - top;
             preferred = size;
         }
-        if (!Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) return;
+        if (!Gdx.input.isButtonJustPressed(ControlKeys.primaryButton())) return;
         if (pointer.x < left || pointer.x > anchor) return;
         if (pointer.y <= top && pointer.y >= top - 19) {
             moving = true;

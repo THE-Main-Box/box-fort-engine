@@ -9,6 +9,8 @@ import official.sketchbook.game.components_related.interfaces.interaction.Climba
 import official.sketchbook.game.components_related.interfaces.interaction.ProximityInteractableObjectII;
 import official.sketchbook.game.components_related.movement.ClimbMotion;
 import official.sketchbook.game.util.values.ControlKeys;
+import official.sketchbook.game.items.GrapplingHook;
+import official.sketchbook.game.items.AnchoredTool;
 
 import static official.sketchbook.PhysicsConfiguration.toMeters;
 
@@ -23,9 +25,19 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
     private boolean upPressed, downPressed, leftPressed, rightPressed;
     private int lastHorizontal;
     private boolean inputEnabled = true;
+    private final EquipmentButtons buttons = new EquipmentButtons();
+
+    public void updateMouseButtons(boolean allowPress) {
+        if (inputEnabled) buttons.update(Gdx.input, allowPress);
+    }
+
+    @Override protected boolean isBindingPressed(int key) {
+        return buttons.pressed(key, super.isBindingPressed(key));
+    }
 
     public void setInputEnabled(boolean enabled) {
         if (inputEnabled && !enabled) {
+            buttons.clear();
             player.getInventoryC().cancelInput();
             support = null;
             terminalRequest = null;
@@ -96,17 +108,22 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
         }
     }
 
+    private boolean hooked() {
+        return player.getInventoryC().current() instanceof GrapplingHook hook && hook.active();
+    }
+
     public void up(boolean pressed) {
         upPressed = pressed;
-        if (pressed && support == null) climb(player.getTriggerC().nearest(Climbable.class));
+        if (pressed && support == null && !hooked()) climb(player.getTriggerC().nearest(Climbable.class));
     }
 
     public void down(boolean pressed) {
         downPressed = pressed;
-        if (pressed && support == null) climb(player.getTriggerC().nearest(Climbable.class));
+        if (pressed && support == null && !hooked()) climb(player.getTriggerC().nearest(Climbable.class));
     }
 
     public void jump(boolean pressed) {
+        if (pressed && player.getInventoryC().current() instanceof AnchoredTool<?> tool) tool.detach();
         if (pressed && support != null) {
             var current = support;
             support = null;
@@ -137,7 +154,13 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
 
         int x = leftPressed && rightPressed ? lastHorizontal : direction(leftPressed, rightPressed);
         if (x != 0) player.getTransform().mirrorX = x < 0;
-
+        var inventory = player.getInventoryC();
+        boolean onCable = hooked();
+        if (onCable) {
+            support = null;
+            var hook = (GrapplingHook) inventory.current();
+            hook.setCableInput(inventory.page() < 0 ? direction(upPressed, downPressed) : 0);
+        }
         if (support != null) {
             int climbDirection = direction(downPressed,upPressed);
             if ((x != 0 && climbDirection == 0) || !support.canInteract() || !player.getTriggerC().inRange(support)) support = null;
@@ -149,7 +172,7 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
                 support = null;
             }
         }
-        int y = downPressed ? -1 : 0;
+        int y = downPressed && !onCable ? -1 : 0;
         if (player.getLiquidInteractionC().isInLiquid() && !canSwimUp()) {
             var axis = player.getMoveC().dataComponent.yAxis;
             if (axis.velocity > 0) {
@@ -160,7 +183,7 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
             }
         }
         player.applyMovementInput(x, y);
-        if (!player.getLiquidInteractionC().isSubmergedAtLeast(.5f)
+        if (!onCable && !player.getLiquidInteractionC().isSubmergedAtLeast(.5f)
             && !Boolean.TRUE.equals(keyStates.get(ControlKeys.jump)))
             player.getStepUpC().request(x, direction(downPressed, upPressed));
     }

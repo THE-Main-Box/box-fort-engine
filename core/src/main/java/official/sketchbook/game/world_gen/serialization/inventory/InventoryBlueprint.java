@@ -33,6 +33,7 @@ public final class InventoryBlueprint implements EmbeddedSaveData {
         sonar.selected = true;
         bp.utility.items.add(sonar);
         bp.utility.items.add(ItemBlueprint.preset("Lanterna"));
+        bp.utility.items.add(ItemBlueprint.preset("Grappling Hook"));
         return bp;
     }
 

@@ -294,6 +294,8 @@ public final class InspectorWindow extends DockedWindow {
             if (page.node().has("item_behavior")) {
                 var type = page.node().getString("item_behavior");
                 if ((key.equals("sonar") || key.equals("pulse_cost")) && !type.equals("SONAR")) continue;
+                if (key.equals("grapple") && !type.equals("GRAPPLING_HOOK")) continue;
+                if (key.equals("active") && type.equals("GRAPPLING_HOOK")) continue;
                 if (key.equals("flashlight") && !type.equals("FLASHLIGHT")) continue;
                 if (key.equals("selected") && (!document.utilityItem(page.node()) || type.equals("STORED"))) continue;
                 if (key.equals("active") && !page.node().getBoolean("selected", false)) continue;
