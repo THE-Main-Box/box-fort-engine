@@ -6,6 +6,7 @@ import official.sketchbook.game.components_related.interfaces.inventory.Inventor
 import official.sketchbook.engine.dataSavingSys.SaveMapper;
 import official.sketchbook.game.components_related.interfaces.survival.SurvivalMetrics;
 import official.sketchbook.game.components_related.survival.SurvivalMetricsComponent;
+import official.sketchbook.game.items.GrapplingHook;
 import official.sketchbook.game.world_gen.serialization.player.PlayerState;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.math.Vector2;
@@ -34,7 +35,6 @@ import official.sketchbook.game.components_related.interfaces.physics.RoomGround
 import official.sketchbook.game.components_related.interfaces.vehicle.SubmarinePassenger;
 import official.sketchbook.game.components_related.movement.JumpComponent;
 import official.sketchbook.game.components_related.physics.RayCastGroundDetectionComponent;
-import official.sketchbook.game.components_related.physics.StepUpComponent;
 import official.sketchbook.game.components_related.physics.liquid.PhysicalLiquidInteractionComponent;
 import official.sketchbook.game.components_related.player.PlayerAnimationControllerComponent;
 import official.sketchbook.game.components_related.player.PlayerControllerComponent;
@@ -42,7 +42,6 @@ import official.sketchbook.game.components_related.vehicle.passenger.VehiclePass
 import official.sketchbook.game.util.constants.WorldConstants;
 import official.sketchbook.game.util.enumerators.ObjectType;
 
-import static official.sketchbook.DebugConfiguration.jump_from_water;
 import static official.sketchbook.game.components_related.player.PlayerAnimationInitializerComponent.initAnimations;
 import static official.sketchbook.game.util.path.GameAssetsPaths.EntitiesAssetsPaths.PLAYER_SHEET_PATH;
 
@@ -79,24 +78,22 @@ public class Player extends AnimatedRenderableRoomGameObject
     @Override
     public InventoryComponent getInventoryC() { return inventory; }
 
-    private final StepUpComponent stepUp = new StepUpComponent(this::getBody);
-    public StepUpComponent getStepUpC() { return stepUp; }
-
     private PlayerControllerComponent controllerC;
     /// Componente de movimento
     private MovementComponent moveC;
-    /// Componente de aplica��o de movimento ao corpo f�sico
+    /// Componente de aplicação de movimento ao corpo físico
     private MovableObjectPhysicsComponent physicsC;
-    /// Componente de detec��o de colis�o com rayCast
+    /// Componente de detecção de colisão com rayCast
     private RayCastGroundDetectionComponent groundDetection;
     /// Componente de pulo
     private JumpComponent jumpC;
+    /// Componente de step-up e correção de batida de cabeça
 
     private PhysicalLiquidInteractionComponent liquidInteractionC;
 
     private InteractTriggerComponent triggerC;
 
-    /// Corpo f�sico
+    /// Corpo físico
     private Body body;
 
     public String blueprintName;
@@ -112,12 +109,12 @@ public class Player extends AnimatedRenderableRoomGameObject
         float width,
         float height,
         boolean mirrorX,
-        boolean mirrorY
+        boolean mirrorY, RoomObjectScope scope
     ) {
         super(
             worldDataManager,
             ownerRoom,
-            SCOPE,
+            scope,
             x,
             y,
             z,
@@ -144,10 +141,15 @@ public class Player extends AnimatedRenderableRoomGameObject
         componentManager.add(inventory, true, false);
         initAnimationControllerComponent();
         initJumpComponent();
-        componentManager.add(stepUp, true, true);
         initRenderingComponent();
         initGroundDetectionComponent();
         initTriggerComponent();
+        // depois de movimento, física e pulo
+    }
+
+    /** Corpo do veículo em que o player está, ou null fora dele. */
+    private Body getReferenceBody() {
+        return null; // TODO: ligar ao VehiclePassengerPhysicsComponent
     }
 
     private void initTriggerComponent() {
@@ -328,10 +330,9 @@ public class Player extends AnimatedRenderableRoomGameObject
         return jumpC;
     }
 
-
     @Override
     public boolean canJump() {
-        return liquidInteractionC.isInLiquid() || jumpC.isCoyoteJumpAvailable() || isOnGround();
+        return liquidInteractionC.isInLiquid() || jumpC.isCoyoteJumpAvailable() || isOnGround() ;
     }
 
     @Override
@@ -404,6 +405,10 @@ public class Player extends AnimatedRenderableRoomGameObject
     public void setForcedNeutralMass(boolean forcedNeutralMass) {
         this.forcedNeutralMass = forcedNeutralMass;
         this.liquidInteractionC.setForceNeutralFloatEffect(forcedNeutralMass);
+    }
+
+    public boolean isHooked() {
+        return getInventoryC().current() instanceof GrapplingHook hook && hook.active();
     }
 
     @Override

@@ -1,5 +1,6 @@
 package official.sketchbook.game.world_gen.serialization.vehicle.submarine;
 
+import official.sketchbook.engine.util.enumerators.RoomObjectScope;
 import official.sketchbook.engine.world_gen.blueprint.embedded.PaletteColor;
 import official.sketchbook.engine.dataSavingSys.SaveType;
 import official.sketchbook.engine.dataSavingSys.Editable;
@@ -23,6 +24,7 @@ import static official.sketchbook.PhysicsConfiguration.toPixels;
 @Editable(kind = Editable.Kind.BLUEPRINT, name = "Submarine")
 @SaveType(SubmarineBlueprint.TYPE_KEY)
 public class SubmarineBlueprint implements EmbeddedSaveData {
+    @SaveField(value = "room_scope", required = false) public RoomObjectScope scope = Submarine.SCOPE;
     public static final String TYPE_KEY = "submarine_blueprint";
     @SaveField(identifier = true)
     public String tag;
@@ -67,6 +69,7 @@ public class SubmarineBlueprint implements EmbeddedSaveData {
                 toPixels(position.x - origin.x), toPixels(position.y - origin.y)));
         }
         var result = new SubmarineBlueprint(submarine.getName(), nodes);
+        result.scope = submarine.roomScope;
         result.palette.addAll(submarine.palette);
         return result;
     }
@@ -74,7 +77,7 @@ public class SubmarineBlueprint implements EmbeddedSaveData {
     @OnInstantiate
     public Submarine instantiate(PhysicalGameObjectDataManager manager, PlayableRoom room, Vector2 spawn) {
         List<SubmarineNode> sections = toSubmarineNodes(manager.getPhysicsWorld(), spawn.x, spawn.y);
-        Submarine submarine = new Submarine(tag, manager, room, sections);
+        Submarine submarine = new Submarine(tag, manager, room, sections, scope);
         submarine.palette.addAll(palette);
         for (var section : sections) section.drawing.applyPalette(palette);
         var byId = new HashMap<String, VehicleBaseComponent>();

@@ -1,11 +1,13 @@
 package official.sketchbook.game.gameObject_related.liquid.model;
 
+import official.sketchbook.engine.util.enumerators.RoomObjectScope;
 import com.badlogic.gdx.graphics.Color;
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.util.serialization.instantiation.EmbeddedSaveData;
 import official.sketchbook.engine.util.exceptions.LocalToPersistenceDataCoherenceException;
 
 public class LiquidData {
+    public RoomObjectScope scope = RoomObjectScope.LOCAL;
 
     /// Nome do liquido
     public final String name;

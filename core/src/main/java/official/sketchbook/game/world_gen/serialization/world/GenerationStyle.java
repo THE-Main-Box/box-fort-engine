@@ -1,5 +1,6 @@
 package official.sketchbook.game.world_gen.serialization.world;
 
+import official.sketchbook.engine.util.enumerators.RoomObjectScope;
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.dataSavingSys.SaveMapper;
 import official.sketchbook.engine.dataSavingSys.SaveType;
@@ -104,6 +105,7 @@ public abstract class GenerationStyle {
 
     @SaveType("liquid")
     public static final class Liquid extends GenerationStyle {
+        @SaveField(value = "room_scope", required = false) public RoomObjectScope scope = RoomObjectScope.LOCAL;
         @SaveField("tile_id") public int tileId;
         @SaveField public int id;
         @SaveField(identifier = true) public String name;
@@ -125,6 +127,7 @@ public abstract class GenerationStyle {
             if (tileId == 0) throw new LocalToPersistenceDataCoherenceException("Tile 0 reservada para vazio");
             var liquid = new LiquidData(name, id, density, drag, propagationSpeed, waveDamping,
                 waveImpactMultiplier, red, green, blue, opacity, gradient, viscosity);
+            liquid.scope = scope;
             return new Bound(new LiquidGenerationStrategy(manager, liquid, tileId, pixels, dynamicSurface), Set.of(tileId));
         }
     }

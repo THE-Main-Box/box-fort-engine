@@ -58,6 +58,7 @@ public final class EnumCatalog {
     private final Map<String, Field> fields = new LinkedHashMap<>();
 
     public EnumCatalog() {
+        register(official.sketchbook.engine.util.enumerators.RoomObjectScope.class, e -> 0);
         register(ItemBlueprint.Behavior.class, e -> 0);
         register(official.sketchbook.game.world_gen.serialization.world.RoomMode.class, e -> 0);
         register(ObjectType.class, e -> 0);

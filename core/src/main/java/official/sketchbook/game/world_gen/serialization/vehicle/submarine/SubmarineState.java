@@ -17,6 +17,7 @@ public class SubmarineState {
     // Zero indica a sala ativa no início da sessão (compatibilidade com saves antigos).
     @SaveField(value = "world_file", required = false) public String worldFile;
     @SaveField(value = "room_id", required = false) public int roomId;
+    @SaveField(value = "spawn_point", required = false) public String spawnPoint = "";
     @SaveField public SubmarineBlueprint submarine;
     @SaveField("spawn_x") public float spawnX;
     @SaveField("spawn_y") public float spawnY;

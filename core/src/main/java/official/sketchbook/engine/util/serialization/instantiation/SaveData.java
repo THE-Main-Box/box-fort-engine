@@ -183,11 +183,8 @@ public class SaveData {
             instance.load(data);
             return instance;
         } catch (Exception e) {
-            throw new SaveDataException(
-                key,
-                "falha ao carregar embedded " + type.getSimpleName()
-            );
-        }
+        throw embeddedFailure(key, type, e);
+    }
     }
 
     public <T extends EmbeddedSaveData> List<T> getEmbeddedList(
@@ -202,10 +199,7 @@ public class SaveData {
                 instance.load(data);
                 result.add(instance);
             } catch (Exception e) {
-                throw new SaveDataException(
-                    key,
-                    "falha ao carregar embedded " + type.getSimpleName()
-                );
+                throw embeddedFailure(key, type, e);
             }
         }
 
@@ -350,6 +344,15 @@ public class SaveData {
     private static String describe(Object v) {
         if (v == null) return "ausente";
         return v.getClass().getSimpleName() + "(" + v + ")";
+    }
+
+    private static SaveDataException embeddedFailure(String key, Class<?> type, Exception cause) {
+        var error = new SaveDataException(
+            key,
+            "falha ao carregar embedded " + type.getSimpleName() + ": " + cause.getMessage()
+        );
+        error.initCause(cause);
+        return error;
     }
 
     // ============================================================

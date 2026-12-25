@@ -109,7 +109,7 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
     }
 
     private boolean hooked() {
-        return player.getInventoryC().current() instanceof GrapplingHook hook && hook.active();
+        return player.isHooked();
     }
 
     public void up(boolean pressed) {
@@ -123,12 +123,20 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
     }
 
     public void jump(boolean pressed) {
-        if (pressed && player.getInventoryC().current() instanceof AnchoredTool<?> tool) tool.detach();
+        if (pressed && player.getInventoryC().current() instanceof AnchoredTool<?> tool) {
+            boolean wasHooked = hooked(); // precisa ser lido antes do detach
+            tool.detach();
+            if (wasHooked) {
+                support = null;
+                player.getJumpC().jumpFromSupport();
+                return;
+            }
+        }
         if (pressed && support != null) {
             var current = support;
             support = null;
             if (current.canInteract() && player.getTriggerC().inRange(current)) {
-                motion.release(player.getBody(),current);
+                motion.release(player.getBody(), current);
                 player.getMoveC().dataComponent.yAxis.resetMovement();
                 player.getJumpC().jumpFromSupport();
                 return;
@@ -184,8 +192,7 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
         }
         player.applyMovementInput(x, y);
         if (!onCable && !player.getLiquidInteractionC().isSubmergedAtLeast(.5f)
-            && !Boolean.TRUE.equals(keyStates.get(ControlKeys.jump)))
-            player.getStepUpC().request(x, direction(downPressed, upPressed));
+            && !Boolean.TRUE.equals(keyStates.get(ControlKeys.jump)));
     }
 
     public boolean canSwimUp() {

@@ -1,5 +1,7 @@
 package official.sketchbook.game.serialization.editor;
 
+import official.sketchbook.engine.world_gen.blueprint.room.SpawnPoint;
+import official.sketchbook.engine.world_gen.blueprint.room.RoomExit;
 import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
 import com.badlogic.gdx.utils.JsonWriter;
@@ -23,6 +25,8 @@ public record EditorCollection(String identifier, List<String> presets,
         List.of("Sonar", "Lanterna", "Grappling Hook"), ItemBlueprint::preset);
 
     static EditorCollection forType(Class<?> element) {
+        if (element == SpawnPoint.class) return new EditorCollection("id", List.of("spawn"), key -> new SpawnPoint());
+        if (element == RoomExit.class) return new EditorCollection("id", List.of("exit"), key -> new RoomExit());
         if (element == ItemBlueprint.class) return ITEMS;
         return element == SurvivalMetricBlueprint.class ? METRICS : null;
     }

@@ -36,11 +36,12 @@ public class Submarine extends BaseRoomGameObject implements
         PlayableRoom ownerRoom,
         List<SubmarineNode> submarineNodeList
     ) {
-        super(
-            worldDataManager,
-            ownerRoom,
-            SCOPE
-        );
+        this(name, worldDataManager, ownerRoom, submarineNodeList, SCOPE);
+    }
+
+    public Submarine(String name, PhysicalGameObjectDataManager worldDataManager, PlayableRoom ownerRoom,
+                     List<SubmarineNode> submarineNodeList, RoomObjectScope scope) {
+        super(worldDataManager, ownerRoom, scope);
 
         this.name = name;
 

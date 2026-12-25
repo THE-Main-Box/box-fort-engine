@@ -10,6 +10,4 @@ public class DebugConfiguration {
     public static boolean show_ray_cast = false;
 
     public static boolean change_of_zoom_allowed = true;
-
-    public static boolean jump_from_water= true;
 }

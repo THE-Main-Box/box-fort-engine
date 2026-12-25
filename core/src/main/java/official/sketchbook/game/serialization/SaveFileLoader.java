@@ -1,5 +1,6 @@
 package official.sketchbook.game.serialization;
 
+import official.sketchbook.engine.util.serialization.persistance.SavableIO;
 import java.util.List;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -37,6 +38,11 @@ public class SaveFileLoader {
     private final List<RoomObjects.Entry> objects = RoomObjects.list(SaveSlots.worldFile(), world.active().id);
     private final Map<Player, String> playerFiles = new IdentityHashMap<>();
 
+    public void replacePlayer(Player previous, Player next) {
+        var file = playerFiles.remove(previous);
+        if (file != null) playerFiles.put(next, file);
+    }
+
     public boolean hasGlobal(RoomState room) {
         return RoomObjects.hasGlobal(objects, worldFile, room.id);
     }
@@ -51,22 +57,30 @@ public class SaveFileLoader {
             if (!entry.in(worldFile, state.id)) continue;
             var data = SaveDataJson.fromJson(entry.original());
             if (entry.kind() == RoomObjects.Kind.PLAYER) {
+                if (playerFiles.values().stream().anyMatch(entry.file().name()::equals)) continue;
                 var player = PlayerState.fromSave(data);
-                var instance = new SaveContext(manager, room).instantiate(player, Player.class);
+                var instance = player.spawnPoint.isBlank()
+                    ? new SaveContext(manager, room).instantiate(player, Player.class)
+                    : state.spawn(player.spawnPoint).spawn(manager, room, player.player, Player.class);
                 playerFiles.put(instance, entry.file().name());
                 if (manager.mainPlayer == null) manager.mainPlayer = instance;
                 else instance.getControllerC().setInputEnabled(false);
             } else if (entry.kind() == RoomObjects.Kind.SUBMARINE) {
                 var vehicle = SaveMapper.document(data, SubmarineState.class);
+                if (!vehicle.spawnPoint.isBlank()) {
+                    var point = state.spawn(vehicle.spawnPoint);
+                    vehicle.spawnX = point.x;
+                    vehicle.spawnY = point.y;
+                }
                 persistence.convertToSubmarine(vehicle, room, entry.file().name());
             }
         }
-        if (defaults && manager.mainPlayer == null) {
+        if (defaults && playerFiles.isEmpty() && state == world.active() && manager.mainPlayer == null) {
             var bp = saveManager.load(SerializationPaths.Blueprints.BP_ENTITIES, PLAYER_FILE, PlayerBlueprint.class);
             manager.mainPlayer = new SaveContext(manager, room, new Vector3(PLAYER_X, PLAYER_Y, 0)).instantiate(bp, Player.class);
             playerFiles.put(manager.mainPlayer, PLAYER_FILE);
         }
-        if (defaults && objects.stream().noneMatch(e -> e.kind() == RoomObjects.Kind.SUBMARINE)) {
+        if (defaults && state == world.active() && objects.stream().noneMatch(e -> e.kind() == RoomObjects.Kind.SUBMARINE)) {
             persistence.loadSubmarineWithFallback(DEFAULT_SUBMARINE, room, SUB_X, SUB_Y);
         }
     }
@@ -74,7 +88,9 @@ public class SaveFileLoader {
     public static WorldSave readWorld(SaveManager saveManager) {
         var world = saveManager.loadOrNull(SerializationPaths.getCurrentSaveFilePath(), SaveSlots.worldFile().name(), WorldSave.class);
         if (world == null && SaveSlots.assembled()) throw new IllegalStateException("World state required");
-        return world != null ? world : initialWorld(saveManager);
+        if (world == null) return initialWorld(saveManager);
+        InitialStates.upgradeCoast(world);
+        return world;
     }
 
     private static WorldSave initialWorld(SaveManager saves) {
@@ -98,6 +114,14 @@ public class SaveFileLoader {
 
     public void saveWorld() {
         world.validate();
+        // Legacy vehicles without an explicit room follow the active room on reload.
+        for (var entry : objects) {
+            if (!entry.implicit() || entry.kind() != RoomObjects.Kind.SUBMARINE || !entry.world().equals(worldFile)) continue;
+            var data = SavableIO.load(SerializationPaths.SaveCategories.vehicles(), entry.file().name());
+            if (data == null || data.getInt("room_id", 0) != 0) continue;
+            data.raw().put("room_id", entry.roomId());
+            SavableIO.save(SerializationPaths.SaveCategories.vehicles(), entry.file().name(), data);
+        }
         saveManager.save(SerializationPaths.getCurrentSaveFilePath(), worldFile, world);
     }
 

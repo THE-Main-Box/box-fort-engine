@@ -1,7 +1,7 @@
 package official.sketchbook.game.world_gen.serialization.player;
 
+import official.sketchbook.engine.util.enumerators.RoomObjectScope;
 import com.badlogic.gdx.math.Vector3;
-import official.sketchbook.game.components_related.physics.StepUpComponent;
 import official.sketchbook.game.components_related.player.BreathingComponent;
 import official.sketchbook.game.world_gen.serialization.inventory.InventoryBlueprint;
 import official.sketchbook.game.world_gen.serialization.survival.SurvivalMetricBlueprint;
@@ -23,6 +23,7 @@ import static official.sketchbook.game.util.constants.WorldConstants.PlayerConst
 @Editable(kind = Editable.Kind.BLUEPRINT, name = "Player")
 @SaveType("player")
 public final class PlayerBlueprint implements EmbeddedSaveData {
+    @SaveField(value = "room_scope", required = false) public RoomObjectScope scope = Player.SCOPE;
     public static final String PLAYER_FILE = "player.json";
 
     @SaveField(required = false, identifier = true) public String name;
@@ -43,16 +44,12 @@ public final class PlayerBlueprint implements EmbeddedSaveData {
     @SaveField(required = false)
     public BreathingComponent.Settings breathing = new BreathingComponent.Settings();
 
-    @SaveField(value = "step_up", required = false)
-    public StepUpComponent.Settings stepUp = new StepUpComponent.Settings();
-
     @Override
     public void load(SaveData data) {
         EmbeddedSaveData.super.load(data);
         SurvivalMetricBlueprint.validateAll(survivalMetrics);
         inventory.validate();
         breathing.validate();
-        stepUp.validate();
     }
 
     public static PlayerBlueprint capture(Player player) {
@@ -60,8 +57,8 @@ public final class PlayerBlueprint implements EmbeddedSaveData {
         var transform = player.getTransform();
         var liquid = player.getLiquidInteractionC();
         bp.survivalMetrics = player.getSurvivalMetricsC().snapshot();
-        bp.stepUp = player.getStepUpC().snapshot();
         bp.breathing = player.getBreathingC().snapshot();
+        bp.scope = player.roomScope;
         bp.inventory = player.getInventoryC().snapshot();
         bp.name = player.blueprintName;
         bp.mirrorX = transform.mirrorX;
@@ -76,9 +73,8 @@ public final class PlayerBlueprint implements EmbeddedSaveData {
 
     @OnInstantiate
     public Player instantiate(PhysicalGameObjectDataManager manager, PlayableRoom room, Vector3 spawn) {
-        var player = new Player(manager, room, spawn.x, spawn.y, spawn.z, rotation, WIDTH, HEIGHT, mirrorX, mirrorY);
+        var player = new Player(manager, room, spawn.x, spawn.y, spawn.z, rotation, WIDTH, HEIGHT, mirrorX, mirrorY, scope);
         player.getSurvivalMetricsC().configure(survivalMetrics);
-        player.getStepUpC().configure(stepUp);
         player.getBreathingC().configure(breathing);
         player.getInventoryC().configure(inventory);
         player.blueprintName = name;
