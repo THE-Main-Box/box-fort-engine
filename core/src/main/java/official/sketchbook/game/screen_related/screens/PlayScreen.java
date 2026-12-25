@@ -105,12 +105,18 @@ public final class PlayScreen extends BaseScreen {
 
     }
 
+    public void syncActiveRoom() {
+        if (worldManager != rooms.active()) bindRoom();
+    }
+
     private void bindRoom() {
         worldManager = rooms.active();
         var room = worldManager.getCurrentRoom();
         worldManager.setGameCamera(gameCameraManager);
         gameCameraManager.updateRoomLimits(room.roomWidthPx, room.roomHeightPx);
-        gameCameraManager.getCamera().position.set(room.roomWidthPx / 2f, room.roomHeightPx / 2f, 0);
+        var focus = worldManager.mainPlayer;
+        if (focus == null) gameCameraManager.getCamera().position.set(room.roomWidthPx / 2f, room.roomHeightPx / 2f, 0);
+        else gameCameraManager.getCamera().position.set(focus.getTransform().pos.x, focus.getTransform().pos.y, 0);
         gameCameraManager.getCamera().update();
         freeCamera = worldManager.mainPlayer == null;
         worldManager.setTrackingPlayer(!freeCamera);

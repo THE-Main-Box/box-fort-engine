@@ -31,10 +31,10 @@ public final class RoomObjects {
     }
 
     public static boolean hasGlobal(List<Entry> entries, String world, int room) {
-        return entries.stream().anyMatch(e -> e.kind.scope == RoomObjectScope.GLOBAL && e.in(world, room));
+        return entries.stream().anyMatch(e -> e.scope == RoomObjectScope.GLOBAL && e.in(world, room));
     }
 
-    public record Entry(FileHandle file, String original, String world, int roomId, Kind kind, boolean implicit) {
+    public record Entry(FileHandle file, String original, String world, int roomId, Kind kind, RoomObjectScope scope, boolean implicit) {
         public boolean in(String filename, int id) {
             return roomId == id && world.equals(filename);
         }
@@ -66,7 +66,9 @@ public final class RoomObjects {
                 int id = data.getInt("room_id", 0);
                 boolean implicit = id == 0;
                 if (implicit && owner.equals(file.name())) id = initialRoom == 0 ? DETACHED : initialRoom;
-                entries.add(new Entry(item, original, owner, id, kind, implicit));
+                var bp = data.getSaveDataOrNull(kind == Kind.PLAYER ? "player" : "submarine");
+                var scope = RoomObjectScope.valueOf((bp == null ? data : bp).getString("room_scope", kind.scope.name()));
+                entries.add(new Entry(item, original, owner, id, kind, scope, implicit));
             }
         }
         return entries;

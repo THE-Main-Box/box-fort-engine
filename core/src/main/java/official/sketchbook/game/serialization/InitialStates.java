@@ -1,5 +1,6 @@
 package official.sketchbook.game.serialization;
 
+import official.sketchbook.game.world_gen.serialization.world.CoastalPassage;
 import com.badlogic.gdx.Gdx;
 import official.sketchbook.game.world_gen.serialization.world.RoomState;
 import official.sketchbook.engine.dataSavingSys.SaveMapper;
@@ -20,7 +21,23 @@ public final class InitialStates {
     public static WorldSave world(RoomBlueprint blueprint) {
         var world = new WorldSave();
         world.add(room(blueprint));
+        if (world.active().blueprintId == CoastalPassage.FLOODED) {
+            var beach = Gdx.files.internal("world/beach.json").readString("UTF-8");
+            world.add(room(SaveMapper.document(SaveDataJson.fromJson(beach), RoomBlueprint.class)));
+        }
+        completeCoast(world);
         return world;
+    }
+
+    public static void upgradeCoast(WorldSave world) {
+        if (world.rooms.stream().anyMatch(r -> r.legacyLayout && r.blueprintId == CoastalPassage.BEACH))
+            completeCoast(world);
+    }
+
+    public static void completeCoast(WorldSave world) {
+        if (world.rooms.size() == 1 && world.active().blueprintId == CoastalPassage.BEACH)
+            world.add(room(null));
+        CoastalPassage.connect(world);
     }
 
     public static RoomState room(RoomBlueprint blueprint) {

@@ -21,7 +21,6 @@ import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
 import official.sketchbook.game.gameObject_related.liquid.util.LiquidRegion;
 import official.sketchbook.engine.obj_tree.BaseRoomGameObject;
 import official.sketchbook.game.util.enumerators.ObjectType;
-import official.sketchbook.engine.util.enumerators.RoomObjectScope;
 import official.sketchbook.engine.util.helper.body.BodyCreatorHelper;
 import official.sketchbook.engine.util.helper.body.FixtureData;
 import official.sketchbook.engine.util.helper.object.GameObjectTag;
@@ -62,7 +61,7 @@ public class RoomLiquid extends BaseRoomGameObject implements Liquid, PreUpdatab
         super(
             worldDataManager,
             ownerRoom,
-            RoomObjectScope.LOCAL
+            data.scope
         );
 
         this.liquidData = data;

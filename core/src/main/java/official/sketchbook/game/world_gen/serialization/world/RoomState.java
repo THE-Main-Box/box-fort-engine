@@ -1,5 +1,7 @@
 package official.sketchbook.game.world_gen.serialization.world;
 
+import official.sketchbook.engine.world_gen.blueprint.room.SpawnPoint;
+import official.sketchbook.engine.world_gen.blueprint.room.RoomExit;
 import official.sketchbook.engine.dataSavingSys.SaveField;
 import official.sketchbook.engine.dataSavingSys.SaveMapper;
 import official.sketchbook.engine.dataSavingSys.SaveType;
@@ -25,6 +27,13 @@ public final class RoomState implements EmbeddedSaveData {
     @SaveField(value = "room_mode", required = false) public RoomMode mode = RoomMode.INACTIVE;
     @SaveField(value = "force_inactive", required = false) public boolean forceInactive;
 
+    public boolean legacyLayout;
+
+    @Override public void load(SaveData data) {
+        legacyLayout = !data.has("exits") && !data.has("spawn_points");
+        EmbeddedSaveData.super.load(data);
+    }
+
     /** A simulação automática não altera o modo escolhido no arquivo. */
     public RoomMode effectiveMode(boolean hasGlobal) {
         if (mode == RoomMode.ACTIVE) return mode;
@@ -35,6 +44,8 @@ public final class RoomState implements EmbeddedSaveData {
     @SaveField(value = "blueprint_id", required = false) public int blueprintId;
 
     @SaveField public int version = 1;
+    @SaveField(value = "spawn_points", required = false) public java.util.List<SpawnPoint> spawns = new java.util.ArrayList<>();
+    @SaveField(required = false) public java.util.List<RoomExit> exits = new java.util.ArrayList<>();
     @SaveField public int id;
     @SaveField(identifier = true) public String name;
     @SaveField("tile_size") public int tileSize;
@@ -42,7 +53,23 @@ public final class RoomState implements EmbeddedSaveData {
     @SaveField public GridChunks grid;
     @SaveField public List<SaveData> generators = new ArrayList<>();
 
+    public SpawnPoint spawn(String key) {
+        for (var spawn : spawns) if (spawn.id.equals(key)) return spawn;
+        throw new IllegalArgumentException("Unknown spawn " + key + " in room " + id);
+    }
+
     public void validate() {
+        var names = new HashSet<String>();
+        for (var point : spawns)
+            if (point.id.isBlank() || !names.add(point.id) || !Float.isFinite(point.z)
+                || !(point.x >= 0 && point.y >= 0 && point.x < grid.width()*tileSize && point.y < grid.height()*tileSize))
+                throw new IllegalArgumentException("Invalid spawn " + point.id);
+        names.clear();
+        for (var exit : exits)
+            if (exit.id.isBlank() || !names.add(exit.id) || exit.targetRoom <= 0 || exit.targetSpawn.isBlank()
+                || !(exit.x >= 0 && exit.y >= 0 && exit.width > 0 && exit.height > 0
+                && exit.x + exit.width <= grid.width()*tileSize && exit.y + exit.height <= grid.height()*tileSize))
+                throw new IllegalArgumentException("Invalid exit " + exit.id);
         validateDimensions();
         var definitions = definitions(null);
         var decoded = grid.decode();
@@ -68,6 +95,8 @@ public final class RoomState implements EmbeddedSaveData {
             throw new LocalToPersistenceDataCoherenceException("A grid exige um estilo por camada");
         }
         if (bp.generators != null) generators = new ArrayList<>(bp.generators);
+        spawns = new ArrayList<>(bp.spawns);
+        exits = new ArrayList<>(bp.exits);
         blueprintId = bp.id;
         name = bp.name;
         styles = bp.layerGenerationStyles.clone();
@@ -101,6 +130,8 @@ public final class RoomState implements EmbeddedSaveData {
 
     public RoomBlueprint toBlueprint() {
         var bp = new RoomBlueprint(blueprintId, name, grid.width(), grid.height(), styles.clone(), grid.decompress());
+        bp.spawns = new ArrayList<>(spawns);
+        bp.exits = new ArrayList<>(exits);
         bp.generators = new ArrayList<>(generators);
         return bp;
     }

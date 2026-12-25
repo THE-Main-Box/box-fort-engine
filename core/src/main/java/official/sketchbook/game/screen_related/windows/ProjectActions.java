@@ -257,7 +257,7 @@ final class ProjectActions extends Table {
         content.add(label(room.name)).row();
         content.add(label("Local contents will be removed. Global objects are unassigned unless selected below. The blueprint is kept.")).row();
         var count = document.objects().stream().filter(e -> e.in(SaveSlots.worldFile().name(),room.id)
-            && e.kind().scope == official.sketchbook.engine.util.enumerators.RoomObjectScope.GLOBAL).count();
+            && e.scope() == official.sketchbook.engine.util.enumerators.RoomObjectScope.GLOBAL).count();
         var include = new TextButton("[ ] Also delete global objects (" + count + ")",skin);
         if (count > 0) {
             include.addListener(new ChangeListener() {

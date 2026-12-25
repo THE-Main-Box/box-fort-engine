@@ -224,6 +224,16 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
 
     }
 
+    boolean controlsPlayer() { return trackingPlayer; }
+
+    void removeTransferredPlayer() {
+        int index = updatableObjectList.indexOf(mainPlayer);
+        mainPlayer.getInventoryC().unselect();
+        mainPlayer.setOwnerRoom(null);
+        removePendingObject(index, mainPlayer);
+        mainPlayer = null;
+    }
+
     public void setTrackingPlayer(boolean trackingPlayer) {
         this.trackingPlayer = trackingPlayer;
         if (mainPlayer != null) mainPlayer.getControllerC().setInputEnabled(trackingPlayer);

@@ -28,6 +28,7 @@ public final class WorldDocument {
         this.file = file;
         original = file.readString("UTF-8");
         world = SaveMapper.document(SaveDataJson.fromJson(original), WorldSave.class);
+        InitialStates.upgradeCoast(world);
         initialRoom = world.rooms.isEmpty() ? 0 : world.active().id;
     }
 
@@ -37,6 +38,7 @@ public final class WorldDocument {
 
     public void add(RoomBlueprint blueprint) {
         world.add(InitialStates.room(blueprint));
+        official.sketchbook.game.world_gen.serialization.world.CoastalPassage.connect(world);
     }
 
     public void assign(RoomObjects.Entry entry, int id) throws IOException {
@@ -67,6 +69,7 @@ public final class WorldDocument {
         var room = world.room(id);
         var entries = objects();
         world.rooms.remove(room);
+        for (var other : world.rooms) other.exits.removeIf(exit -> exit.targetRoom == id);
         if (room.mode == RoomMode.ACTIVE && !world.rooms.isEmpty()) world.rooms.get(0).mode = RoomMode.ACTIVE;
         var backup = Files.createTempDirectory(file.parent().file().toPath(), ".room-backup-");
         Files.writeString(backup.resolve(file.name() + ".bak"), original);
@@ -90,7 +93,7 @@ public final class WorldDocument {
                 if (!detach && !entry.implicit()) continue;
                 if (backup != null) Files.writeString(backup.resolve(entry.file().parent().name() + "-" +
                     entry.file().name() + ".bak"), entry.original());
-                if (detach && (includeGlobals || entry.kind().scope == official.sketchbook.engine.util.enumerators.RoomObjectScope.LOCAL)) {
+                if (detach && (includeGlobals || entry.scope() == official.sketchbook.engine.util.enumerators.RoomObjectScope.LOCAL)) {
                     check(entry.file(), entry.original());
                     Files.delete(entry.file().file().toPath());
                 } else writeAssignment(entry, detach ? RoomObjects.DETACHED : entry.roomId());

@@ -1,16 +1,16 @@
 package official.sketchbook.game.screen_related.objectManagementSystem;
 
-import official.sketchbook.engine.data_management.BaseGameObjectDataManager;
+import official.sketchbook.game.dataManager_related.RoomSession;
 import official.sketchbook.engine.screen_related.BaseScreen;
 import official.sketchbook.engine.screen_related.SingleThreadUpdateSystem;
 
 public class GameUpdateSystem extends SingleThreadUpdateSystem {
 
-    protected final BaseGameObjectDataManager gameObjectManager;
+    protected final RoomSession rooms;
 
-    public GameUpdateSystem(BaseGameObjectDataManager gameObjectManager, BaseScreen screen) {
+    public GameUpdateSystem(RoomSession rooms, BaseScreen screen) {
         super(screen);
-        this.gameObjectManager = gameObjectManager;
+        this.rooms = rooms;
 
     }
 
@@ -18,17 +18,12 @@ public class GameUpdateSystem extends SingleThreadUpdateSystem {
     protected void executeUpdate(float delta) {
         super.executeUpdate(delta);
 
-        if (gameObjectManager != null) {
-            gameObjectManager.update(delta);
-            gameObjectManager.postUpdate();
-        }
+        rooms.update(delta);
+        if (screen instanceof official.sketchbook.game.screen_related.screens.PlayScreen play) play.syncActiveRoom();
     }
 
     @Override
     protected void executeDispose() {
-        if (gameObjectManager != null) {
-            gameObjectManager.disposeGraphics();
-            gameObjectManager.dispose();
-        }
+        rooms.dispose();
     }
 }
