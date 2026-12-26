@@ -5,7 +5,6 @@ public class ContactUtils {
 
     public static class keys{
         public static final String SELF_LISTENER = "self_listened";
-        public static final String MOB_LISTENER = "movable_object";
         public static final String VEHICLE_LISTENER = "vehicle";
         public static final String INTERACT_LISTENER = "interactable";
         public static final String LIQUID_LISTENER = "liquid";

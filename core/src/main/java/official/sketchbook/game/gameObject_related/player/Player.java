@@ -4,7 +4,7 @@ import official.sketchbook.game.components_related.inventory.InventoryComponent;
 import official.sketchbook.game.components_related.player.BreathingComponent;
 import official.sketchbook.game.components_related.interfaces.inventory.InventoryHolder;
 import official.sketchbook.engine.dataSavingSys.SaveMapper;
-import official.sketchbook.game.components_related.interfaces.survival.SurvivalMetrics;
+import official.sketchbook.game.damage.DamageReceiver;
 import official.sketchbook.game.components_related.survival.SurvivalMetricsComponent;
 import official.sketchbook.game.items.GrapplingHook;
 import official.sketchbook.game.world_gen.serialization.player.PlayerState;
@@ -14,13 +14,14 @@ import com.badlogic.gdx.physics.box2d.Body;
 import com.badlogic.gdx.physics.box2d.BodyDef;
 import official.sketchbook.engine.animation_rendering_related.SpriteSheetDataHandler;
 import official.sketchbook.engine.animation_rendering_related.TwoDObjectAnimationPlayer;
-import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.physics.PhysicalGameObjectII;
+import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.physics.RoomTraveler;
 import official.sketchbook.engine.components.interfaces.update.StaticResourceDisposable;
 import official.sketchbook.engine.components.movement.MovementComponent;
 import official.sketchbook.engine.components.physics.MovableObjectPhysicsComponent;
 import official.sketchbook.engine.components.physics.PhysicsComponent;
 import official.sketchbook.engine.data_management.PhysicalGameObjectDataManager;
 import official.sketchbook.engine.obj_tree.animated_renderable_game_object.AnimatedRenderableRoomGameObject;
+import official.sketchbook.game.components_related.physics.StepUpComponent;
 import official.sketchbook.engine.util.enumerators.RoomObjectScope;
 import official.sketchbook.engine.util.helper.body.BodyCreatorHelper;
 import official.sketchbook.engine.util.helper.object.GameObjectTag;
@@ -47,10 +48,11 @@ import static official.sketchbook.game.util.path.GameAssetsPaths.EntitiesAssetsP
 
 public class Player extends AnimatedRenderableRoomGameObject
     implements
-    SurvivalMetrics,
+    DamageReceiver,
+    StepUpComponent.User,
     InventoryHolder,
     StaticResourceDisposable,
-    PhysicalGameObjectII,
+    RoomTraveler,
     RoomGroundInteractableObject,
     JumpCapableObjectII,
     MovableLiquidObjectII,
@@ -78,6 +80,9 @@ public class Player extends AnimatedRenderableRoomGameObject
     @Override
     public InventoryComponent getInventoryC() { return inventory; }
 
+    private final StepUpComponent stepUp = new StepUpComponent(this::getBody);
+    @Override public StepUpComponent getStepUpC() { return stepUp; }
+
     private PlayerControllerComponent controllerC;
     /// Componente de movimento
     private MovementComponent moveC;
@@ -87,7 +92,6 @@ public class Player extends AnimatedRenderableRoomGameObject
     private RayCastGroundDetectionComponent groundDetection;
     /// Componente de pulo
     private JumpComponent jumpC;
-    /// Componente de step-up e correção de batida de cabeça
 
     private PhysicalLiquidInteractionComponent liquidInteractionC;
 
@@ -96,6 +100,8 @@ public class Player extends AnimatedRenderableRoomGameObject
     /// Corpo físico
     private Body body;
 
+    public final float spriteDropPx;
+    public final float blueprintScale;
     public String blueprintName;
     private boolean forcedNeutralMass = false;
 
@@ -111,6 +117,20 @@ public class Player extends AnimatedRenderableRoomGameObject
         boolean mirrorX,
         boolean mirrorY, RoomObjectScope scope
     ) {
+        this(worldDataManager, ownerRoom, x, y, z, rotation, width, height, mirrorX, mirrorY, scope,
+            WorldConstants.PlayerConstants.SPRITE_DROP_PX);
+    }
+
+    public Player(PhysicalGameObjectDataManager worldDataManager, PlayableRoom ownerRoom,
+                  float x, float y, float z, float rotation, float width, float height,
+                  boolean mirrorX, boolean mirrorY, RoomObjectScope scope, float spriteDropPx) {
+        this(worldDataManager, ownerRoom, x, y, z, rotation, width, height, mirrorX, mirrorY, scope,
+            spriteDropPx, 1f);
+    }
+
+    public Player(PhysicalGameObjectDataManager worldDataManager, PlayableRoom ownerRoom,
+                  float x, float y, float z, float rotation, float width, float height,
+                  boolean mirrorX, boolean mirrorY, RoomObjectScope scope, float spriteDropPx, float scale) {
         super(
             worldDataManager,
             ownerRoom,
@@ -125,6 +145,8 @@ public class Player extends AnimatedRenderableRoomGameObject
             mirrorY
         );
 
+        this.blueprintScale = scale;
+        this.spriteDropPx = spriteDropPx;
         this.animationRenderC.isRenderDimensionEqualsToObject = false;
 
         initMovementComponent();
@@ -144,7 +166,7 @@ public class Player extends AnimatedRenderableRoomGameObject
         initRenderingComponent();
         initGroundDetectionComponent();
         initTriggerComponent();
-        // depois de movimento, física e pulo
+        componentManager.add(stepUp, true, true);
     }
 
     /** Corpo do veículo em que o player está, ou null fora dele. */
@@ -249,18 +271,20 @@ public class Player extends AnimatedRenderableRoomGameObject
         }
 
         TwoDObjectAnimationPlayer aniPlayer = new TwoDObjectAnimationPlayer();
+        // Anchor the frame at the bottom center of the collider without resizing the artwork.
+        float frameWidth = (playerSheet.getWidth() / 5) * blueprintScale;
         SpriteSheetDataHandler sheetHandler = new SpriteSheetDataHandler(
             transform.pos.x,
             transform.pos.y,
-            8,
-            0,
+            (frameWidth - transform.dimensions.x) / 2f,
+            spriteDropPx,
             5,
             4,
-            1,
-            1,
+            blueprintScale,
+            blueprintScale,
             transform.mirrorX,
             transform.mirrorY,
-            true,
+            false, // Offsets already in world pixels.
             true,
             playerSheet
         );
@@ -270,8 +294,36 @@ public class Player extends AnimatedRenderableRoomGameObject
         this.animationRenderC.addNewLayer(sheetHandler, aniPlayer, transform);
     }
 
+    @Override
+    public void transferTo(PhysicalGameObjectDataManager destination, PlayableRoom room, float x, float y, float z) {
+        if (roomScope != RoomObjectScope.GLOBAL || body.getWorld().isLocked()
+            || destination.getPhysicsWorld().isLocked() || objectManager == destination)
+            throw new IllegalStateException("Invalid room transfer");
+
+        if (inventory.current() instanceof GrapplingHook hook) hook.detach();
+        var velocity = body.getLinearVelocity().cpy();
+        var oldBody = body;
+        oldBody.getWorld().destroyBody(oldBody);
+        triggerC.leaveRoom();
+        controllerC.leaveRoom();
+        ((VehiclePassengerPhysicsComponent) physicsC).leaveRoom();
+        liquidInteractionC.leaveRoom();
+        groundDetection.bindWorld(RayCastPool.getInstance(destination.getPhysicsWorld()));
+        objectManager.transferTo(this, destination);
+        objectManager = destination;
+        onRoomSwitch(room);
+        var position = getTransform().pos;
+        position.x = x;
+        position.y = y;
+        position.z = z;
+        createBody();
+        body.setFixedRotation(true);
+        body.setLinearVelocity(velocity);
+        physicsC.postUpdate();
+    }
+
     private void createBody() {
-        body = BodyCreatorHelper.createCapsuleBody(
+        body = BodyCreatorHelper.createBox(
             this.getPhysicalManager().getPhysicsWorld(),
             new Vector2(
                 this.transform.pos.x,

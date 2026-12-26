@@ -1,6 +1,7 @@
 package official.sketchbook.game.serialization;
 
-import official.sketchbook.game.world_gen.serialization.world.CoastalPassage;
+import official.sketchbook.game.world_gen.serialization.world.EdgePassage;
+import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.Gdx;
 import official.sketchbook.game.world_gen.serialization.world.RoomState;
 import official.sketchbook.engine.dataSavingSys.SaveMapper;
@@ -21,23 +22,30 @@ public final class InitialStates {
     public static WorldSave world(RoomBlueprint blueprint) {
         var world = new WorldSave();
         world.add(room(blueprint));
-        if (world.active().blueprintId == CoastalPassage.FLOODED) {
-            var beach = Gdx.files.internal("world/beach.json").readString("UTF-8");
-            world.add(room(SaveMapper.document(SaveDataJson.fromJson(beach), RoomBlueprint.class)));
-        }
-        completeCoast(world);
+        applyStarterLayout(world);
         return world;
     }
 
-    public static void upgradeCoast(WorldSave world) {
-        if (world.rooms.stream().anyMatch(r -> r.legacyLayout && r.blueprintId == CoastalPassage.BEACH))
-            completeCoast(world);
+    public static boolean upgradeLayout(WorldSave world) {
+        return world.rooms.size() == 1 && world.active().legacyLayout && applyStarterLayout(world);
     }
 
-    public static void completeCoast(WorldSave world) {
-        if (world.rooms.size() == 1 && world.active().blueprintId == CoastalPassage.BEACH)
-            world.add(room(null));
-        CoastalPassage.connect(world);
+    private static boolean applyStarterLayout(WorldSave world) {
+        var first = world.active();
+        if (!first.exits.isEmpty() || !first.spawns.isEmpty()) return false;
+        for (var link : new JsonReader().parse(Gdx.files.internal("initial-passages.json"))) {
+            boolean left = first.blueprintId == link.getInt("left_blueprint");
+            if (!left && first.blueprintId != link.getInt("right_blueprint")) continue;
+            var data = SaveDataJson.fromJson(Gdx.files.internal(link.getString(left ? "right_asset" : "left_asset")).readString("UTF-8"));
+            var other = data.has("version") ? WorldSave.legacyRoom(data)
+                : room(SaveMapper.document(data, RoomBlueprint.class));
+            world.add(other);
+            var edges = new EdgePassage(link.getInt("border_tiles"), link.getInt("trigger_tiles"), link.getInt("arrival_tiles"));
+            edges.connect(left ? first : other, left ? other : first);
+            world.validate();
+            return true;
+        }
+        return false;
     }
 
     public static RoomState room(RoomBlueprint blueprint) {
@@ -51,7 +59,9 @@ public final class InitialStates {
     public static RoomBlueprint emptyRoom(String name) {
         var template = room(null);
         int w = template.grid.width(), h = template.grid.height();
-        return new RoomBlueprint(name, w, h, template.styles, new int[template.styles.length][h][w]);
+        var room = new RoomBlueprint(name, w, h, template.styles, new int[template.styles.length][h][w]);
+        room.generators = template.generators;
+        return room;
     }
 
     public static PlayerState player(PlayerBlueprint bp) {

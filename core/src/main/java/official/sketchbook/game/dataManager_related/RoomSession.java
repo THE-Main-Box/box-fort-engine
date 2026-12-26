@@ -1,9 +1,8 @@
 package official.sketchbook.game.dataManager_related;
 
-import official.sketchbook.game.gameObject_related.vehicle.Vehicle;
-import official.sketchbook.engine.world_gen.blueprint.room.RoomExit;
-import official.sketchbook.engine.world_gen.blueprint.room.SpawnPoint;
+import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.physics.RoomTraveler;
 import official.sketchbook.game.gameObject_related.player.Player;
+import official.sketchbook.game.gameObject_related.vehicle.Vehicle;
 import official.sketchbook.engine.util.enumerators.RoomObjectScope;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.physics.box2d.World;
@@ -120,49 +119,33 @@ public final class RoomSession implements Disposable {
             return;
         }
         var exit = passage.poll(player, current.exits);
-        if (exit != null) transfer(source, player, exit);
+        if (exit != null) transfer(player, exit.targetRoom, exit.targetSpawn, exit.matchHeight);
     }
 
-    private void transfer(GameObjectDataManager source, Player player, RoomExit exit) {
-        var target = loader.world.room(exit.targetRoom);
-        var point = target.spawn(exit.targetSpawn);
+    /** Between steps only. The camera follows the controlled player. */
+    public boolean transfer(RoomTraveler traveler, int roomId, String spawnId, boolean matchHeight) {
+        var source = active();
+        if (roomId == current.id || traveler.getOwnerRoom() != source.getCurrentRoom()
+            || traveler.getPhysicalManager() != source || traveler.getRoomScope() != RoomObjectScope.GLOBAL)
+            return false;
+        boolean controlled = traveler == source.mainPlayer;
+        if (!controlled && traveler instanceof Player) return false;
+        var target = loader.world.room(roomId);
+        var point = target.spawn(spawnId);
         load(target);
-        var destination = loaded.get(target.id);
-        if (destination.mainPlayer != null) return;
-        var spawn = new SpawnPoint();
-        spawn.x = point.x;
-        spawn.y = point.y;
-        spawn.z = point.z;
-        if (exit.matchHeight) {
-            float relative = toPixels(player.getBody().getPosition().y) / source.getCurrentRoom().roomHeightPx;
-            float desired = relative * destination.getCurrentRoom().roomHeightPx;
-            for (int offset = 0; offset < destination.getCurrentRoom().roomHeightPx; offset += target.tileSize) {
-                if (free(destination, spawn.x, desired + offset)) { spawn.y = desired + offset; break; }
-                if (free(destination, spawn.x, desired - offset)) { spawn.y = desired - offset; break; }
-            }
+        var destination = loaded.get(roomId);
+        if (controlled && destination.mainPlayer != null) return false;
+        var spawn = RoomArrival.resolve(traveler, destination, point, matchHeight, target.tileSize);
+        if (spawn == null) return false;
+        if (controlled) passage.clear();
+        traveler.transferTo(destination, destination.getCurrentRoom(), spawn.x, spawn.y, spawn.z);
+        if (controlled) {
+            destination.mainPlayer = source.mainPlayer;
+            source.mainPlayer = null;
+            activate(roomId, onLeave);
+            passage.arrived();
         }
-        if (!free(destination, spawn.x, spawn.y)) return;
-        var snapshot = player.captureState().player;
-        var next = spawn.spawn(destination, destination.getCurrentRoom(), snapshot, Player.class);
-        next.getBody().setLinearVelocity(player.getBody().getLinearVelocity());
-        loader.replacePlayer(player, next);
-        passage.clear();
-        source.removeTransferredPlayer();
-        destination.mainPlayer = next;
-        activate(target.id, onLeave);
-        passage.arrived();
-    }
-
-    private static boolean free(GameObjectDataManager manager, float x, float y) {
-        float half = official.sketchbook.game.util.constants.WorldConstants.PlayerConstants.WIDTH / 2f;
-        var room = manager.getCurrentRoom();
-        if (x < half || y < half || x + half > room.roomWidthPx || y + half > room.roomHeightPx) return false;
-        boolean[] clear = {true};
-        manager.getPhysicsWorld().QueryAABB(fixture -> {
-            if (!fixture.isSensor() && fixture.getFilterData().maskBits != 0) clear[0] = false;
-            return clear[0];
-        }, toMeters(x-half), toMeters(y-half), toMeters(x+half), toMeters(y+half));
-        return clear[0];
+        return true;
     }
 
     public void saveWorld() {
@@ -175,7 +158,8 @@ public final class RoomSession implements Disposable {
     }
 
     public void savePlayer() {
-        loader.savePlayers();
+        if (loader.hasPlacedPlayers()) saveWorld();
+        else loader.savePlayers();
     }
 
     @Override public void dispose() {

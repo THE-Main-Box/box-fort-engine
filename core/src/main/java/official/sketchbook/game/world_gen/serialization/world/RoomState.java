@@ -44,6 +44,7 @@ public final class RoomState implements EmbeddedSaveData {
     @SaveField(value = "blueprint_id", required = false) public int blueprintId;
 
     @SaveField public int version = 1;
+    @SaveField(required = false) public java.util.List<SaveData> placements = new java.util.ArrayList<>();
     @SaveField(value = "spawn_points", required = false) public java.util.List<SpawnPoint> spawns = new java.util.ArrayList<>();
     @SaveField(required = false) public java.util.List<RoomExit> exits = new java.util.ArrayList<>();
     @SaveField public int id;
@@ -70,6 +71,7 @@ public final class RoomState implements EmbeddedSaveData {
                 || !(exit.x >= 0 && exit.y >= 0 && exit.width > 0 && exit.height > 0
                 && exit.x + exit.width <= grid.width()*tileSize && exit.y + exit.height <= grid.height()*tileSize))
                 throw new IllegalArgumentException("Invalid exit " + exit.id);
+        for (var data : placements) RoomPlacement.validate(this, data);
         validateDimensions();
         var definitions = definitions(null);
         var decoded = grid.decode();
@@ -95,6 +97,7 @@ public final class RoomState implements EmbeddedSaveData {
             throw new LocalToPersistenceDataCoherenceException("A grid exige um estilo por camada");
         }
         if (bp.generators != null) generators = new ArrayList<>(bp.generators);
+        placements = new ArrayList<>(bp.placements);
         spawns = new ArrayList<>(bp.spawns);
         exits = new ArrayList<>(bp.exits);
         blueprintId = bp.id;
@@ -130,6 +133,7 @@ public final class RoomState implements EmbeddedSaveData {
 
     public RoomBlueprint toBlueprint() {
         var bp = new RoomBlueprint(blueprintId, name, grid.width(), grid.height(), styles.clone(), grid.decompress());
+        bp.placements = new ArrayList<>(placements);
         bp.spawns = new ArrayList<>(spawns);
         bp.exits = new ArrayList<>(exits);
         bp.generators = new ArrayList<>(generators);

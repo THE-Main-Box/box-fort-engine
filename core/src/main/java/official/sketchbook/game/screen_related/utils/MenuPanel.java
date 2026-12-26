@@ -97,7 +97,7 @@ public class MenuPanel extends ScreenAdapter {
 
         // Gera os glifos na resolução de saída e mantém o tamanho lógico dos botões.
         float scale = viewport.getScreenHeight() / viewport.getWorldHeight()
-            * Gdx.graphics.getBackBufferHeight() / height;
+            * Gdx.graphics.getBackBufferHeight() / Math.max(1, Gdx.graphics.getHeight());
         if (scale <= 0 || scale == fontScale) return;
 
         var generator = new FreeTypeFontGenerator(Gdx.files.internal(GameAssetsPaths.MENU_FONT));

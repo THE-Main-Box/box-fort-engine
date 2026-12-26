@@ -35,6 +35,8 @@ public abstract class BaseRoomGameObject extends GameObject {
         setOwnerRoom(newRoom);
     }
 
+    public RoomObjectScope getRoomScope() { return roomScope; }
+
     public PlayableRoom getOwnerRoom() {
         return ownerRoom;
     }

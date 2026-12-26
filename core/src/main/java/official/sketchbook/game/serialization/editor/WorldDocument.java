@@ -28,7 +28,7 @@ public final class WorldDocument {
         this.file = file;
         original = file.readString("UTF-8");
         world = SaveMapper.document(SaveDataJson.fromJson(original), WorldSave.class);
-        InitialStates.upgradeCoast(world);
+        InitialStates.upgradeLayout(world);
         initialRoom = world.rooms.isEmpty() ? 0 : world.active().id;
     }
 
@@ -38,7 +38,25 @@ public final class WorldDocument {
 
     public void add(RoomBlueprint blueprint) {
         world.add(InitialStates.room(blueprint));
-        official.sketchbook.game.world_gen.serialization.world.CoastalPassage.connect(world);
+    }
+
+    public void movePlacement(int from,int index,int to) throws IOException {
+        var source=world.room(from);
+        var target=world.room(to);
+        var data=source.placements.get(index);
+        var previous=data.getInt("room_id",0);
+        official.sketchbook.game.world_gen.serialization.world.RoomPlacement.validate(target,data);
+        source.placements.remove(index);
+        data.put("room_id",to);
+        target.placements.add(data);
+        try {
+            save();
+        } catch (IOException | RuntimeException ex) {
+            target.placements.remove(target.placements.size()-1);
+            data.put("room_id",previous);
+            source.placements.add(index,data);
+            throw ex;
+        }
     }
 
     public void assign(RoomObjects.Entry entry, int id) throws IOException {
@@ -133,6 +151,11 @@ public final class WorldDocument {
                 rooms.addChild(SaveDataJson.toTree(state.toSaveData()));
             } else {
                 var room = rooms.get(i);
+                var metadata = SaveDataJson.toTree(state.toSaveData());
+                for (String field : List.of("spawn_points", "exits", "placements")) {
+                    room.remove(field);
+                    room.addChild(field, metadata.remove(field));
+                }
                 room.remove("force_inactive");
                 room.addChild("force_inactive", new JsonValue(state.forceInactive));
                 room.remove("room_mode");

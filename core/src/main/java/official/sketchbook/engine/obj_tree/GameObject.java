@@ -14,7 +14,7 @@ public abstract class GameObject implements ManagedUpdatableObject {
     protected ComponentManager componentManager;
 
     ///Gerenciador de objetos
-    protected final BaseGameObjectDataManager objectManager;
+    protected BaseGameObjectDataManager objectManager;
 
     public GameObject(BaseGameObjectDataManager objectManager) {
         this.objectManager = objectManager;

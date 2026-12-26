@@ -16,6 +16,14 @@ public class MultiContactListener implements ContactListener {
     // Usando um HashMap para armazenar os listeners, onde a chave é uma String (ou qualquer tipo único)
     private final Map<String, SubContactListener> listeners = new HashMap<>();
 
+    // Solver observers also see terrain and other bodies without gameplay tags.
+    public interface SolverObserver {
+        void beforeSolve(Contact contact);
+        void afterSolve(Contact contact, ContactImpulse impulse);
+    }
+    private final java.util.ArrayList<SolverObserver> observers = new java.util.ArrayList<>();
+    public void observeSolver(SolverObserver observer) { observers.add(observer); }
+
     // Adiciona um listener com uma chave única
     public void addListener(String key, SubContactListener listener) {
         listeners.put(key, listener);
@@ -50,14 +58,18 @@ public class MultiContactListener implements ContactListener {
     public void preSolve(Contact contact, Manifold oldManifold) {
         GameObjectTag tagA = getFromBodyTag(contact.getFixtureA());
         GameObjectTag tagB = getFromBodyTag(contact.getFixtureB());
-        if (tagA == null || tagB == null) return;
-        for (Map.Entry<String, SubContactListener> entry : listeners.entrySet()) {
-            entry.getValue().preSolve(contact, oldManifold, tagA, tagB);
+        if (tagA != null && tagB != null) {
+            for (Map.Entry<String, SubContactListener> entry : listeners.entrySet()) {
+                entry.getValue().preSolve(contact, oldManifold, tagA, tagB);
+            }
         }
+        // Solver observers also handle contacts with untagged terrain.
+        for (int i=0;i<observers.size();i++) observers.get(i).beforeSolve(contact);
     }
 
     @Override
     public void postSolve(Contact contact, ContactImpulse impulse) {
+        for (int i=0;i<observers.size();i++) observers.get(i).afterSolve(contact,impulse);
         GameObjectTag tagA = getFromBodyTag(contact.getFixtureA());
         GameObjectTag tagB = getFromBodyTag(contact.getFixtureB());
         if (tagA == null || tagB == null) return;

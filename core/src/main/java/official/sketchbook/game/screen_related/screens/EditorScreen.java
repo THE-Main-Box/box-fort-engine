@@ -14,6 +14,7 @@ import com.badlogic.gdx.utils.viewport.ScreenViewport;
 import official.sketchbook.Main;
 import official.sketchbook.engine.dataSavingSys.Editable;
 import official.sketchbook.game.screen_related.windows.InspectorWindow;
+import official.sketchbook.game.screen_related.windows.RoomWindow;
 import official.sketchbook.game.screen_related.windows.SubmarineWindow;
 import com.badlogic.gdx.scenes.scene2d.ui.SplitPane;
 import com.badlogic.gdx.scenes.scene2d.ui.Container;
@@ -29,6 +30,8 @@ public final class EditorScreen extends WindowPanel {
     private boolean compact, showDetails;
     private final ProjectFilesWindow project;
     private final InspectorWindow inspector;
+    private RoomWindow room;
+    private TextButton backToRoom;
     private SubmarineWindow submarine;
     private final Container<Table> workspace = new Container<>();
     private final ProjectFileTypes types = ProjectFileTypes.defaults();
@@ -70,12 +73,21 @@ public final class EditorScreen extends WindowPanel {
         bar.add(createButton("Project", this::toggleProject)).size(86, 30);
         bar.add(title).growX().minWidth(0).padLeft(10);
         bar.add(createButton("Inspector", this::toggleInspector)).size(96, 30);
+        backToRoom = createButton("Room", () -> room.leaveIsolation());
+        backToRoom.setVisible(false);
+        bar.add(backToRoom).size(76,30);
         bar.add(exitButton).size(96, 30).padLeft(1);
 
         submarine = new SubmarineWindow(skin, inspector, () -> {
             if (right.getSplitAmount() >= .99f) toggleInspector();
         });
-        inspector.onEdit(() -> workspace.setActor(submarine.sync() ? submarine : project.details()));
+        room = new RoomWindow(skin, inspector, this::syncWorkspace);
+        room.showObjects=()->{
+            if (!canSwitch()) return;
+            project.refreshHierarchy();
+            workspace.setActor(project.details());
+        };
+        inspector.onEdit(this::syncWorkspace);
         workspace.fill().minSize(0);
         workspace.setBackground(skin.newDrawable("pixel", Color.valueOf("242529")));
         workspace.setActor(project.details());
@@ -100,6 +112,7 @@ public final class EditorScreen extends WindowPanel {
         var fields = new PanelNavigation(inspector);
         stage.addCaptureListener(new InputListener() {
             @Override public boolean keyDown(InputEvent event, int key) {
+                if (room.modal()) return false;
                 if (submarine.modal()) {
                     submarine.popupKey(key);
                     return false;
@@ -116,6 +129,12 @@ public final class EditorScreen extends WindowPanel {
                 } else if (stage.getKeyboardFocus() instanceof com.badlogic.gdx.scenes.scene2d.ui.TextField) {
                     if (key != Input.Keys.ENTER) return false;
                     stage.setKeyboardFocus(inspector);
+                } else if (workspace.getActor() == room && room.shortcut(key,ctrl)) {
+                    event.stop();
+                    return true;
+                } else if (key == Input.Keys.FORWARD_DEL && workspace.getActor() == room
+                    && (room.hasSelection() || stage.getKeyboardFocus() == room)) {
+                    room.removeSelected();
                 } else if (ctrl && key == Input.Keys.D && workspace.getActor() == submarine
                     && (stage.getKeyboardFocus() == submarine || stage.getKeyboardFocus() == inspector)) {
                     submarine.duplicateSelection();
@@ -195,6 +214,21 @@ public final class EditorScreen extends WindowPanel {
         return false;
     }
 
+    private void syncWorkspace() {
+        boolean editingRoom = room.sync();
+        project.bindScene(inspector.document()==null ? null:inspector.document().scene,node->{
+            room.selectMember(node);
+            if (inspector.document().submarine()==null) workspace.setActor(room);
+        });
+        boolean editingSub = submarine.sync();
+        if (editingRoom || editingSub) showDetails = true;
+        if (editingSub && workspace.getActor()!=submarine && right.getSplitAmount()<=.01f)
+            right.setSplitAmount(compact ? 1 : rightSize);
+        backToRoom.setVisible(editingSub && inspector.document().scene != null);
+        var target = editingSub ? submarine : editingRoom ? room : project.details();
+        if (workspace.getActor() != target) workspace.setActor(target);
+    }
+
     private void showFile(FileHandle file, Editable type) {
         if (file == null) title.setText("");
         else if (type == null) title.setText(file.name() + "  /  Preview unavailable");
@@ -203,7 +237,7 @@ public final class EditorScreen extends WindowPanel {
         int roomId = world ? project.selectedRoom() : 0;
         if (roomId != 0) title.setText(file.name() + "  /  Room #" + roomId);
         inspector.open(file, types.model(type), roomId);
-        showDetails = workspace.getActor() == submarine || project.showingStates() && (world || file == null);
+        showDetails = workspace.getActor() == room || workspace.getActor() == submarine || project.showingStates() && (world || file == null);
         if (compact) right.setSplitAmount(showDetails ? 1 : 0);
         else if (showDetails && right.getSplitAmount() <= .01f) right.setSplitAmount(rightSize);
         else if (file != null && right.getSplitAmount() >= .99f) toggleInspector();
@@ -219,8 +253,7 @@ public final class EditorScreen extends WindowPanel {
     public void show() {
         super.show();
         exitButton.setChecked(false);
-        if (returningFromTest) project.showStates();
-        else project.showBlueprints();
+        if (!returningFromTest) project.showBlueprints();
         returningFromTest = false;
     }
 
@@ -254,14 +287,16 @@ public final class EditorScreen extends WindowPanel {
         title.getStyle().font = style.font;
         title.setStyle(title.getStyle());
         inspector.setFont(style.font);
+        room.refreshFont();
         submarine.refreshFont();
     }
 
     @Override
     public void update(float delta) {
         if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
-            if (submarine.modal()) submarine.closePopup();
-            else if (!project.closeDialog() && !submarine.cancelDrawing()) exit();
+            if (room.modal()) room.closePopup();
+            else if (submarine.modal()) submarine.closePopup();
+            else if (!project.closeDialog() && !submarine.cancelDrawing() && !room.leaveIsolation()) exit();
         }
     }
 
@@ -276,6 +311,7 @@ public final class EditorScreen extends WindowPanel {
 
     @Override
     public void executeDispose() {
+        room.dispose();
         submarine.dispose();
         inspector.dispose();
         project.dispose();

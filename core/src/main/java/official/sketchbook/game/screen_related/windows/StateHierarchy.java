@@ -1,5 +1,8 @@
 package official.sketchbook.game.screen_related.windows;
 
+import com.badlogic.gdx.utils.JsonValue;
+import official.sketchbook.game.serialization.editor.RoomScene;
+import official.sketchbook.game.world_gen.serialization.world.RoomState;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input.Keys;
 import com.badlogic.gdx.files.FileHandle;
@@ -34,6 +37,63 @@ final class StateHierarchy extends ScrollPane {
     private final Set<String> collapsed = new HashSet<>();
     private final Map<FileHandle, WorldDocument> worlds = new LinkedHashMap<>();
     private List<RoomObjects.Entry> objects = List.of();
+    private RoomScene live;
+    private JsonValue selectedMember;
+    java.util.function.Consumer<JsonValue> inspect;
+    record Member(String list,int index,String label) {}
+
+    void bind(RoomScene scene) {
+        if (live==scene && scene==null) return;
+        if (live!=scene || scene==null || !scene.objects().contains(selectedMember)) selectedMember=null;
+        live=scene;
+        drawRows();
+    }
+
+    List<Member> members(FileHandle file,RoomState room) {
+        var result=new java.util.ArrayList<Member>();
+        if (live!=null && file.equals(SaveSlots.worldFile()) && room.id==roomId) {
+            for (String key:List.of("placements","spawn_points","exits")) {
+                int i=0;
+                for (var node:live.room.get(key)) result.add(member(key,i++,node));
+            }
+        } else {
+            int i=0;
+            for (var placement:room.placements) {
+                boolean player=placement.has("player");
+                var bp=placement.getSaveDataOrNull(player ? "player":"submarine");
+                var name=bp==null ? "" : bp.getString(player ? "name":"tag","");
+                result.add(new Member("placements",i++,(player ? "Player   ":"Sub   ")+name+"  #"+i));
+            }
+            i=0;
+            for (var point:room.spawns) result.add(new Member("spawn_points",i++,"Spawn   "+point.id));
+            i=0;
+            for (var exit:room.exits) result.add(new Member("exits",i++,"Exit   "+exit.id));
+        }
+        return result;
+    }
+
+    private static Member member(String key,int i,JsonValue node) {
+        String label=switch(key) {
+            case "spawn_points" -> "Spawn   "+node.getString("id");
+            case "exits" -> "Exit   "+node.getString("id");
+            default -> (node.has("player") ? "Player   "+node.get("player").getString("name","")
+                : "Sub   "+node.get("submarine").getString("tag",""))+"  #"+(i+1);
+        };
+        return new Member(key,i,label);
+    }
+
+    void selectMember(FileHandle file,int id,Member member) {
+        if (live==null || id!=roomId || !file.equals(SaveSlots.worldFile())) select(file,id,null);
+        if (live==null || id!=roomId || !file.equals(SaveSlots.worldFile())) return;
+        var node=live.room.get(member.list).get(member.index);
+        if (node==null) return;
+        selectedMember=node;
+        inspect.accept(node);
+        drawRows();
+    }
+
+    boolean memberSelected() { return selectedMember!=null; }
+
     private FileHandle selectedObject;
     private int roomId;
     private Table selectedRow;
@@ -91,6 +151,8 @@ final class StateHierarchy extends ScrollPane {
     }
 
     void open() {
+        live=null;
+        selectedMember=null;
         selectedObject = null;
         roomId = 0;
         collapsed.clear();
@@ -136,6 +198,8 @@ final class StateHierarchy extends ScrollPane {
     private void select(FileHandle world, int id, FileHandle object) {
         if (!canSwitch.getAsBoolean()) return;
         if (world.exists()) SaveSlots.selectWorld(world);
+        live=null;
+        selectedMember=null;
         roomId = id;
         selectedObject = object;
         collapsed.remove(world.name());
@@ -166,8 +230,13 @@ final class StateHierarchy extends ScrollPane {
                 boolean visible = !collapsed.contains(key);
                 if (visible) {
                     row(1, branch, "#" + room.id + "   " + room.name, Color.valueOf("EAC68B"),
-                        selected && room.id == roomId && selectedObject == null, () -> select(file, room.id, null),
-                        room.effectiveMode(RoomObjects.hasGlobal(objects, key, room.id)));
+                        selected && room.id == roomId && selectedObject == null && selectedMember==null, () -> select(file, room.id, null),
+                        room.effectiveMode(RoomObjects.hasGlobal(objects, key, room)));
+                }
+                if (visible && !collapsed.contains(branch)) for (var member:members(file,room)) {
+                    boolean currentMember=selected && room.id==roomId && live!=null && selectedMember!=null
+                        && live.room.get(member.list).get(member.index)==selectedMember;
+                    row(2,null,member.label,Color.WHITE,currentMember,()->selectMember(file,room.id,member));
                 }
                 for (var entry : objects) {
                     if (!entry.in(key, room.id)) continue;

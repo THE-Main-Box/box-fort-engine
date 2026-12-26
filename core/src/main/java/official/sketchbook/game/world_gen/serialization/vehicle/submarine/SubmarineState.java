@@ -18,6 +18,7 @@ public class SubmarineState {
     @SaveField(value = "world_file", required = false) public String worldFile;
     @SaveField(value = "room_id", required = false) public int roomId;
     @SaveField(value = "spawn_point", required = false) public String spawnPoint = "";
+    @SaveField(required = false) public float scale = 1;
     @SaveField public SubmarineBlueprint submarine;
     @SaveField("spawn_x") public float spawnX;
     @SaveField("spawn_y") public float spawnY;
@@ -43,6 +44,6 @@ public class SubmarineState {
 
     @OnInstantiate
     public Submarine instantiate(PhysicalGameObjectDataManager manager, PlayableRoom room) {
-        return submarine.instantiate(manager, room, new Vector2(spawnX, spawnY));
+        return ScaledSubmarine.apply(submarine, scale).instantiate(manager, room, new Vector2(spawnX, spawnY));
     }
 }

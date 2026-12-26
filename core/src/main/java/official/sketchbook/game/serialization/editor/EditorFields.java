@@ -1,6 +1,7 @@
 package official.sketchbook.game.serialization.editor;
 
 import official.sketchbook.game.world_gen.serialization.vehicle.submarine.SubmarineState;
+import official.sketchbook.game.util.constants.WorldConstants.PlayerConstants;
 import com.badlogic.gdx.math.Vector2;
 import official.sketchbook.engine.util.serialization.persistance.SaveDataJson;
 import official.sketchbook.game.world_gen.serialization.inventory.LegacyInventory;
@@ -32,6 +33,8 @@ final class EditorFields {
 
     final Map<JsonValue, EditorCollection> collections = new IdentityHashMap<>();
 
+    private final java.util.Set<JsonValue> requiredLabels =
+        java.util.Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<JsonValue, String> identifiers = new IdentityHashMap<>();
     private final Map<JsonValue, String> optionalNames = new IdentityHashMap<>();
     final Map<String, String> metadata = new TreeMap<>();
@@ -76,11 +79,28 @@ final class EditorFields {
         if (model == FixtureData.class) model = FixtureDataBlueprint.class;
         if (node.isObject()) {
             String key = node.getString("__type", "");
+            if (key.equals(SaveMapper.key(PlayerState.class))) model = PlayerState.class;
+            if (key.equals(SaveMapper.key(SubmarineState.class))) model = SubmarineState.class;
+            if (model == PlayerBlueprint.class) {
+                if (!node.has("sprite_drop_px"))
+                    node.addChild("sprite_drop_px",new JsonValue(PlayerConstants.SPRITE_DROP_PX));
+                if (!node.has("step_up")) node.addChild("step_up",SaveDataJson.toTree(
+                    new official.sketchbook.game.components_related.physics.StepUpComponent.Settings().toSaveData()));
+                if (!node.has("width")) node.addChild("width",new JsonValue(PlayerConstants.WIDTH));
+                if (!node.has("height")) node.addChild("height",new JsonValue(PlayerConstants.HEIGHT));
+            }
+            if ((model == PlayerBlueprint.class || model == SubmarineState.class) && !node.has("scale"))
+                node.addChild("scale", new JsonValue(1f));
+            if (model == GenerationStyle.Tile.class) {
+                if (!node.has("red")) node.addChild("red", new JsonValue(82));
+                if (!node.has("green")) node.addChild("green", new JsonValue(110));
+                if (!node.has("blue")) node.addChild("blue", new JsonValue(132));
+            }
             if ((model == PlayerState.class || model == SubmarineState.class) && !node.has("spawn_point"))
                 node.addChild("spawn_point", new JsonValue(""));
             if (model == official.sketchbook.engine.world_gen.blueprint.room.RoomBlueprint.class
                 || model == official.sketchbook.game.world_gen.serialization.world.RoomState.class) {
-                for (String field : java.util.List.of("spawn_points", "exits"))
+                for (String field : java.util.List.of("spawn_points", "exits", "placements"))
                     if (!node.has(field)) node.addChild(field, new JsonValue(JsonValue.ValueType.array));
             }
             if (!node.has("room_scope") && (model == PlayerBlueprint.class
@@ -104,10 +124,10 @@ final class EditorFields {
             if (model == PlayerState.class && key.equals(SaveMapper.key(PlayerBlueprint.class))) {
                 index(node, PlayerBlueprint.class);
             }
-            if (model == PlayerBlueprint.class && (!node.has("survival_metrics") || !node.has("inventory") || !node.has("breathing") || !node.has("step_up"))) {
+            if (model == PlayerBlueprint.class && (!node.has("survival_metrics") || !node.has("inventory") || !node.has("breathing"))) {
                 var defaults = official.sketchbook.engine.util.serialization.persistance.SaveDataJson
                     .toTree(new PlayerBlueprint().toSaveData());
-                for (String field : java.util.List.of("survival_metrics", "inventory", "breathing", "step_up"))
+                for (String field : java.util.List.of("survival_metrics", "inventory", "breathing"))
                     if (!node.has(field)) node.addChild(field, defaults.remove(field));
             }
             if (model == PlayerBlueprint.class) {
@@ -169,6 +189,8 @@ final class EditorFields {
                 }
                 var child = node.get(name);
                 if (child == null) continue;
+                if (spec.required() && (spec.identifier() || name.equals("name")) && child.isString())
+                    requiredLabels.add(child);
                 if (child.isArray() && field.getGenericType() instanceof ParameterizedType list
                     && list.getActualTypeArguments()[0] instanceof Class<?> item) {
                     var collection = EditorCollection.forType(item);
@@ -193,6 +215,8 @@ final class EditorFields {
     void edit(JsonValue node, String text) {
         Class<?> type = types.get(node);
         if (node.isString()) {
+            if (text.isBlank() && requiredLabels.contains(node))
+                throw new IllegalArgumentException("Required identifier");
             node.set(text);
         } else if (type == int.class || type == short.class || (node.isLong() && node.parent.isArray())) {
             int number = Integer.parseInt(text);

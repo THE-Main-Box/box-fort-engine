@@ -123,6 +123,12 @@ public final class ProjectFilesWindow extends DockedWindow {
         tabs.add(button);
     }
 
+    public void bindScene(official.sketchbook.game.serialization.editor.RoomScene scene,
+                          java.util.function.Consumer<com.badlogic.gdx.utils.JsonValue> inspect) {
+        hierarchy.inspect=inspect;
+        hierarchy.bind(showingStates && hierarchy.roomId()>0 ? scene:null);
+    }
+
     public Table details() { return details; }
     public boolean showingStates() { return showingStates; }
     public int selectedRoom() { return showingStates ? hierarchy.roomId() : 0; }
@@ -163,6 +169,7 @@ public final class ProjectFilesWindow extends DockedWindow {
         } else if (ctrl && key == Keys.N) {
             if (canSwitch.getAsBoolean()) actions.createSelected();
         } else if (key == Keys.FORWARD_DEL) {
+            if (showingStates && hierarchy.memberSelected()) return true;
             if (!canSwitch.getAsBoolean()) return true;
             if (showingStates && hierarchy.roomId() > 0 && SaveSlots.worldFile().equals(hierarchy.selection())) {
                 var doc = hierarchy.document();
@@ -182,6 +189,9 @@ public final class ProjectFilesWindow extends DockedWindow {
         hint.getStyle().font = font;
         hint.setStyle(hint.getStyle());
         slots.setFont(font);
+        for (var actor : actions.getChildren()) {
+            if (actor instanceof TextButton button) button.setStyle(button.getStyle());
+        }
         for (Actor tab : tabs.getChildren()) {
             var button = (TextButton) tab;
             button.setStyle(button.getStyle());

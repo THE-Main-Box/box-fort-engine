@@ -34,7 +34,7 @@ public abstract class GenerationStyle {
 
     public abstract Bound bind(PhysicalGameObjectDataManager manager, int pixels);
 
-    static GenerationStyle read(SaveData data) {
+    public static GenerationStyle read(SaveData data) {
         // Normaliza saves antigos antes de ler e persistir o gerador novamente.
         if ("liquid".equals(data.getTypeKey()) && data.has("wave_speed_px")) {
             if (!data.has("propagation_speed")) data.put("propagation_speed", data.getFloatRequired("wave_speed_px"));
@@ -66,6 +66,9 @@ public abstract class GenerationStyle {
 
     public static final class Tile implements EmbeddedSaveData {
         @SaveField(identifier = true) public int id;
+        @SaveField(required = false) public int red = 82;
+        @SaveField(required = false) public int green = 110;
+        @SaveField(required = false) public int blue = 132;
         @SaveField("object_type") public String objectType;
         @SaveField public List<String> category = new ArrayList<>();
         @SaveField public List<String> mask = new ArrayList<>();
@@ -125,10 +128,14 @@ public abstract class GenerationStyle {
         @Override
         public Bound bind(PhysicalGameObjectDataManager manager, int pixels) {
             if (tileId == 0) throw new LocalToPersistenceDataCoherenceException("Tile 0 reservada para vazio");
+            return new Bound(new LiquidGenerationStrategy(manager, material(), tileId, pixels, dynamicSurface), Set.of(tileId));
+        }
+
+        public LiquidData material() {
             var liquid = new LiquidData(name, id, density, drag, propagationSpeed, waveDamping,
                 waveImpactMultiplier, red, green, blue, opacity, gradient, viscosity);
             liquid.scope = scope;
-            return new Bound(new LiquidGenerationStrategy(manager, liquid, tileId, pixels, dynamicSurface), Set.of(tileId));
+            return liquid;
         }
     }
 }

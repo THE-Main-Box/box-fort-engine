@@ -1,0 +1,11 @@
+[
+  {
+    "left_blueprint": 27833,
+    "left_asset": "world/beach.json",
+    "right_blueprint": 27832,
+    "right_asset": "world/flooded_test_room.json",
+    "border_tiles": 1,
+    "trigger_tiles": 3,
+    "arrival_tiles": 7
+  }
+]

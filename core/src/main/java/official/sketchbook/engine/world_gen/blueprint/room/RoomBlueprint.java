@@ -10,6 +10,7 @@ import official.sketchbook.engine.util.serialization.instantiation.SaveData;
 @Editable(kind = Editable.Kind.BLUEPRINT, name = "Room")
 @SaveType("room_blueprint")
 public class RoomBlueprint implements EmbeddedSaveData {
+    @SaveField(required = false) public java.util.List<SaveData> placements = new java.util.ArrayList<>();
     @SaveField(value = "spawn_points", required = false) public java.util.List<SpawnPoint> spawns = new java.util.ArrayList<>();
     @SaveField(required = false) public java.util.List<RoomExit> exits = new java.util.ArrayList<>();
     @SaveField public int id;
