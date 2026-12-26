@@ -1,5 +1,7 @@
 package official.sketchbook.game.dataManager_related;
 
+import official.sketchbook.game.damage.CollisionDamage;
+import official.sketchbook.game.damage.DamageBuffer;
 import com.badlogic.gdx.physics.box2d.World;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
@@ -42,9 +44,15 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
     private RoomRetentionPool roomRetentionPool;
 
     private boolean trackingPlayer = true;
+    private final RoomTiles tiles = new RoomTiles();
+    public void setTilePalette(official.sketchbook.game.world_gen.serialization.world.RoomState state) {
+        tiles.configure(state);
+    }
+
     private NodeDrawing terrain;
 
     @Override protected void drawRenderableObjects(SpriteBatch batch) {
+        tiles.draw(batch, (official.sketchbook.engine.world_gen.model.PhysicalPlayableRoom) currentRoom);
         if (terrain!=null) terrain.drawImages(batch,currentRoom.getRoomXPos(),currentRoom.getRoomYPos(),0,1);
         super.drawRenderableObjects(batch);
     }
@@ -72,12 +80,19 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
     /// Referência ao jogador principal (pode expandir para múltiplos)
     public Player mainPlayer;
 
+    public final DamageBuffer damage = new DamageBuffer();
+    public final CollisionDamage impacts = new CollisionDamage(damage,new CollisionDamage.Settings(6f,4f));
+
     public GameObjectDataManager(
         World physicsWorld,
         int velIterations,
         int posIterations
     ) {
         super(physicsWorld, velIterations, posIterations);
+        if (contactListeners!=null) {
+            contactListeners.observeSolver(impacts);
+            contactListeners.observeSolver(new MovableObjectContactListener());
+        }
     }
 
     private void initPools() {
@@ -99,13 +114,6 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
 
     @Override
     protected void setupContactListeners() {
-        ContactUtils.handleContactListener(
-            this.contactListeners,
-            false,
-            ContactUtils.keys.MOB_LISTENER,
-            new MovableObjectContactListener()
-        );
-
         ContactUtils.handleContactListener(
             this.contactListeners,
             false,
@@ -154,6 +162,8 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
 
         //Chama o update padrão
         super.update(delta);
+        impacts.finishStep();
+        damage.update(delta);
 
         roomRetentionPool.update(delta);
 
@@ -208,6 +218,8 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
     @Override
     protected void disposeGeneralData() {
         if (terrain!=null) terrain.dispose();
+        damage.clear();
+        tiles.dispose();
         super.disposeGeneralData();
 
         roomRetentionPool.disposeAllRetained();
@@ -225,14 +237,6 @@ public class GameObjectDataManager extends PhysicalGameObjectDataManager {
     }
 
     boolean controlsPlayer() { return trackingPlayer; }
-
-    void removeTransferredPlayer() {
-        int index = updatableObjectList.indexOf(mainPlayer);
-        mainPlayer.getInventoryC().unselect();
-        mainPlayer.setOwnerRoom(null);
-        removePendingObject(index, mainPlayer);
-        mainPlayer = null;
-    }
 
     public void setTrackingPlayer(boolean trackingPlayer) {
         this.trackingPlayer = trackingPlayer;

@@ -1,5 +1,6 @@
 package official.sketchbook.game.world_gen.serialization.player;
 
+import official.sketchbook.game.components_related.physics.StepUpComponent;
 import official.sketchbook.engine.util.enumerators.RoomObjectScope;
 import com.badlogic.gdx.math.Vector3;
 import official.sketchbook.game.components_related.player.BreathingComponent;
@@ -29,6 +30,10 @@ public final class PlayerBlueprint implements EmbeddedSaveData {
     @SaveField(required = false, identifier = true) public String name;
     @SaveField(value = "mirror_x", required = false) public boolean mirrorX;
     @SaveField(value = "mirror_y", required = false) public boolean mirrorY;
+    @SaveField(required = false) public float width = WIDTH;
+    @SaveField(required = false) public float height = HEIGHT;
+    @SaveField(required = false) public float scale = 1f;
+    @SaveField(value = "sprite_drop_px", required = false) public float spriteDropPx = SPRITE_DROP_PX;
     @SaveField public float rotation;
     @SaveField public float mass;
     @SaveField(required = false) public float volume = toMeters(toMeters(WIDTH * HEIGHT));
@@ -44,11 +49,19 @@ public final class PlayerBlueprint implements EmbeddedSaveData {
     @SaveField(required = false)
     public BreathingComponent.Settings breathing = new BreathingComponent.Settings();
 
+
+    @SaveField(value = "step_up", required = false)
+    public StepUpComponent.Settings stepUp = new StepUpComponent.Settings();
+
     @Override
     public void load(SaveData data) {
         EmbeddedSaveData.super.load(data);
         SurvivalMetricBlueprint.validateAll(survivalMetrics);
+        if (!(scale>0 && width*scale>0 && height*scale>0 && Float.isFinite(width*scale) && Float.isFinite(height*scale)))
+            throw new IllegalArgumentException("Player dimensions must be finite and positive");
         inventory.validate();
+        if (!Float.isFinite(spriteDropPx)) throw new IllegalArgumentException("Invalid sprite offset");
+        stepUp.validate();
         breathing.validate();
     }
 
@@ -57,10 +70,15 @@ public final class PlayerBlueprint implements EmbeddedSaveData {
         var transform = player.getTransform();
         var liquid = player.getLiquidInteractionC();
         bp.survivalMetrics = player.getSurvivalMetricsC().snapshot();
+        bp.stepUp = player.getStepUpC().snapshot();
         bp.breathing = player.getBreathingC().snapshot();
         bp.scope = player.roomScope;
         bp.inventory = player.getInventoryC().snapshot();
         bp.name = player.blueprintName;
+        bp.spriteDropPx = player.spriteDropPx;
+        bp.scale = player.blueprintScale;
+        bp.width = transform.dimensions.x / bp.scale;
+        bp.height = transform.dimensions.y / bp.scale;
         bp.mirrorX = transform.mirrorX;
         bp.mirrorY = transform.mirrorY;
         bp.rotation = transform.rotation.z;
@@ -73,8 +91,9 @@ public final class PlayerBlueprint implements EmbeddedSaveData {
 
     @OnInstantiate
     public Player instantiate(PhysicalGameObjectDataManager manager, PlayableRoom room, Vector3 spawn) {
-        var player = new Player(manager, room, spawn.x, spawn.y, spawn.z, rotation, WIDTH, HEIGHT, mirrorX, mirrorY, scope);
+        var player = new Player(manager, room, spawn.x, spawn.y, spawn.z, rotation, width * scale, height * scale, mirrorX, mirrorY, scope, spriteDropPx, scale);
         player.getSurvivalMetricsC().configure(survivalMetrics);
+        player.getStepUpC().configure(stepUp);
         player.getBreathingC().configure(breathing);
         player.getInventoryC().configure(inventory);
         player.blueprintName = name;

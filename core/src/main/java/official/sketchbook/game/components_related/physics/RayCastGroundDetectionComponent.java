@@ -16,7 +16,12 @@ import static official.sketchbook.PhysicsConfiguration.toMeters;
 public class RayCastGroundDetectionComponent implements Component {
 
     private PhysicalObjectII object;
-    private final RayCastPool pool;
+    private RayCastPool pool;
+
+    public void bindWorld(RayCastPool pool) {
+        this.pool = pool;
+        onGround = false;
+    }
     private ObjectType[] validGroundType;
 
     public float footOffsetY = 1f;

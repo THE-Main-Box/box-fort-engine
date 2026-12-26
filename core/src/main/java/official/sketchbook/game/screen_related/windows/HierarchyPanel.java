@@ -75,7 +75,7 @@ final class HierarchyPanel extends Table {
             section("Rooms");
             if (doc.world.rooms.isEmpty()) hint("Choose a room blueprint below.");
             for (var room : doc.world.rooms) {
-                row("#" + room.id + "   " + room.name + "   /   " + room.effectiveMode(RoomObjects.hasGlobal(tree.objects(), SaveSlots.worldFile().name(), room.id)).name(), "Open", () -> tree.selectRoom(room.id));
+                row("#" + room.id + "   " + room.name + "   /   " + room.effectiveMode(RoomObjects.hasGlobal(tree.objects(), SaveSlots.worldFile().name(), room)).name(), "Open", () -> tree.selectRoom(room.id));
             }
             picker(null);
         } else {
@@ -87,7 +87,7 @@ final class HierarchyPanel extends Table {
         String world = SaveSlots.worldFile().name();
         heading(world + "   /   Room #" + room.id);
         section(room.name);
-        boolean global = RoomObjects.hasGlobal(tree.objects(), world, room.id);
+        boolean global = RoomObjects.hasGlobal(tree.objects(), world, room);
         hint(switch (room.effectiveMode(global)) {
             case ACTIVE -> "Active  /  Visible and running during Test";
             case SIMULATED -> room.mode == RoomMode.SIMULATED ? "Simulated  /  Manual" : "Simulated  /  Global object";
@@ -121,8 +121,11 @@ final class HierarchyPanel extends Table {
         controls.add(remove).width(112).expandX().right();
         rows.add(controls).growX().padTop(6).row();
         var members = tree.objects().stream().filter(e -> e.in(world, room.id)).toList();
-        section("In this room  /  " + members.size());
-        if (members.isEmpty()) hint("Add a blueprint or move an existing object here.");
+        var nativeObjects=tree.members(SaveSlots.worldFile(),room);
+        section("In this room  /  " + (members.size()+nativeObjects.size()));
+        for (var item:nativeObjects)
+            row(item.label(),"Open",()->tree.selectMember(SaveSlots.worldFile(),room.id,item));
+        if (members.isEmpty() && nativeObjects.isEmpty()) hint("Add a blueprint or move an existing object here.");
         for (var entry : members) {
             var line = new Table();
             var open = button(entry.label(), () -> tree.selectObject(entry.file()));
@@ -137,6 +140,16 @@ final class HierarchyPanel extends Table {
         picker(room);
         section("Move or attach saved objects");
         if (members.size() == tree.objects().size()) hint("No other states in this save");
+        for (var source:doc.world.rooms) {
+            if (source==room) continue;
+            for (var item:tree.members(SaveSlots.worldFile(),source)) {
+                if (!item.list().equals("placements")) continue;
+                row(item.label()+"  /  #"+source.id,"Move here",()->{
+                    doc.movePlacement(source.id,item.index(),room.id);
+                    refresh(room.id);
+                });
+            }
+        }
         for (var kind : RoomObjects.Kind.values()) {
             boolean first = true;
             for (var entry : tree.objects()) {

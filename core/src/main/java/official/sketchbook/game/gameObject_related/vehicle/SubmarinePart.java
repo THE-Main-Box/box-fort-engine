@@ -1,5 +1,10 @@
 package official.sketchbook.game.gameObject_related.vehicle;
 
+import official.sketchbook.game.damage.Damage;
+import official.sketchbook.game.damage.DamageReceiver;
+import official.sketchbook.game.components_related.survival.SurvivalMetricsComponent;
+import official.sketchbook.game.world_gen.serialization.survival.SurvivalMetricBlueprint;
+import official.sketchbook.game.util.values.SurvivalKeys;
 import official.sketchbook.engine.world_gen.blueprint.embedded.InteriorBlueprint;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
@@ -16,7 +21,18 @@ import java.util.List;
 import static official.sketchbook.PhysicsConfiguration.toMeters;
 
 
-public class SubmarinePart implements Disposable {
+public class SubmarinePart implements Disposable, DamageReceiver {
+    private final SurvivalMetricsComponent survival = new SurvivalMetricsComponent();
+    {
+        survival.add(new SurvivalMetricBlueprint(SurvivalKeys.LIFE));
+    }
+
+    @Override public SurvivalMetricsComponent getSurvivalMetricsC() { return survival; }
+
+    @Override public void onDamageReceive(Damage.Hit hit) {
+        if (section!=null) section.drawing.tintPart(id,com.badlogic.gdx.graphics.Color.RED);
+    }
+
 
     /// Id de identificação
     public List<official.sketchbook.engine.util.serialization.instantiation.SaveData> images = List.of();
@@ -197,6 +213,7 @@ public class SubmarinePart implements Disposable {
     public void dispose() {
         if (disposed) return;
 
+        survival.dispose();
         internalFixtureList.clear();
         fixtureDataList.clear();
 

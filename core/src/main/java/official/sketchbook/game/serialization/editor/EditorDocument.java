@@ -29,25 +29,49 @@ public final class EditorDocument {
     private final EditorFields fields = new EditorFields();
     private String original;
     public final JsonValue root;
-    public final int[][][] roomGrid;
+    public int[][][] roomGrid;
 
     public EditorDocument(FileHandle file, Class<?> model) {
         this.file = file;
         this.model = model;
         original = file.readString("UTF-8");
-        root = new JsonReader().parse(original);
+        var tree = new JsonReader().parse(original);
+        if (model == WorldSave.class) {
+            var world = (WorldSave) decode(tree);
+            if (official.sketchbook.game.serialization.InitialStates.upgradeLayout(world)) {
+                var rooms = SaveDataJson.toTree(SaveMapper.document(world)).get("rooms");
+                if (!tree.has("rooms")) tree = SaveDataJson.toTree(SaveMapper.document(world));
+                else {
+                    var source = tree.get("rooms").child;
+                    source.addChild("exits", rooms.child.remove("exits"));
+                    source.addChild("spawn_points", rooms.child.remove("spawn_points"));
+                    tree.get("rooms").addChild(rooms.remove(1));
+                }
+            }
+        }
+        root = tree;
         indexChanges();
         var loaded = decode(root);
         roomGrid = loaded instanceof RoomBlueprint bp ? bp.grid : null;
     }
 
+    public RoomScene scene;
+
+    public void openRoom(JsonValue node) {
+        if (model != RoomBlueprint.class && !(model == WorldSave.class && node != root)) return;
+        scene = new RoomScene(file, node, decode(root), roomGrid);
+        indexChanges();
+    }
+
     public JsonValue submarine() {
+        if (scene != null) return scene.isolated;
         if (model == SubmarineBlueprint.class) return root;
         return model == SubmarineState.class ? root.get("submarine") : null;
     }
 
     public void indexChanges() {
         fields.index(root,model);
+        if (scene != null) scene.index(fields);
         var sub = submarine();
         if (sub == null || !sub.has("nodes")) return;
         for (var node : sub.get("nodes")) if (node.has("part_list"))
@@ -110,6 +134,10 @@ public final class EditorDocument {
 
     public void save() throws IOException {
         if (!original.equals(file.readString("UTF-8"))) throw new IOException("File changed on disk");
+        if (scene != null) {
+            scene.pack();
+            if (model==RoomBlueprint.class) roomGrid=scene.cells;
+        }
         var loaded = decode(root);
         if (loaded instanceof SubmarineState state) loaded = state.submarine;
         if (loaded instanceof SubmarineBlueprint sub) {
@@ -121,7 +149,10 @@ public final class EditorDocument {
         }
         if (loaded instanceof WorldSave world) world.validate();
         if (loaded instanceof RoomBlueprint room && room.generators != null) {
-            official.sketchbook.game.serialization.InitialStates.room(room);
+            var state=new official.sketchbook.game.world_gen.serialization.world.RoomState();
+            state.tileSize=scene==null ? RoomScene.DEFAULT_TILE_SIZE : scene.tile;
+            state.setBlueprint(room);
+            state.validate();
         }
         var output = root;
         if (loaded instanceof RoomBlueprint bp && roomGrid != null && root.get("grid").has("items")) {
@@ -136,7 +167,8 @@ public final class EditorDocument {
         if (verified instanceof RoomBlueprint bp && !Arrays.deepEquals(roomGrid, bp.grid)) {
             throw new IOException("Grid mismatch");
         }
-        write(file, json);
+        if (scene == null || model == RoomBlueprint.class) write(file, json);
+        else scene.write(file,json);
         original = json;
     }
 

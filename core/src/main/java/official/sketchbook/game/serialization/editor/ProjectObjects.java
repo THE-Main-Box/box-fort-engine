@@ -36,7 +36,7 @@ public final class ProjectObjects {
         }
     }
 
-    public void delete(FileHandle file, Class<?> model) throws IOException {
+    public Deleted delete(FileHandle file, Class<?> model) throws IOException {
         var path = file.file().toPath().toAbsolutePath().normalize();
         check(path);
         var spec = model.getAnnotation(Editable.class);
@@ -50,6 +50,7 @@ public final class ProjectObjects {
         Files.createDirectories(target.getParent());
         if (spec.kind() == Editable.Kind.STATE) SaveSlots.markAssembled();
         Files.move(path, target);
+        return new Deleted(target, path);
     }
 
     public List<Deleted> deleted() throws IOException {

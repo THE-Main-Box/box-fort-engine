@@ -54,6 +54,7 @@ public final class SubmarineWindow extends DockedWindow {
         this.skin = skin;
         this.inspector = inspector;
         this.showInspector = showInspector;
+        inspector.onPreview(() -> refresh = true);
         inspector.actions(this::inspectorActions);
         preview = new SubmarinePanel(skin.get("pixel", Texture.class), this::select, inspector);
         initObject();
@@ -411,11 +412,15 @@ public final class SubmarineWindow extends DockedWindow {
         rebuildRows();
     }
 
+    private JsonValue activeSubmarine;
+
     public boolean sync() {
         if (preview.cable != null || preview.split != null) cancelDrawing();
         var next = inspector.document();
         if (next == null || next.submarine() == null) next = null;
-        if (document != next) {
+        var source = next == null ? null : next.submarine();
+        if (document != next || activeSubmarine != source) {
+            activeSubmarine = source;
             preview.hull.start(null);
             document = next;
             expanded.clear();

@@ -198,6 +198,11 @@ public class VehiclePassengerPhysicsComponent extends MovableObjectPhysicsCompon
         passenger.onSectionChanged(previous,next);
     }
 
+    public void leaveRoom() {
+        dryContacts.clear();
+        setCurrentSection(null);
+    }
+
     public void setCurrentSection(VehicleSection section) {
         if (this.currentSection == section) return;
 

@@ -220,6 +220,11 @@ public class InteractTriggerComponent implements Component {
     // --- Helpers ---
 
     /// Cancelamos o hold state
+    public void leaveRoom() {
+        cancelHold();
+        contacts.clear();
+    }
+
     private void cancelHold() {
         //Marcamos a flag de input como false
         holding = false;

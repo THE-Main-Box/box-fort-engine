@@ -1,4 +1,5 @@
 [compileJava, compileTestJava]*.options*.encoding = 'UTF-8'
+tasks.withType(JavaCompile).configureEach { options.release.set(17) }
 eclipse.project.name = appName + '-core'
 
 dependencies {
@@ -33,4 +34,4 @@ tasks.register('survivalMetricsCheck', JavaExec) {
   enableAssertions = true
 }
 check.dependsOn survivalMetricsCheck
-tasks.named('test') { exclude '**/SurvivalMetricsCheck.class', '**/InventoryCheck.class', '**/StepUpCheck.class', '**/VehicleEchoCheck*.class', '**/AnchorCheck.class' }
+tasks.named('test') { exclude '**/StepUpCheck*.class', '**/DamageCheck*.class', '**/SurvivalMetricsCheck.class', '**/InventoryCheck.class', '**/VehicleEchoCheck*.class', '**/AnchorCheck.class' }

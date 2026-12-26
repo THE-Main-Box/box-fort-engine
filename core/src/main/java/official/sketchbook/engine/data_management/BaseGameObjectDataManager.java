@@ -30,6 +30,7 @@ public abstract class BaseGameObjectDataManager {
         updatableObjectList = new ArrayList<>();             //Lista dos que estão ativos
 
     /// Rastreamento de todas as classes que passaram pelo manager
+    private static final java.util.Map<Class<?>, Integer> resourceOwners = new java.util.HashMap<>();
     protected final Set<Class<? extends Disposable>> registeredClasses = new HashSet<>();
 
     protected ShapeRenderer shapeRenderer;
@@ -85,23 +86,31 @@ public abstract class BaseGameObjectDataManager {
      * @param i      Index presente na lista
      * @param object referência do objeto, para impedir ter que obter a referencia diretamente
      */
-    protected void removePendingObject(int i, ManagedUpdatableObject object) {
+    protected final void removePendingObject(int i, ManagedUpdatableObject object) {
+        unlink(i, object);
+        object.destroy();
+    }
+
+    private void unlink(int i, ManagedUpdatableObject object) {
         updatableObjectList.remove(i);                       //Remove da lista de objetos ativos
         if (object instanceof PreUpdatableObject) preUpdateObjects.remove(object);
 
-        //remove da pipeline de render caso seja renderizável e esteja marcado para remoção
-        if (object instanceof RenderableObjectII) {
-            renderTree.remove(
-                (RenderableObjectII) object
-            );
-        }
+        tryRemoveFromRender(renderTree, object);
+    }
 
-        tryRemoveFromRender(
-            renderTree,
-            object
-        );
+    private void link(ManagedUpdatableObject object) {
+        updatableObjectList.add(object);
+        if (object instanceof PreUpdatableObject pre) preUpdateObjects.add(pre);
+        tryAddToRender(renderTree, object);
+    }
 
-        object.destroy();       //Executa a pipeline contendo a sequencia de destruição
+    public final void transferTo(ManagedUpdatableObject object, BaseGameObjectDataManager destination) {
+        if (disposed || destination.disposed || destination == this) throw new IllegalStateException("Invalid transfer");
+        int index = updatableObjectList.indexOf(object);
+        if (index >= 0) unlink(index, object);
+        else if (!updatableObjectToAddList.remove(object)) throw new IllegalStateException("Object not managed");
+        destination.register(object);
+        destination.link(object);
     }
 
     /// Tenta inserir os objetos pendentes na lista para atualização antes de começar a atualização geral
@@ -112,15 +121,8 @@ public abstract class BaseGameObjectDataManager {
         for (int i = 0; i < updatableObjectToAddList.size(); i++) {
             currentObject = updatableObjectToAddList.get(i);
 
-            updatableObjectList.add(currentObject);
-            if (currentObject instanceof PreUpdatableObject object) preUpdateObjects.add(object);
-
-            tryAddToRender(
-                renderTree,
-                currentObject
-            );
+            link(currentObject);
         }
-
         updatableObjectToAddList.clear();
 
     }
@@ -282,6 +284,8 @@ public abstract class BaseGameObjectDataManager {
                 continue;
             }
 
+            if (resourceOwners.merge(clazz, -1, Integer::sum) > 0) continue;
+            resourceOwners.remove(clazz);
             try {
                 Method method = clazz.getMethod("disposeStaticResources");
                 method.invoke(null);
@@ -299,8 +303,13 @@ public abstract class BaseGameObjectDataManager {
     public void addObject(ManagedUpdatableObject go) {
         //Prepara para inserir na pipeline
         updatableObjectToAddList.add(go);
+        register(go);
+    }
+
+    private void register(ManagedUpdatableObject go) {
         //Registra a classe para permitir a limpeza de dados estaticos futuramente
-        registeredClasses.add(go.getClass());
+        if (registeredClasses.add(go.getClass()) && go instanceof StaticResourceDisposable)
+            resourceOwners.merge(go.getClass(), 1, Integer::sum);
     }
 
     /// Usa a pipeline interna para marcar um objeto para ser destruido internamente

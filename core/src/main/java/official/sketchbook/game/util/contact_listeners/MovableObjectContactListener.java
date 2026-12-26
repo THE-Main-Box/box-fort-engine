@@ -2,53 +2,49 @@ package official.sketchbook.game.util.contact_listeners;
 
 import com.badlogic.gdx.physics.box2d.Contact;
 import com.badlogic.gdx.physics.box2d.ContactImpulse;
-import com.badlogic.gdx.physics.box2d.Manifold;
+import com.badlogic.gdx.physics.box2d.Fixture;
 import official.sketchbook.engine.components.interfaces.integration_interfaces.object_tree.physics.MovableObjectII;
 import official.sketchbook.engine.util.contact_listener.ContactActions;
 import official.sketchbook.engine.util.contact_listener.MultiContactListener;
-import official.sketchbook.engine.util.enumerators.Direction;
-import official.sketchbook.engine.util.helper.object.GameObjectTag;
+import official.sketchbook.engine.util.helper.body.BodyTagHelper;
+import official.sketchbook.game.components_related.physics.StepUpComponent;
 
-import static official.sketchbook.engine.util.contact_listener.ContactActions.shouldCollide;
+import java.util.HashMap;
 
-public class MovableObjectContactListener implements MultiContactListener.SubContactListener {
-
-    @Override
-    public void beginContact(Contact contact, GameObjectTag tagA, GameObjectTag tagB) {
-//        handle(contact, tagA, tagB);
+/** Only the current contact loses friction. Other fixtures keep their material properties. */
+public final class MovableObjectContactListener implements MultiContactListener.SolverObserver {
+    // LibGDX reuses the Contact wrapper across different fixture pairs.
+    private record Pair(Fixture a, int childA, Fixture b, int childB) {
+        Pair(Contact c) { this(c.getFixtureA(), c.getChildIndexA(), c.getFixtureB(), c.getChildIndexB()); }
     }
 
-    @Override
-    public void endContact(Contact contact, GameObjectTag tagA, GameObjectTag tagB) {
+    private final HashMap<Pair, Float> original = new HashMap<>();
+
+    private static boolean movable(Fixture fixture) {
+        var tag = BodyTagHelper.resolveTag(fixture);
+        return tag != null && tag.owner instanceof MovableObjectII;
     }
 
-    @Override
-    public void preSolve(Contact contact, Manifold oldManifold, GameObjectTag tagA, GameObjectTag tagB) {
-        ContactActions.applyDefaultFrictionLogic(contact);
+    private static boolean lifting(Fixture actor, Fixture surface) {
+        var tag = BodyTagHelper.getFromBodyTag(actor);
+        return tag != null && tag.owner instanceof StepUpComponent.User user
+            && user.getStepUpC().liftingAgainst(surface);
     }
 
-    @Override
-    public void postSolve(Contact contact, ContactImpulse impulse, GameObjectTag tagA, GameObjectTag tagB) {
+    @Override public void beforeSolve(Contact contact) {
+        if (!contact.isEnabled() || !contact.isTouching()) return;
+        var a = contact.getFixtureA();
+        var b = contact.getFixtureB();
+        if (a.isSensor() || b.isSensor() || contact.getFriction() == 0) return;
+        boolean step = lifting(a,b) || lifting(b,a);
+        if (!step && (!(movable(a) || movable(b)) || !ContactActions.isSideContact(contact))) return;
+        original.putIfAbsent(new Pair(contact),contact.getFriction());
+        contact.setFriction(0);
     }
 
-    private void handle(Contact contact, GameObjectTag tagA, GameObjectTag tagB) {
-        if (contact == null || !contact.isTouching()) return;
-
-        // Ignora se qualquer fixture for sensor
-        if (contact.getFixtureA().isSensor() || contact.getFixtureB().isSensor()) return;
-
-        // Ignora se as fixtures não colidem entre si pelas mask/category bits
-        if (!shouldCollide(contact)) return;
-        Direction dirA = ContactActions.getCollisionDirection(contact);
-
-        if (tagA != null && tagA.owner instanceof MovableObjectII) {
-            ContactActions.handleBlockedMovement(dirA, (MovableObjectII) tagA.owner);
-        }
-
-        if (tagB != null && tagB.owner instanceof MovableObjectII) {
-            Direction dirB = dirA.getOpposite();
-            ContactActions.handleBlockedMovement(dirB, (MovableObjectII) tagB.owner);
-        }
+    @Override public void afterSolve(Contact contact, ContactImpulse impulse) {
+        if (original.isEmpty()) return;
+        var friction = original.remove(new Pair(contact));
+        if (friction != null) contact.setFriction(friction);
     }
-
 }

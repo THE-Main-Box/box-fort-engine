@@ -48,8 +48,11 @@ public class WorldConstants {
 
         /// Dimensões do jogador
         public static final float
-            WIDTH = 16,
+            WIDTH = 8,
             HEIGHT = 16;
+
+        // World pixels, independent of sprite scale. Zero restores the original alignment.
+        public static final float SPRITE_DROP_PX = 1f;
 
         public static final float MOVE_ACCELERATION = 100f;
 

@@ -21,6 +21,8 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
     public Player player;
 
     private final ClimbMotion motion = new ClimbMotion();
+    private static final float CONTACT_GRACE_SECONDS = .10f;
+    private float missingContact;
     private Climbable support;
     private boolean upPressed, downPressed, leftPressed, rightPressed;
     private int lastHorizontal;
@@ -75,6 +77,11 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
 
     private VehicleControllerComponent terminalRequest;
 
+    public void leaveRoom() {
+        support = null;
+        terminalRequest = null;
+    }
+
     public void requestTerminal(VehicleControllerComponent terminal) {
         if (inputEnabled) terminalRequest = terminal;
     }
@@ -87,11 +94,28 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
 
     public void climb(Climbable target) {
         if (!inputEnabled || Boolean.TRUE.equals(keyStates.get(ControlKeys.jump)) || target == null || !player.getTriggerC().inRange(target) || !target.canInteract()) return;
+        motion.reset();
+        missingContact = 0;
         support = target;
         player.applyMovementInput(0,0);
         var data = player.getMoveC().dataComponent;
         data.xAxis.resetMovement();
         data.yAxis.resetMovement();
+    }
+
+    public boolean isClimbing() { return support != null; }
+
+    private boolean supported(float delta) {
+        if (!support.canInteract()) return false;
+        if (player.getTriggerC().inRange(support)) {
+            missingContact = 0;
+            return true;
+        }
+        // The vehicle sensor and its physical body can be one simulation step apart.
+        missingContact += delta;
+        var size = player.getTransform().dimensions;
+        float reach = toMeters(Math.max(size.x,size.y));
+        return missingContact <= CONTACT_GRACE_SECONDS && motion.withinReach(player.getBody(),support,reach);
     }
 
     public void interact(boolean pressed) {
@@ -133,9 +157,10 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
             }
         }
         if (pressed && support != null) {
+            boolean canRelease = supported(0);
             var current = support;
             support = null;
-            if (current.canInteract() && player.getTriggerC().inRange(current)) {
+            if (canRelease) {
                 motion.release(player.getBody(), current);
                 player.getMoveC().dataComponent.yAxis.resetMovement();
                 player.getJumpC().jumpFromSupport();
@@ -171,7 +196,7 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
         }
         if (support != null) {
             int climbDirection = direction(downPressed,upPressed);
-            if ((x != 0 && climbDirection == 0) || !support.canInteract() || !player.getTriggerC().inRange(support)) support = null;
+            if ((x != 0 && climbDirection == 0) || !supported(delta)) support = null;
             else {
                 var walk = player.getMoveC().dataComponent.xAxis;
                 float speed = toMeters(Math.min(walk.maxMoveVel,walk.maxVel));
@@ -192,7 +217,8 @@ public class PlayerControllerComponent extends KeyBoundControllerComponent {
         }
         player.applyMovementInput(x, y);
         if (!onCable && !player.getLiquidInteractionC().isSubmergedAtLeast(.5f)
-            && !Boolean.TRUE.equals(keyStates.get(ControlKeys.jump)));
+            && !Boolean.TRUE.equals(keyStates.get(ControlKeys.jump)))
+            player.getStepUpC().request(x, direction(downPressed, upPressed));
     }
 
     public boolean canSwimUp() {

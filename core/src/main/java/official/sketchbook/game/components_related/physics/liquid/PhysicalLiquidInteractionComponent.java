@@ -1007,6 +1007,14 @@ public class PhysicalLiquidInteractionComponent extends LiquidInteractionCompone
     }
 
     /// Deve ser chamado ao alterar a geometria real do corpo
+    public void leaveRoom() {
+        waveContacts.clear();
+        liquidAndRegionMap.clear();
+        fixtureCache.clear();
+        invalidateGeometryProbe();
+        physicsMassDataDirty = true;
+    }
+
     public void invalidateGeometryProbe() {
         geometryProbeCached = false;
 

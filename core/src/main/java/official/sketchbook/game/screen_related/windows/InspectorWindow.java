@@ -45,6 +45,17 @@ public final class InspectorWindow extends DockedWindow {
 
     void actions(Function<JsonValue, Actor> provider) { actions = provider; }
 
+    private Runnable onPreview = () -> {};
+    void onPreview(Runnable action) { onPreview = action; }
+
+    void openSubmarine(JsonValue submarine) {
+        if (!canEdit() || document.scene == null) return;
+        document.scene.isolated = submarine;
+        document.indexChanges();
+        inspect("Submarine", submarine);
+        onEdit.run();
+    }
+
     private Runnable onEdit = () -> {};
 
     public void onEdit(Runnable action) { onEdit = action; }
@@ -66,6 +77,14 @@ public final class InspectorWindow extends DockedWindow {
         changed();
         inspect(value.name == null ? "Selection" : value.name, value);
     }
+
+    // Mark a draft without rebuilding the workspace.
+    void markDirty() {
+        dirty=true;
+        status.setText("Unsaved changes");
+    }
+
+    public void sceneChanged() { changed(); }
 
     public void onSaved(Runnable action) { afterSave = action; }
 
@@ -127,6 +146,7 @@ public final class InspectorWindow extends DockedWindow {
                         }
                     }
                 }
+                document.openRoom(node);
                 pages.push(new Page(file.name(), node));
                 enums.refresh(Gdx.files.external(SerializationPaths.ROOT + "editor/enumAvailable.json"),
                     document.identifierMetadata());
@@ -142,6 +162,7 @@ public final class InspectorWindow extends DockedWindow {
         if (document == null || (!dirty && document.roomGrid == null) || !valid()) return;
         try {
             document.save();
+            onEdit.run();
             dirty = false;
             status.setText("Saved");
             afterSave.run();
@@ -156,8 +177,20 @@ public final class InspectorWindow extends DockedWindow {
     }
 
     private boolean valid() {
-        if (invalidColor || !invalid.isEmpty()) status.setText("Check highlighted numbers");
+        if (invalidColor || !invalid.isEmpty()) status.setText("Check highlighted fields");
         return !invalidColor && invalid.isEmpty();
+    }
+
+    // Keep the draft in memory. Rebuild expensive previews only when the field loses focus.
+    private void refreshOnBlur(TextField input) {
+        input.addListener(new com.badlogic.gdx.scenes.scene2d.utils.FocusListener() {
+            private String original=input.getText();
+            @Override public void keyboardFocusChanged(FocusEvent event, Actor actor, boolean focused) {
+                if (focused || !dirty || original.equals(input.getText()) || !valid() || input.getStage()==null) return;
+                original=input.getText();
+                onEdit.run();
+            }
+        });
     }
 
     private void changed() {
@@ -179,7 +212,13 @@ public final class InspectorWindow extends DockedWindow {
         var page = pages.peek();
         if (pages.size() > 1) {
             rows.add(button("<  Back", () -> {
-                if (valid()) { pages.pop(); rebuild(); }
+                if (!valid()) return;
+                if (document.scene != null && document.scene.isolated == page.node()) {
+                    var placement = page.node().parent;
+                    document.scene.isolated = null;
+                    inspect("Transform", placement);
+                    onEdit.run();
+                } else { pages.pop(); rebuild(); }
             })).height(26).left();
         } else rows.add();
         String identifier = document.identifier(page.node());
@@ -262,15 +301,22 @@ public final class InspectorWindow extends DockedWindow {
         if (missing != null) {
             var input = new TextField("", inputs);
             input.setName(missing);
+            refreshOnBlur(input);
             listen(input, () -> {
                 var node = page.node();
                 if (input.getText().isBlank()) node.remove(missing);
                 else if (node.has(missing)) node.get(missing).set(input.getText());
                 else node.addChild(missing, new JsonValue(input.getText()));
-                changed();
+                markDirty();
             });
             rows.add(label(missing)).width(Value.percentWidth(.40f, rows)).pad(4);
             rows.add(input).growX().minWidth(0).height(26).pad(3).row();
+        }
+        if (document.scene != null && data.has("player") && data.get("player").has("scale")) {
+            for (String key : java.util.List.of("width","height","scale")) {
+                rows.add(label(key)).width(Value.percentWidth(.40f, rows)).pad(4);
+                rows.add(control(key,data.get("player").get(key))).growX().minWidth(0).height(26).pad(3).row();
+            }
         }
         var counts = new HashMap<String, Integer>();
         if (page.node().isArray()) {
@@ -283,6 +329,9 @@ public final class InspectorWindow extends DockedWindow {
         for (JsonValue value : page.node()) {
             String key = value.name == null ? "[" + index + "]" : value.name;
             index++;
+            if (document.scene!=null && data==document.scene.room && key.equals("placements")) continue;
+            if (document.scene != null && (data.has("player") || data.has("submarine"))
+                && (key.startsWith("__") || key.equals("room_id") || key.equals("world_file"))) continue;
             if (rotation != null && "rotation".equals(key)) continue;
             if (document.submarine() != null && ("dock_radius".equals(key)
                 || data.isObject() && value.isObject() && value.getBoolean("is_sensor",false))) continue;
@@ -317,6 +366,9 @@ public final class InspectorWindow extends DockedWindow {
             }
             var title = label(switch (key) {
                 case "room_mode" -> "Saved mode";
+                case "target_room" -> "Destination room ID";
+                case "target_spawn" -> "Destination spawn ID";
+                case "match_height" -> "Keep relative height";
                 case "same_color_gradient_shadow" -> "Use surface RGB";
                 case "mount_part_id" -> "Mounted to part";
                 case "flow_kg_s" -> "Flow (kg/s)";
@@ -374,6 +426,8 @@ public final class InspectorWindow extends DockedWindow {
     }
 
     private TextButton objectButton(String summary, String title, JsonValue value) {
+        if (document.scene != null && "submarine".equals(value.name) && value.has("nodes"))
+            return button("Edit submarine  >", () -> openSubmarine(value));
         return button(summary + "  >", () -> {
             if (!valid()) return;
             pages.push(new Page(title, value));
@@ -382,7 +436,7 @@ public final class InspectorWindow extends DockedWindow {
     }
 
     private Actor control(String key, JsonValue value) {
-        if (key.equals("grid") && value.parent == document.root) {
+        if (key.equals("grid") && (value.parent == document.root || document.scene != null)) {
             var grid = document.roomGrid;
             if (grid == null) return label(value.getInt("width", 0) + " × " + value.getInt("height", 0));
             var sizes = new java.util.StringJoiner("  /  ");
@@ -390,6 +444,14 @@ public final class InspectorWindow extends DockedWindow {
                 if (layer.length > 0) sizes.add(layer[0].length + " × " + layer.length);
             }
             return label(sizes.toString());
+        }
+        if (document.scene!=null) {
+            var generators=document.scene.room.get("generators");
+            var owner=value.parent;
+            if (owner.parent==generators && (key.equals("style") || key.equals("tile_id"))
+                || key.equals("id") && owner.parent!=null && "tiles".equals(owner.parent.name)
+                || "items".equals(owner.name) && owner.parent==document.scene.room.get("layer_generation_styles"))
+                return label(value.asString()+"   /   Styles");
         }
         if (key.equals("world_file") || key.equals("room_id")
             || (value.parent.has("room_mode") && (key.equals("id") || key.equals("room_mode") || key.equals("force_inactive")))) {
@@ -439,8 +501,13 @@ public final class InspectorWindow extends DockedWindow {
         }
         var input = new TextField(document.display(value), inputs);
         input.setName(key);
+        boolean livePreview = document.submarine() != null && value.isNumber();
+        if (!livePreview) refreshOnBlur(input);
         listen(input, () -> {
             try {
+                if ((key.equals("width") || key.equals("height") || key.equals("scale"))
+                    && (value.parent.has("target_room") || value.parent.has("scale"))
+                    && !(Float.parseFloat(input.getText()) > 0)) throw new NumberFormatException();
                 if ((key.equals("width") || key.equals("height") || key.equals("radius"))
                     && document.submarine() != null && Float.parseFloat(input.getText()) <= 0)
                     throw new NumberFormatException();
@@ -453,11 +520,12 @@ public final class InspectorWindow extends DockedWindow {
                 document.edit(value, input.getText());
                 input.setColor(Color.WHITE);
                 invalid.remove(input);
-            } catch (NumberFormatException error) {
+            } catch (IllegalArgumentException error) {
                 invalid.add(input);
                 input.setColor(Color.SALMON);
             }
-            changed();
+            markDirty();
+            if (valid() && livePreview) onPreview.run();
         });
         return input;
     }

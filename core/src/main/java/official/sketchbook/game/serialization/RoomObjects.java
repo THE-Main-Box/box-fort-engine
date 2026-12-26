@@ -30,6 +30,15 @@ public final class RoomObjects {
         Kind(String category, RoomObjectScope scope) { this.category = category; this.scope = scope; }
     }
 
+    public static boolean hasGlobal(List<Entry> entries, String world,
+                                    official.sketchbook.game.world_gen.serialization.world.RoomState room) {
+        for (var data : room.placements) {
+            var bp = data.getSaveDataOrNull(data.has("player") ? "player" : "submarine");
+            if (bp != null && "GLOBAL".equals(bp.getString("room_scope", "GLOBAL"))) return true;
+        }
+        return hasGlobal(entries,world,room.id);
+    }
+
     public static boolean hasGlobal(List<Entry> entries, String world, int room) {
         return entries.stream().anyMatch(e -> e.scope == RoomObjectScope.GLOBAL && e.in(world, room));
     }

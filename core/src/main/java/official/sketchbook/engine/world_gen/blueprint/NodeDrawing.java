@@ -48,6 +48,19 @@ public final class NodeDrawing {
     public int imageStart;
     public SaveData colors = new SaveData();
     private final EnumMap<Layer,Color> fills = new EnumMap<>(Layer.class);
+    private final java.util.IdentityHashMap<Shape,Color> tints = new java.util.IdentityHashMap<>();
+
+    /** Apply a runtime tint to this part's shapes, interiors and images only. */
+    public void tintPart(int id,Color tint) {
+        for (var shape:shapes) {
+            for (var node=shape.source;node!=null && node.parent!=null;node=node.parent) {
+                if (!"part_list".equals(node.parent.name)) continue;
+                if (node.getInt("id",-1)==id) tints.put(shape,tint);
+                break;
+            }
+        }
+    }
+
     private final HashMap<String,BooleanSupplier> doors = new HashMap<>();
 
     private final HashMap<String,BooleanSupplier> levers = new HashMap<>();
@@ -138,6 +151,7 @@ public final class NodeDrawing {
     public void build(JsonValue node, boolean inspectFixtures) { build(node,inspectFixtures,null); }
 
     public void build(JsonValue node, boolean inspectFixtures, JsonValue selection) {
+        tints.clear();
         shapes.clear();
         controls.clear();
         colors = node.has("colors") ? SaveDataJson.fromTree(node.get("colors")) : new SaveData();
@@ -309,6 +323,7 @@ public final class NodeDrawing {
             }
             if (shape.layer==Layer.IMAGE && shape.image==null) continue;
             var color = shape.image!=null ? Color.WHITE : fills.getOrDefault(shape.layer,shape.layer.fill);
+            if (!preview && !tints.isEmpty()) color=tints.getOrDefault(shape,color);
             float opacity = 1;
             if (preview && filter != null && shape.layer != filter) opacity = .25f;
             else if (preview && filter == null && selection != null && selected(selection,shape)) opacity = 1;
